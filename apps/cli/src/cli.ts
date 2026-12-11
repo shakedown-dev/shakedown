@@ -1,0 +1,120 @@
+import { SHAKEDOWN_VERSION } from '@shakedown-dev/core';
+import { Command, CommanderError, Option } from 'commander';
+import { init, report } from './commands/stubs.js';
+import { validate } from './commands/validate.js';
+import { type Io, processIo } from './io.js';
+
+export interface RunOptions {
+  screenshots?: 'all' | 'issues' | 'none';
+  evidence?: 'full' | 'failures' | 'none';
+  allowUnapproved: boolean;
+  verify?: number;
+  headed: boolean;
+  out?: string;
+}
+
+/** Pluggable `run` so the CLI stays thin; the runner wires in here. */
+export type RunCommand = (
+  dir: string,
+  scripts: string[],
+  options: RunOptions,
+  io: Io,
+) => Promise<number>;
+
+const notYet: RunCommand = async (_dir, _scripts, _options, io) => {
+  io.err('shakedown run: the runner is not available in this build.');
+  return 2;
+};
+
+export function createProgram(io: Io = processIo, runCommand: RunCommand = notYet) {
+  let exitCode = 0;
+  const program = new Command()
+    .name('shakedown')
+    .description('Runs a realistic day of real users on your web app, the same way every time.')
+    .version(SHAKEDOWN_VERSION)
+    .exitOverride()
+    .configureOutput({
+      writeOut: (s) => io.out(s.replace(/\n$/, '')),
+      writeErr: (s) => io.err(s.replace(/\n$/, '')),
+    });
+
+  program
+    .command('init')
+    .description('create a Shakedown folder for your app (not implemented yet)')
+    .action(() => {
+      exitCode = init(io);
+    });
+
+  program
+    .command('validate')
+    .description('check every Role, Day, Script and Invariant file in a folder')
+    .argument('[dir]', 'folder with Shakedown files', 'shakedown')
+    .action(async (dir: string) => {
+      exitCode = await validate(dir, io);
+    });
+
+  program
+    .command('run')
+    .description('run approved Scripts against your app')
+    .argument('[dir]', 'folder with Shakedown files', 'shakedown')
+    .argument('[scripts...]', 'Script ids to run (default: all)')
+    .addOption(
+      new Option('--screenshots <policy>', 'when to take screenshots').choices([
+        'all',
+        'issues',
+        'none',
+      ]),
+    )
+    .addOption(
+      new Option('--evidence <policy>', 'which steps keep traces, DOM and logs').choices([
+        'full',
+        'failures',
+        'none',
+      ]),
+    )
+    .option(
+      '--allow-unapproved',
+      'run Scripts that are not approved (recorded in the output)',
+      false,
+    )
+    .option('--verify <n>', 'rerun N times and fail if any step result differs', (v) => {
+      const n = Number.parseInt(v, 10);
+      if (!Number.isInteger(n) || n < 2)
+        throw new CommanderError(
+          2,
+          'shakedown.verify',
+          '--verify needs a whole number of 2 or more',
+        );
+      return n;
+    })
+    .option('--headed', 'show the browser', false)
+    .option('--out <dir>', 'where to write Run output (default: .shakedown/runs)')
+    .action(async (dir: string, scripts: string[], options: RunOptions) => {
+      exitCode = await runCommand(dir, scripts, options, io);
+    });
+
+  program
+    .command('report')
+    .description('build a report from a Run (not implemented yet)')
+    .action(() => {
+      exitCode = report(io);
+    });
+
+  return {
+    program,
+    async run(argv: string[]): Promise<number> {
+      try {
+        await program.parseAsync(argv, { from: 'user' });
+        return exitCode;
+      } catch (error) {
+        if (error instanceof CommanderError) {
+          if (error.code === 'commander.helpDisplayed' || error.code === 'commander.version')
+            return 0;
+          if (error.code === 'shakedown.verify') io.err(error.message);
+          return error.exitCode || 2;
+        }
+        throw error;
+      }
+    },
+  };
+}

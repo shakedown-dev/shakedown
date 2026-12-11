@@ -1,0 +1,38 @@
+{
+  "name": "@shakedown-dev/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The shakedown command: init, validate, run and report.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "apps/cli"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "bin": {
+    "shakedown": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*",
+    "commander": "15.1.0"
+  }
+}
