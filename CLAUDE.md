@@ -1,0 +1,120 @@
+# CLAUDE.md
+
+Guidance for AI coding agents (and humans) working in this repository.
+
+## What Shakedown is
+
+Shakedown runs a realistic day of real users on any web app, the same way every time, and
+tells you what broke and how much it matters. Several **Roles** run **Scripts** at once on
+shared state; business-rule **Invariants** are checked along the way; every **Finding** has
+evidence. AI helps *write* scenarios and *explain* failures. A deterministic engine *runs*
+them and decides pass/fail.
+
+This is the public, Apache-2.0 open-source core (`shakedown-dev/shakedown`). Keep everything
+here suitable for open source: no cloud, billing or proprietary code.
+
+## The determinism rule (non-negotiable)
+
+**No LLM in the run loop.** Pass/fail always comes from the deterministic engine.
+
+- `spec`, `core`, `runner`, `invariants` and `report` must never import or depend on
+  `models` or any AI package (`discovery`, `planner`, `compiler`, `recorder`, `triage`,
+  `healer`), or any LLM SDK. Not directly, not transitively.
+- Enforced by `packages/core/test/boundaries.test.ts` (dependency graph + source imports)
+  and by a Biome `noRestrictedImports` override in `biome.json`. Don't weaken either.
+- AI output is either a file a human reviews (Product Map, Day, Script, Script patch) or an
+  advisory note attached to a result (triage). Triage never flips pass/fail.
+- Same Script + same seed + same build = same result. If a feature could make runs less
+  repeatable, it is off by default. `shakedown run --verify N` must stay green.
+- Watching never changes a result: event listeners get frozen copies and can't emit.
+- Nothing unapproved runs: the runner refuses Scripts whose `status` isn't `approved`
+  unless `--allow-unapproved` is passed, and records that flag in the output.
+
+## Safe use guardrails (non-negotiable)
+
+Shakedown is for apps you build or own. These are product behaviour, not settings:
+
+- Targets allowed without verification: loopback, private-network IP literals,
+  `*.local`, `*.internal`, and `targets.allowedHosts`. Decided on the literal host, never on
+  what DNS resolves to.
+- Any other host must prove ownership first: `https://<host>/.well-known/shakedown.txt`
+  containing the project token, or a DNS TXT record `shakedown-verification=<token>` on the
+  host or a parent domain. Cached per host with expiry. The check runs before any browser opens.
+- Per-host rate limiting is on by default and shared across all Shifts in a Run.
+- Every browser context uses the user-agent `Shakedown/<version> (+https://github.com/shakedown-dev/shakedown)`.
+- CAPTCHA or bot-challenge page → the Shift stops with a Finding.
+- **Never add**: CAPTCHA solving, bot-detection bypass, fingerprint or user-agent spoofing,
+  stealth plugins, or any way to skip host verification in hosted/cloud contexts. Don't add
+  a flag that disables the target check for public hosts.
+- No real credentials: test accounts come from seed data or config; secrets are redacted
+  from evidence.
+
+## Vocabulary
+
+Use these words in code, schemas, CLI output and docs. Don't use "scene", "cast" or "persona".
+
+| Term | Meaning |
+|---|---|
+| Product Map | What Discovery learned about the app (features, roles, routes, data model, tests) |
+| Role | A kind of user with permissions, goals, habits |
+| Day | A scenario in plain language; steps per Role; reviewed and approved by a human |
+| Script | A Day compiled into exact replayable steps for one Role |
+| Shift | One Role performing one Script (the unit of work) |
+| Run | A full execution: many Shifts against shared state |
+| Finding | An issue with evidence, severity and repro steps |
+| Test links | Existing unit/integration/E2E tests per step; empty = coverage gap |
+| Sync point | A named point that orders Shifts deterministically (Phase 2) |
+
+## Layout and package boundaries
+
+```
+apps/cli            `shakedown` command (commander)
+apps/studio         local web app (placeholder until Phase 3)
+packages/spec       Zod schemas, YAML parser (file:line:field errors), JSON Schema export
+packages/core       project loader, RunEventBus, guardrails, Findings, redaction
+packages/runner     deterministic Playwright engine, evidence, --verify
+packages/invariants business-rule probes and assertion evaluation
+packages/report     JSON / JUnit (HTML later)
+packages/models     LLM provider layer (stub)          ┐
+packages/discovery, planner, compiler, recorder,       │ AI side: may depend on
+  triage, healer (stubs)                               │ deterministic packages,
+packages/testlinks, live, mcp (stubs)                  ┘ never the reverse
+examples/demo-pharmacy  demo app with planted bugs (PLANTED_BUGS.md is the answer key)
+docs/decisions.md   architecture decision log
+```
+
+Dependencies point from AI packages to deterministic ones, never the other way.
+`live` may only take a `RunEventSource` (read-only), never the bus itself.
+
+## Commands
+
+```sh
+pnpm install
+pnpm build                 # turbo: tsc for every package (+ JSON Schema export)
+pnpm test                  # turbo: vitest in every package
+pnpm typecheck
+pnpm lint                  # biome check .   (pnpm lint:fix to auto-fix)
+pnpm shakedown validate examples/demo-pharmacy/shakedown
+pnpm shakedown run examples/demo-pharmacy/shakedown cashier-bulk-sale   # needs the demo app running
+pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310
+pnpm --filter @shakedown-dev/runner exec playwright install chromium    # once, for runner tests
+```
+
+## Conventions
+
+- TypeScript strict, ESM only (`module: nodenext`, `.js` in relative imports), no bundler.
+- Node >= 22.13 (24 recommended). pnpm 10. Biome for lint + format. Vitest for tests.
+- Each package: `package.json`, `tsconfig.json` (typecheck, includes tests),
+  `tsconfig.build.json` (emits `dist/`), `src/index.ts`, `README.md`, tests in `test/`.
+- All packages are `"private": true` and scoped `@shakedown-dev/*` until the first release.
+- Selectors: `data-testid` first, then ARIA role + accessible name. Never text-only.
+- Money as integer cents; no floats.
+- Ask before adding a dependency that isn't standard for this stack.
+- No secrets in the repo; `.env.example` only.
+- Small, logical commits. Add a changeset for user-visible changes.
+
+## Decisions
+
+**Record every architectural decision in `docs/decisions.md`**: number, date, decision, why,
+and what was considered. If a change contradicts an existing decision, add a new entry that
+supersedes it rather than editing history.

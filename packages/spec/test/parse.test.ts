@@ -27,10 +27,10 @@ describe('parseSpec', () => {
   });
 
   it('rejects an unknown kind and points at the kind field', () => {
-    const r = parseSpec('version: 1\nkind: Scene\n', 'x.yaml');
+    const r = parseSpec('version: 1\nkind: Widget\n', 'x.yaml');
     expect(r.ok).toBe(false);
     expect(r.issues[0]).toMatchObject({ line: 2, field: 'kind' });
-    expect(r.issues[0]?.message).toContain('unknown kind "Scene"');
+    expect(r.issues[0]?.message).toContain('unknown kind "Widget"');
   });
 
   it('locates a bad field inside a step: file, line and field path', () => {
@@ -54,10 +54,10 @@ steps:
   });
 
   it('names unknown fields and points at the key', () => {
-    const r = parseSpec(script('persona: bob\n'), 'x.yaml');
+    const r = parseSpec(script('nickname: bob\n'), 'x.yaml');
     expect(r.ok).toBe(false);
-    expect(r.issues[0]).toMatchObject({ field: 'persona', line: 5 });
-    expect(r.issues[0]?.message).toBe('unknown field "persona"');
+    expect(r.issues[0]).toMatchObject({ field: 'nickname', line: 5 });
+    expect(r.issues[0]?.message).toBe('unknown field "nickname"');
   });
 
   it('requires approvedBy and approvedAt when approved', () => {
