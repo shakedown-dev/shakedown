@@ -129,3 +129,30 @@ packs.
 `--verify N` runs N times, resetting state before each Run, and compares the tuple
 (shift, step id, status, failed check) for every step. Timestamps, durations and run ids are
 excluded. Run ids are `<UTC timestamp>-<short hash of the Scripts and seeds>`.
+
+## D21. Phase 1 Runs are sequential, with a state reset before every Shift (2026-12-11)
+
+Until multi-role Runs with sync points exist (Phase 2), Shifts in a Run execute one after
+another, and the Project's reset hook runs before each one. Single-role Scripts are written
+against the seeded state, so sharing state between unrelated Shifts would make results
+depend on Script order. Phase 2 introduces shared state with one reset per Run.
+
+## D22. Secrets are scrubbed inside the trace, not just around it (2026-12-11)
+
+Playwright traces record form POST bodies and input values in DOM snapshots, so pausing
+tracing during a password fill is not enough. After each Shift the runner rewrites the trace
+zip (with `node:zlib`, no extra dependency) and replaces every secret, in raw, URL-encoded,
+form-encoded and JSON-escaped forms. Anything typed into a `type=password` field counts as a
+secret. A trace that can't be scrubbed is deleted rather than kept.
+
+## D23. Navigation guard applies to the main frame only (2026-12-11)
+
+During a Shift, main-frame navigations must stay on hosts that passed the target check.
+Embedded third-party frames and subresources (CDNs, fonts, payment widgets) are not targets.
+They are rate-limited and carry the Shakedown user-agent, but are not blocked.
+
+## D24. Clock freezing deferred (2026-12-11)
+
+The runner fixes locale, timezone, viewport and color scheme, but does not yet freeze the
+browser clock. The demo apps don't need it. A per-Project opt-in will be added when a Script
+needs time-dependent behaviour, because freezing timers can break some apps.

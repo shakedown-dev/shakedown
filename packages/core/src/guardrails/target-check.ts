@@ -34,7 +34,7 @@ function refusal(host: string, token: string | undefined): string {
   ];
   if (!token) {
     lines.push(
-      '  0. First set targets.verificationToken in shakedown.yaml (a random string of 16+ characters; `shakedown init` creates one).',
+      '  0. First set targets.verificationToken in shakedown.yaml (a random string of 16+ characters).',
     );
   }
   const t = token ?? '<your token>';
