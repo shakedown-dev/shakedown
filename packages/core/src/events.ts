@@ -1,0 +1,82 @@
+import type { Finding } from './findings.js';
+
+export type StepStatus = 'passed' | 'failed' | 'skipped' | 'stopped';
+
+/** Every event the Runner emits. Payloads are plain data; listeners get frozen copies. */
+export interface RunEventMap {
+  'run:start': { runId: string; scripts: string[]; startedAt: string };
+  'run:end': { runId: string; status: 'passed' | 'failed'; finishedAt: string };
+  'shift:start': { runId: string; shift: string; role: string; script: string };
+  'shift:end': { runId: string; shift: string; status: 'passed' | 'failed' | 'stopped' };
+  'step:start': { runId: string; shift: string; stepId: string; index: number; action: string };
+  'step:end': { runId: string; shift: string; stepId: string; index: number; durationMs: number };
+  'step:result': {
+    runId: string;
+    shift: string;
+    stepId: string;
+    index: number;
+    status: StepStatus;
+    error?: string;
+    evidence: string[];
+  };
+  finding: { runId: string; finding: Finding };
+}
+
+export type RunEventType = keyof RunEventMap;
+export type RunEventListener<T extends RunEventType> = (payload: Readonly<RunEventMap[T]>) => void;
+
+/** The read-only side, given to subscribers such as the future live view. */
+export interface RunEventSource {
+  on<T extends RunEventType>(type: T, listener: RunEventListener<T>): () => void;
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === 'object') {
+    for (const v of Object.values(value)) deepFreeze(v);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/**
+ * Small typed event bus. Watching must never change a Run, so:
+ * listeners receive a frozen copy, cannot return anything to the Runner,
+ * and a throwing listener is isolated and reported through `onListenerError`.
+ */
+export class RunEventBus implements RunEventSource {
+  readonly #listeners = new Map<RunEventType, Set<(payload: unknown) => void>>();
+  readonly #onListenerError: (error: unknown, type: RunEventType) => void;
+
+  constructor(options: { onListenerError?: (error: unknown, type: RunEventType) => void } = {}) {
+    this.#onListenerError = options.onListenerError ?? (() => {});
+  }
+
+  on<T extends RunEventType>(type: T, listener: RunEventListener<T>): () => void {
+    let set = this.#listeners.get(type);
+    if (!set) {
+      set = new Set();
+      this.#listeners.set(type, set);
+    }
+    const fn = listener as (payload: unknown) => void;
+    set.add(fn);
+    return () => set.delete(fn);
+  }
+
+  emit<T extends RunEventType>(type: T, payload: RunEventMap[T]): void {
+    const set = this.#listeners.get(type);
+    if (!set || set.size === 0) return;
+    const frozen = deepFreeze(structuredClone(payload));
+    for (const listener of set) {
+      try {
+        listener(frozen);
+      } catch (error) {
+        this.#onListenerError(error, type);
+      }
+    }
+  }
+
+  /** A view that can subscribe but not emit. */
+  get source(): RunEventSource {
+    return { on: this.on.bind(this) };
+  }
+}
