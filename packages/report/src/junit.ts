@@ -1,0 +1,55 @@
+import type { RunResult } from './types.js';
+
+const xml = (s: string | number) =>
+  String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: strip characters XML can't hold
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+
+const seconds = (ms: number) => (ms / 1000).toFixed(3);
+
+/** JUnit XML: one testsuite per Shift, one testcase per step. */
+export function toJUnit(run: RunResult): string {
+  const totals = { tests: 0, failures: 0, skipped: 0, time: 0 };
+  const suites = run.shifts.map((shift) => {
+    const failures = shift.steps.filter((s) => s.status === 'failed' || s.status === 'stopped');
+    const skipped = shift.steps.filter((s) => s.status === 'skipped');
+    const time = shift.steps.reduce((t, s) => t + s.durationMs, 0);
+    totals.tests += shift.steps.length;
+    totals.failures += failures.length;
+    totals.skipped += skipped.length;
+    totals.time += time;
+    const cases = shift.steps.map((step) => {
+      const name = `${String(step.index + 1).padStart(2, '0')} ${step.id}`;
+      const open = `    <testcase classname="${xml(shift.id)}" name="${xml(name)}" time="${seconds(step.durationMs)}"`;
+      if (step.status === 'passed') return `${open}/>`;
+      if (step.status === 'skipped') return `${open}>\n      <skipped/>\n    </testcase>`;
+      const evidence = Object.values(step.evidence).filter(Boolean).join('\n');
+      return `${open}>
+      <failure message="${xml(step.error ?? step.status)}" type="${xml(step.failedCheck ?? step.status)}">${xml(step.error ?? '')}</failure>${evidence ? `\n      <system-out>${xml(`evidence:\n${evidence}`)}</system-out>` : ''}
+    </testcase>`;
+    });
+    return `  <testsuite name="${xml(shift.id)}" tests="${shift.steps.length}" failures="${failures.length}" skipped="${skipped.length}" time="${seconds(time)}">
+    <properties>
+      <property name="script" value="${xml(shift.script)}"/>
+      <property name="scriptStatus" value="${xml(shift.scriptStatus)}"/>
+      <property name="seed" value="${shift.seed}"/>
+    </properties>
+${cases.join('\n')}
+  </testsuite>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="shakedown ${xml(run.runId)}" tests="${totals.tests}" failures="${totals.failures}" skipped="${totals.skipped}" time="${seconds(totals.time)}">
+  <properties>
+    <property name="allowUnapproved" value="${run.options.allowUnapproved}"/>
+    <property name="screenshots" value="${run.options.screenshots}"/>
+    <property name="evidence" value="${run.options.evidence}"/>
+    <property name="shakedownVersion" value="${xml(run.shakedownVersion)}"/>
+  </properties>
+${suites.join('\n')}
+</testsuites>
+`;
+}
