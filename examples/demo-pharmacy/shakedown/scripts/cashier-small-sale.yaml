@@ -1,0 +1,46 @@
+kind: Script
+version: 1
+id: cashier-small-sale
+role: cashier
+day: normal-morning
+title: Cashier sells 2 boxes of paracetamol
+status: approved
+approvedBy: demo-reviewer
+approvedAt: 2026-12-11T09:05:00Z
+seed: 1
+steps:
+  - { id: open-login, dayStep: cashier-login, action: goto, url: /login }
+  - id: fill-username
+    dayStep: cashier-login
+    action: fill
+    target: { testid: login-username }
+    value: ${data.users.cashier.username}
+  - id: fill-password
+    dayStep: cashier-login
+    action: fill
+    target: { testid: login-password }
+    value: ${data.users.cashier.password}
+  - { id: submit-login, dayStep: cashier-login, action: click, target: { testid: login-submit } }
+  - { id: on-sell-page, dayStep: cashier-login, action: expect, url: /sell }
+  - id: pick-product
+    dayStep: small-sale
+    action: select
+    target: { testid: sell-product }
+    value: PARA-500
+  - { id: fill-qty, dayStep: small-sale, action: fill, target: { testid: sell-qty }, value: "2" }
+  - { id: submit-sale, dayStep: small-sale, action: click, target: { testid: sell-submit } }
+  - {
+      id: total-is-right,
+      dayStep: small-sale,
+      action: expect,
+      target: { testid: sale-total },
+      text: "50.00",
+    }
+  - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
+  - {
+      id: stock-went-down,
+      dayStep: check-stock,
+      action: expect,
+      target: { testid: stock-qty-PARA-500 },
+      text: "48",
+    }

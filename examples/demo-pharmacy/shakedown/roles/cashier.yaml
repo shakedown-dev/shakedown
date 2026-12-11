@@ -1,0 +1,11 @@
+kind: Role
+version: 1
+id: cashier
+name: Cashier
+description: Serves customers at the counter. Sells over-the-counter items only.
+permissions: [sell.otc, stock.view]
+goals:
+  - Serve each customer quickly
+  - Charge the right amount
+habits:
+  - Checks the stock screen when a customer asks for a large quantity

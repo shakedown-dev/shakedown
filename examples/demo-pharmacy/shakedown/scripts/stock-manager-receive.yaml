@@ -1,0 +1,66 @@
+kind: Script
+version: 1
+id: stock-manager-receive
+role: stock_manager
+day: normal-morning
+title: Stock manager receives a full vitamin C delivery
+status: draft
+seed: 1
+steps:
+  - { id: open-login, dayStep: receive-delivery, action: goto, url: /login }
+  - id: fill-username
+    dayStep: receive-delivery
+    action: fill
+    target: { testid: login-username }
+    value: ${data.users.stock_manager.username}
+  - id: fill-password
+    dayStep: receive-delivery
+    action: fill
+    target: { testid: login-password }
+    value: ${data.users.stock_manager.password}
+  - { id: submit-login, dayStep: receive-delivery, action: click, target: { testid: login-submit } }
+  - {
+      id: fill-supplier,
+      dayStep: receive-delivery,
+      action: fill,
+      target: { testid: receive-supplier },
+      value: Nile Pharma,
+    }
+  - {
+      id: pick-product,
+      dayStep: receive-delivery,
+      action: select,
+      target: { testid: receive-product },
+      value: VITC-1000,
+    }
+  - {
+      id: fill-expected,
+      dayStep: receive-delivery,
+      action: fill,
+      target: { testid: receive-expected-qty },
+      value: "20",
+    }
+  - { id: open-receipt, dayStep: receive-delivery, action: click, target: { testid: receive-open } }
+  - {
+      id: fill-received,
+      dayStep: receive-delivery,
+      action: fill,
+      target: { testid: receipt-received-qty },
+      value: "20",
+    }
+  - { id: confirm, dayStep: receive-delivery, action: click, target: { testid: receipt-confirm } }
+  - {
+      id: status-confirmed,
+      dayStep: receive-delivery,
+      action: expect,
+      target: { testid: receipt-status },
+      text: confirmed,
+    }
+  - { id: open-stock, dayStep: receive-delivery, action: click, target: { testid: nav-stock } }
+  - {
+      id: stock-went-up,
+      dayStep: receive-delivery,
+      action: expect,
+      target: { testid: stock-qty-VITC-1000 },
+      text: "25",
+    }

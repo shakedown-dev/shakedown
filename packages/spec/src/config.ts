@@ -1,0 +1,75 @@
+import { z } from 'zod';
+import { Id, SpecVersion } from './common.js';
+
+export const ScreenshotPolicy = z.enum(['all', 'issues', 'none']);
+export type ScreenshotPolicy = z.infer<typeof ScreenshotPolicy>;
+export const EvidencePolicy = z.enum(['full', 'failures', 'none']);
+export type EvidencePolicy = z.infer<typeof EvidencePolicy>;
+
+/** Evidence settings for a Run. Sign-off mode forces screenshots "all" and evidence "full". */
+export const RunConfig = z.strictObject({
+  screenshots: ScreenshotPolicy.default('issues'),
+  evidence: EvidencePolicy.default('failures'),
+  signoff: z.boolean().default(false),
+  headless: z.boolean().default(true),
+  /** Per-action timeout in milliseconds. */
+  actionTimeoutMs: z.number().int().positive().default(5000),
+});
+export type RunConfig = z.infer<typeof RunConfig>;
+
+export const DEFAULT_REQUESTS_PER_SECOND = 10;
+export const DEFAULT_BURST = 20;
+
+export const RateLimitConfig = z.strictObject({
+  /** Requests per second per host, shared across all Shifts in a Run. */
+  requestsPerSecond: z.number().positive().max(1000).default(DEFAULT_REQUESTS_PER_SECOND),
+  burst: z.number().int().positive().default(DEFAULT_BURST),
+});
+export type RateLimitConfig = z.infer<typeof RateLimitConfig>;
+
+export const TargetsConfig = z.strictObject({
+  /** Hosts you own that may be tested without ownership verification. */
+  allowedHosts: z.array(z.string().min(1)).default([]),
+  /** Token published at /.well-known/shakedown.txt or in DNS TXT to prove ownership. */
+  verificationToken: z.string().min(16).optional(),
+});
+export type TargetsConfig = z.infer<typeof TargetsConfig>;
+
+export const ResetHook = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('http'),
+    method: z.enum(['POST', 'PUT', 'GET']).default('POST'),
+    path: z.string().startsWith('/'),
+  }),
+  z.strictObject({ type: z.literal('none') }),
+]);
+export type ResetHook = z.infer<typeof ResetHook>;
+
+/** shakedown.yaml: one per project. */
+export const ProjectConfig = z.strictObject({
+  kind: z.literal('Project'),
+  version: SpecVersion,
+  name: Id,
+  baseUrl: z.url(),
+  reset: ResetHook.default({ type: 'none' }),
+  targets: TargetsConfig.default({ allowedHosts: [] }),
+  rateLimit: RateLimitConfig.default({
+    requestsPerSecond: DEFAULT_REQUESTS_PER_SECOND,
+    burst: DEFAULT_BURST,
+  }),
+  run: RunConfig.default({
+    screenshots: 'issues',
+    evidence: 'failures',
+    signoff: false,
+    headless: true,
+    actionTimeoutMs: 5000,
+  }),
+  /** Shared values available as ${data.*} in every Script (e.g. seeded test accounts). */
+  data: z.record(z.string(), z.unknown()).default({}),
+});
+export type ProjectConfig = z.infer<typeof ProjectConfig>;
+
+/** Applies sign-off rules: a sign-off pack needs full evidence. */
+export function effectiveRunConfig(run: RunConfig): RunConfig {
+  return run.signoff ? { ...run, screenshots: 'all', evidence: 'full' } : run;
+}

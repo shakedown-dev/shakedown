@@ -1,0 +1,42 @@
+kind: ProductMap
+version: 1
+app:
+  name: demo-pharmacy
+  description: Small bilingual (EN/AR) pharmacy point of sale with stock receiving.
+features:
+  - { id: login, name: Login, routes: [/login] }
+  - { id: sell, name: Sell item, routes: [/sell, /sales/:id], roles: [cashier, pharmacist] }
+  - {
+      id: receive,
+      name: Receive delivery,
+      routes: [/receive, /receipts/:id],
+      roles: [stock_manager],
+    }
+  - { id: stock, name: Stock view, routes: [/stock], roles: [cashier, pharmacist, stock_manager] }
+  - { id: language, name: EN/AR toggle, routes: [/lang/:code] }
+roles:
+  - { id: cashier, permissions: [sell.otc, stock.view] }
+  - { id: pharmacist, permissions: [sell.otc, sell.rx, stock.view] }
+  - { id: stock_manager, permissions: [receive, stock.view] }
+routes:
+  - { method: POST, path: /login, handler: src/app.ts#login }
+  - { method: POST, path: /sell, handler: src/app.ts#sell, roles: [cashier, pharmacist] }
+  - { method: POST, path: /receipts, handler: src/app.ts#openReceipt, roles: [stock_manager] }
+  - {
+      method: POST,
+      path: /receipts/:id/confirm,
+      handler: src/app.ts#confirmReceipt,
+      roles: [stock_manager],
+    }
+  - { method: GET, path: /api/stock, handler: src/app.ts#stockApi }
+dataModel:
+  - { entity: users, fields: [id, username, password, role, display_name] }
+  - { entity: products, fields: [id, sku, name_en, name_ar, price_cents, rx, on_hand] }
+  - { entity: sales, fields: [id, user_id, product_id, qty, unit_price_cents, total_cents] }
+  - {
+      entity: receipts,
+      fields: [id, user_id, supplier, product_id, expected_qty, received_qty, status],
+    }
+tests:
+  - { kind: unit, ref: "test/pricing.test.ts#lineTotal applies 10% bulk discount from 10 units" }
+  - { kind: integration, ref: "test/app.test.ts#cashier sells one unit and stock goes down" }

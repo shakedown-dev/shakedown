@@ -1,0 +1,8 @@
+kind: Role
+version: 1
+id: pharmacist
+name: Pharmacist
+description: Dispenses prescription and over-the-counter items.
+permissions: [sell.otc, sell.rx, stock.view]
+goals:
+  - Dispense prescription items safely

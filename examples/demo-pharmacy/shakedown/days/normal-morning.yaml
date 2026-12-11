@@ -1,0 +1,50 @@
+kind: Day
+version: 1
+id: normal-morning
+title: Normal weekday morning
+description: A quiet morning. A few small sales, one bulk sale to a clinic, one supplier delivery.
+roles: [cashier, stock_manager]
+status: approved
+approvedBy: demo-reviewer
+approvedAt: 2026-12-11T09:00:00Z
+steps:
+  - id: cashier-login
+    role: cashier
+    description: Cashier logs in at the start of the shift.
+    testLinks:
+      - kind: integration
+        ref: "test/app.test.ts#login with valid credentials redirects to the role home"
+        source: static
+        confidence: 0.9
+  - id: small-sale
+    role: cashier
+    description: Sells 2 boxes of paracetamol to a walk-in customer.
+    testLinks:
+      - kind: integration
+        ref: "test/app.test.ts#cashier sells one unit and stock goes down"
+        source: static
+        confidence: 0.7
+      - kind: unit
+        ref: "test/pricing.test.ts#lineTotal is price times quantity below 10 units"
+        source: static
+        confidence: 0.8
+  - id: bulk-sale
+    role: cashier
+    description: Sells 10 boxes of paracetamol to a clinic; the 10% bulk discount applies.
+    testLinks:
+      - kind: unit
+        ref: "test/pricing.test.ts#lineTotal applies 10% bulk discount from 10 units"
+        source: static
+        confidence: 0.6
+  - id: check-stock
+    role: cashier
+    description: Checks the stock screen after the sales.
+    testLinks:
+      - kind: integration
+        ref: "test/app.test.ts#stock view lists every product"
+        source: static
+        confidence: 0.8
+  - id: receive-delivery
+    role: stock_manager
+    description: Receives the weekly vitamin C delivery in full.
+    testLinks: []

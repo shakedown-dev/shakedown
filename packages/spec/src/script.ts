@@ -1,0 +1,115 @@
+import { z } from 'zod';
+import { checkApproval, Id, reviewFields, SpecVersion, TestLinks } from './common.js';
+
+/**
+ * How a step finds an element. Never text-only, so Arabic/RTL and copy changes stay stable.
+ * Priority: data-testid, then ARIA role + accessible name.
+ */
+export const Target = z.union([
+  z.strictObject({ testid: z.string().min(1) }),
+  z.strictObject({ role: z.string().min(1), name: z.string().min(1) }),
+]);
+export type Target = z.infer<typeof Target>;
+
+const stepBase = {
+  id: Id,
+  /** The Day step this Script step implements; test links are inherited from it. */
+  dayStep: Id.optional(),
+  /** Only for Scripts without a Day. Prefer links on the Day step. */
+  testLinks: TestLinks,
+  note: z.string().optional(),
+};
+
+const Goto = z.strictObject({ ...stepBase, action: z.literal('goto'), url: z.string().min(1) });
+const Click = z.strictObject({ ...stepBase, action: z.literal('click'), target: Target });
+const Fill = z.strictObject({
+  ...stepBase,
+  action: z.literal('fill'),
+  target: Target,
+  value: z.string(),
+});
+const Select = z.strictObject({
+  ...stepBase,
+  action: z.literal('select'),
+  target: Target,
+  value: z.string(),
+});
+const WaitFor = z.strictObject({
+  ...stepBase,
+  action: z.literal('waitFor'),
+  target: Target,
+  state: z.enum(['visible', 'hidden', 'attached', 'detached']).default('visible'),
+});
+const Expect = z
+  .strictObject({
+    ...stepBase,
+    action: z.literal('expect'),
+    target: Target.optional(),
+    visible: z.boolean().optional(),
+    text: z.string().optional(),
+    value: z.string().optional(),
+    count: z.number().int().min(0).optional(),
+    url: z.string().optional(),
+  })
+  .superRefine((step, ctx) => {
+    const checks = (['visible', 'text', 'value', 'count', 'url'] as const).filter(
+      (k) => step[k] !== undefined,
+    );
+    if (checks.length !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [],
+        message: `an expect step needs exactly one of visible, text, value, count or url (found ${checks.length})`,
+      });
+    } else if (checks[0] !== 'url' && !step.target) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['target'],
+        message: `is required for expect ${checks[0]}`,
+      });
+    }
+  });
+
+export const ScriptStep = z.discriminatedUnion('action', [
+  Goto,
+  Click,
+  Fill,
+  Select,
+  WaitFor,
+  Expect,
+]);
+export type ScriptStep = z.infer<typeof ScriptStep>;
+export const SCRIPT_ACTIONS = ['goto', 'click', 'fill', 'select', 'waitFor', 'expect'] as const;
+
+/** A Day compiled into exact, replayable steps for one Role. */
+export const Script = z
+  .strictObject({
+    kind: z.literal('Script'),
+    version: SpecVersion,
+    id: Id,
+    role: Id,
+    day: Id.optional(),
+    title: z.string().optional(),
+    /** Seed for any generated data. Same Script + same seed + same build = same result. */
+    seed: z.number().int().default(1),
+    /** Values available as ${data.*} in step fields. */
+    data: z.record(z.string(), z.unknown()).default({}),
+    steps: z.array(ScriptStep).min(1),
+    ...reviewFields,
+  })
+  .superRefine(checkApproval)
+  .superRefine((script, ctx) => {
+    const seen = new Map<string, number>();
+    script.steps.forEach((step, i) => {
+      const prev = seen.get(step.id);
+      if (prev !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', i, 'id'],
+          message: `duplicate step id "${step.id}" (also used by step ${prev + 1})`,
+        });
+      }
+      seen.set(step.id, i);
+    });
+  });
+export type Script = z.infer<typeof Script>;

@@ -1,0 +1,12 @@
+kind: Invariant
+version: 1
+id: stock-non-negative
+description: No product may ever have negative stock on hand.
+probe:
+  type: http
+  method: GET
+  path: /api/stock
+  select: products
+assert:
+  every: { field: onHand, op: gte, value: 0 }
+checkpoints: [end]

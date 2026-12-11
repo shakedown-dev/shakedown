@@ -1,0 +1,19 @@
+kind: Day
+version: 1
+id: busy-evening
+title: Busy Thursday evening
+description: >
+  Rush hour. The stock manager opens a vitamin C delivery while the cashier keeps selling
+  vitamin C; the delivery turns out to be short.
+roles: [cashier, stock_manager]
+status: draft
+steps:
+  - id: open-delivery
+    role: stock_manager
+    description: Opens the vitamin C delivery (20 boxes expected) but has not counted it yet.
+  - id: sell-during-receipt
+    role: cashier
+    description: Sells 10 boxes of vitamin C while the delivery is still open.
+  - id: confirm-short-delivery
+    role: stock_manager
+    description: Counts the delivery; only 3 boxes arrived, and confirms 3.

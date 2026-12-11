@@ -1,0 +1,9 @@
+kind: Role
+version: 1
+id: stock_manager
+name: Stock manager
+description: Receives supplier deliveries and keeps stock levels right.
+permissions: [receive, stock.view]
+goals:
+  - Book every delivery the day it arrives
+  - Record short deliveries accurately

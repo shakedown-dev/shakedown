@@ -1,0 +1,22 @@
+kind: Project
+version: 1
+name: demo-pharmacy
+baseUrl: http://127.0.0.1:4310
+reset:
+  type: http
+  method: POST
+  path: /__reset
+targets:
+  allowedHosts: []
+rateLimit:
+  requestsPerSecond: 10
+  burst: 20
+run:
+  screenshots: issues
+  evidence: failures
+# Synthetic seeded accounts. Never put real credentials here.
+data:
+  users:
+    cashier: { username: cashier1, password: demo-cashier }
+    pharmacist: { username: pharma1, password: demo-pharmacist }
+    stock_manager: { username: stock1, password: demo-stock }

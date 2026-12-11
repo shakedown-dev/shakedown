@@ -1,0 +1,46 @@
+kind: Script
+version: 1
+id: cashier-bulk-sale
+role: cashier
+day: normal-morning
+title: Cashier sells 10 boxes of paracetamol with the bulk discount
+status: approved
+approvedBy: demo-reviewer
+approvedAt: 2026-12-11T09:05:00Z
+seed: 1
+steps:
+  - { id: open-login, dayStep: cashier-login, action: goto, url: /login }
+  - id: fill-username
+    dayStep: cashier-login
+    action: fill
+    target: { testid: login-username }
+    value: ${data.users.cashier.username}
+  - id: fill-password
+    dayStep: cashier-login
+    action: fill
+    target: { testid: login-password }
+    value: ${data.users.cashier.password}
+  - { id: submit-login, dayStep: cashier-login, action: click, target: { testid: login-submit } }
+  - id: pick-product
+    dayStep: bulk-sale
+    action: select
+    target: { testid: sell-product }
+    value: PARA-500
+  - { id: fill-qty, dayStep: bulk-sale, action: fill, target: { testid: sell-qty }, value: "10" }
+  - { id: submit-sale, dayStep: bulk-sale, action: click, target: { testid: sell-submit } }
+  # 10 x 25.00 = 250.00, minus 10% bulk discount = 225.00
+  - {
+      id: total-is-right,
+      dayStep: bulk-sale,
+      action: expect,
+      target: { testid: sale-total },
+      text: "225.00",
+    }
+  - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
+  - {
+      id: stock-went-down,
+      dayStep: check-stock,
+      action: expect,
+      target: { testid: stock-qty-PARA-500 },
+      text: "40",
+    }
