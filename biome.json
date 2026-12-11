@@ -52,6 +52,40 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "packages/spec/**",
+        "packages/core/**",
+        "packages/runner/**",
+        "packages/invariants/**",
+        "packages/report/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@shakedown-dev/models": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/discovery": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/planner": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/compiler": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/recorder": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/triage": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/healer": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@anthropic-ai/sdk": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "openai": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@google/genai": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "ai": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "langchain": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md)."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

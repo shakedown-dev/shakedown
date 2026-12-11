@@ -1,0 +1,33 @@
+{
+  "name": "@shakedown-dev/live",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Read-only event stream from the Runner for the live view. Interface only for now.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/live"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*"
+  }
+}

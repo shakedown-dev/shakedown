@@ -30,7 +30,71 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.2(@types/node@24.19.5)(yaml@2.9.1))
 
+  apps/studio: {}
+
+  packages/compiler:
+    dependencies:
+      '@shakedown-dev/models':
+        specifier: workspace:*
+        version: link:../models
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
   packages/core:
+    dependencies:
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/discovery:
+    dependencies:
+      '@shakedown-dev/models':
+        specifier: workspace:*
+        version: link:../models
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/healer:
+    dependencies:
+      '@shakedown-dev/models':
+        specifier: workspace:*
+        version: link:../models
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/invariants:
+    dependencies:
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/live:
+    dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/mcp:
+    dependencies:
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/models: {}
+
+  packages/planner:
+    dependencies:
+      '@shakedown-dev/models':
+        specifier: workspace:*
+        version: link:../models
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/recorder:
     dependencies:
       '@shakedown-dev/spec':
         specifier: workspace:*
@@ -44,6 +108,21 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/testlinks:
+    dependencies:
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+
+  packages/triage:
+    dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../core
+      '@shakedown-dev/models':
+        specifier: workspace:*
+        version: link:../models
 
 packages:
 

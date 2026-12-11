@@ -1,0 +1,34 @@
+{
+  "name": "@shakedown-dev/discovery",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AI: studies code, routes, permissions, data model, docs and existing tests to write a Product Map. Interface only for now.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/discovery"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/spec": "workspace:*",
+    "@shakedown-dev/models": "workspace:*"
+  }
+}

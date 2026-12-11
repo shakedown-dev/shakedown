@@ -1,0 +1,34 @@
+{
+  "name": "@shakedown-dev/healer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "AI: proposes Script patches after UI drift, for a human to approve. Interface only for now.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/healer"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/spec": "workspace:*",
+    "@shakedown-dev/models": "workspace:*"
+  }
+}
