@@ -1,0 +1,39 @@
+{
+  "name": "@shakedown-dev/runner",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Deterministic Playwright engine: runs approved Scripts as Shifts, captures evidence, checks guardrails, verifies repeatability. Never calls an LLM.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/runner"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/report": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*",
+    "playwright": "1.66.0"
+  },
+  "devDependencies": {
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
+  }
+}

@@ -1,0 +1,100 @@
+import { relative, resolve } from 'node:path';
+import type { RunResult } from '@shakedown-dev/report';
+import { RunSetupError } from './errors.js';
+import { runScripts } from './run.js';
+import { verifyRuns } from './verify.js';
+
+export interface CommandIo {
+  out(line: string): void;
+  err(line: string): void;
+  cwd: string;
+}
+
+export interface CommandOptions {
+  screenshots?: 'all' | 'issues' | 'none';
+  evidence?: 'full' | 'failures' | 'none';
+  allowUnapproved: boolean;
+  verify?: number;
+  headed: boolean;
+  out?: string;
+  baseUrl?: string;
+}
+
+const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·' } as const;
+
+export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
+  if (run.options.allowUnapproved) {
+    io.out(
+      `! --allow-unapproved: ran without approval: ${run.options.unapprovedScripts.join(', ') || '(none needed it)'}`,
+    );
+  }
+  for (const shift of run.shifts) {
+    const passed = shift.steps.filter((s) => s.status === 'passed').length;
+    io.out(`${ICON[shift.status]} ${shift.id}  ${passed}/${shift.steps.length} steps passed`);
+    for (const step of shift.steps) {
+      if (step.status !== 'failed' && step.status !== 'stopped') continue;
+      io.out(
+        `    ${ICON[step.status]} step ${step.index + 1} "${step.id}": ${step.error ?? step.status}`,
+      );
+      for (const file of Object.values(step.evidence)) {
+        if (file) io.out(`      evidence: ${file}`);
+      }
+    }
+    for (const t of shift.traces)
+      io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
+  }
+  io.out('');
+  io.out(`${run.status === 'passed' ? '✓ Run passed' : '✗ Run failed'}  ${run.runId}`);
+  io.out(`  output: ${relative(io.cwd, runDir) || '.'}  (run.json, junit.xml)`);
+}
+
+/** `shakedown run`: returns the exit code (0 passed, 1 failed or unstable, 2 refused/setup error). */
+export async function runCommand(
+  dir: string,
+  scripts: string[],
+  options: CommandOptions,
+  io: CommandIo,
+): Promise<number> {
+  const runnerOptions = {
+    projectDir: resolve(io.cwd, dir),
+    scripts,
+    allowUnapproved: options.allowUnapproved,
+    headless: !options.headed,
+    outDir: resolve(io.cwd, options.out ?? '.shakedown/runs'),
+    verificationCacheFile: resolve(io.cwd, '.shakedown/verification.json'),
+    ...(options.screenshots ? { screenshots: options.screenshots } : {}),
+    ...(options.evidence ? { evidence: options.evidence } : {}),
+    ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+  };
+  try {
+    if (options.verify) {
+      io.out(`Verifying: ${options.verify} runs, comparing every step result.`);
+      const v = await verifyRuns(runnerOptions, options.verify, (n, r) => {
+        io.out(`  run ${n}/${options.verify}: ${r.status}  ${r.runId}`);
+      });
+      io.out('');
+      summarize(v.baseline, v.runs[0]?.runDir ?? '', io);
+      io.out('');
+      if (!v.stable) {
+        io.err(`✗ Not repeatable: ${v.differences.length} step result(s) differed from run 1.`);
+        for (const d of v.differences.slice(0, 20)) {
+          io.err(
+            `  run ${d.run}: expected "${d.expected ?? '(missing)'}", got "${d.actual ?? '(missing)'}"`,
+          );
+        }
+        return 1;
+      }
+      io.out(`✓ Repeatable: all ${options.verify} runs gave identical step results.`);
+      return v.baseline.status === 'passed' ? 0 : 1;
+    }
+    const { result, runDir } = await runScripts(runnerOptions);
+    summarize(result, runDir, io);
+    return result.status === 'passed' ? 0 : 1;
+  } catch (error) {
+    if (error instanceof RunSetupError) {
+      io.err(error.message);
+      return 2;
+    }
+    throw error;
+  }
+}

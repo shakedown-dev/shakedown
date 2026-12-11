@@ -1,4 +1,5 @@
 import { SHAKEDOWN_VERSION } from '@shakedown-dev/core';
+import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { Command, CommanderError, Option } from 'commander';
 import { init, report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
@@ -11,6 +12,7 @@ export interface RunOptions {
   verify?: number;
   headed: boolean;
   out?: string;
+  baseUrl?: string;
 }
 
 /** Pluggable `run` so the CLI stays thin; the runner wires in here. */
@@ -21,12 +23,7 @@ export type RunCommand = (
   io: Io,
 ) => Promise<number>;
 
-const notYet: RunCommand = async (_dir, _scripts, _options, io) => {
-  io.err('shakedown run: the runner is not available in this build.');
-  return 2;
-};
-
-export function createProgram(io: Io = processIo, runCommand: RunCommand = notYet) {
+export function createProgram(io: Io = processIo, runCommand: RunCommand = runnerCommand) {
   let exitCode = 0;
   const program = new Command()
     .name('shakedown')
@@ -88,6 +85,10 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = notYe
       return n;
     })
     .option('--headed', 'show the browser', false)
+    .option(
+      '--base-url <url>',
+      'override baseUrl from shakedown.yaml (the target check still applies)',
+    )
     .option('--out <dir>', 'where to write Run output (default: .shakedown/runs)')
     .action(async (dir: string, scripts: string[], options: RunOptions) => {
       exitCode = await runCommand(dir, scripts, options, io);

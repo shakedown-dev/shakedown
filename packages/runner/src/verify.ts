@@ -1,0 +1,60 @@
+import type { RunResult } from '@shakedown-dev/report';
+import { type RunnerOptions, runScripts } from './run.js';
+
+/** What must be identical between Runs: per step, its status and which check failed. */
+export function signature(run: RunResult): string[] {
+  return run.shifts.flatMap((shift) =>
+    shift.steps.map((s) => `${shift.id} | ${s.id} | ${s.status} | ${s.failedCheck ?? ''}`),
+  );
+}
+
+export interface VerifyDifference {
+  run: number;
+  expected: string | undefined;
+  actual: string | undefined;
+}
+
+export function compareSignatures(
+  first: string[],
+  other: string[],
+  run: number,
+): VerifyDifference[] {
+  const diffs: VerifyDifference[] = [];
+  for (let i = 0; i < Math.max(first.length, other.length); i++) {
+    if (first[i] !== other[i]) diffs.push({ run, expected: first[i], actual: other[i] });
+  }
+  return diffs;
+}
+
+export interface VerifyResult {
+  stable: boolean;
+  runs: Array<{ runId: string; runDir: string; status: RunResult['status'] }>;
+  differences: VerifyDifference[];
+  /** Results of the first Run, which the others are compared with. */
+  baseline: RunResult;
+}
+
+/** Runs the same Scripts `times` times (state reset each time) and compares every step result. */
+export async function verifyRuns(
+  options: RunnerOptions,
+  times: number,
+  onRun?: (n: number, result: RunResult) => void,
+): Promise<VerifyResult> {
+  if (!Number.isInteger(times) || times < 2) throw new Error('verify needs at least 2 runs');
+  const runs: VerifyResult['runs'] = [];
+  const differences: VerifyDifference[] = [];
+  let baseline: RunResult | undefined;
+  let first: string[] = [];
+  for (let n = 1; n <= times; n++) {
+    const { result, runDir } = await runScripts(options);
+    runs.push({ runId: result.runId, runDir, status: result.status });
+    onRun?.(n, result);
+    if (!baseline) {
+      baseline = result;
+      first = signature(result);
+    } else {
+      differences.push(...compareSignatures(first, signature(result), n));
+    }
+  }
+  return { stable: differences.length === 0, runs, differences, baseline: baseline as RunResult };
+}
