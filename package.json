@@ -1,0 +1,35 @@
+{
+  "name": "shakedown-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runs a realistic day of real users on any web app, the same way every time.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git"
+  },
+  "type": "module",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "lint:fix": "biome check --write .",
+    "shakedown": "node apps/cli/dist/bin.js",
+    "changeset": "changeset"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@changesets/cli": "3.1.0",
+    "@types/node": "^24.19.5",
+    "turbo": "2.11.14",
+    "typescript": "7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "5.1.2"
+  }
+}
