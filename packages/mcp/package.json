@@ -34,6 +34,7 @@
     "@shakedown-dev/discovery": "workspace:*",
     "@shakedown-dev/drivers": "workspace:*",
     "@shakedown-dev/export": "workspace:*",
+    "@shakedown-dev/models": "workspace:*",
     "@shakedown-dev/perception": "workspace:*",
     "@shakedown-dev/planner": "workspace:*",
     "@shakedown-dev/report": "workspace:*",
