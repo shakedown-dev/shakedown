@@ -198,7 +198,7 @@ export function syncPlan(day: Day, role: string): string[] {
     for (const u of t.unblocks)
       if (u.role === role)
         out.push(
-          `first in "${u.before}": { action: waitFor, signal: ${t.name}, dayStep: ${u.before} }`,
+          `in "${u.before}", before its actions (signing in may come first): { action: waitFor, signal: ${t.name}, dayStep: ${u.before} }`,
         );
   }
   return out;
@@ -228,9 +228,10 @@ function syncProblems(script: Script, day: Day): string[] {
         problems.push(
           `timeline "${t.name}": add a waitFor { signal: ${t.name} } before Day step "${u.before}"`,
         );
-      else if (own.length && i > Math.min(...own))
+      // Signing in may belong to the same Day step; what the wait guards must come after it.
+      else if (own.length && i > Math.max(...own))
         problems.push(
-          `timeline "${t.name}": the waitFor must come before the steps of "${u.before}"`,
+          `timeline "${t.name}": the waitFor must come before the actions of "${u.before}"`,
         );
     }
   }

@@ -36,9 +36,14 @@ roles:
     habits: [likes then unlikes, replies to a reply, follows and unfollows quickly]
   - id: moderator
     name: Moderator
-    aliases: [community admin, page admin]
+    aliases: [community admin, mod]
     goals: [remove harmful content, handle reports, ban or mute users]
     habits: [removes a reply in a busy thread, restores a removed post]
+  - id: page_admin
+    name: Page admin
+    aliases: [page manager, admin]
+    goals: [pin and feature posts, keep the page tidy, step in on spam]
+    habits: [pins a post right before a launch, removes spam while a post takes off]
 days:
   - role: creator
     variant: normal
@@ -66,6 +71,9 @@ collisions:
   - title: Reply removed while being liked
     roles: [moderator, follower]
     story: A moderator removes a reply while followers like it; the like count and notifications must stay consistent.
+  - title: Spam removed from a pinned post during a like wave
+    roles: [page_admin, follower, moderator, creator]
+    story: The page admin pins a post; a crowd of followers likes a reply on it; a moderator removes that reply mid-wave; the creator checks notifications. Thread counters and notifications must agree with what is visible.
   - title: Post edited during a reply storm
     roles: [creator, follower]
     story: The creator edits the post while followers reply; replies must stay attached and counted.
@@ -76,6 +84,9 @@ rules:
   - id: no-notifications-for-removed
     description: "Removed content generates no new notifications"
     check: "no notification created after removal for that item"
+  - id: removed-content-has-no-leftovers
+    description: "A removed item keeps no likes and no notifications"
+    check: "for every removed reply, likes + notifications == 0"
   - id: follow-is-symmetric-in-counts
     description: "Follower and following counts agree"
     check: "sum(followers) == sum(following)"

@@ -20,6 +20,8 @@ import {
 } from '@shakedown-dev/rolepacks';
 import {
   type Brief,
+  CROWD_DEFAULT_MAX,
+  CROWD_HARD_MAX,
   Day,
   expectationState,
   Id,
@@ -39,7 +41,7 @@ import {
   resolveRouteRef,
   type TestIndex,
 } from '@shakedown-dev/testlinks';
-import { parse, stringify } from 'yaml';
+import { parse, parseDocument, stringify } from 'yaml';
 import { z } from 'zod';
 
 export const PRODUCT_MAP_FILE = 'product-map.yaml';
@@ -114,7 +116,10 @@ function appRole(
   map: ProductMap,
   packRole: { id: string; name: string; aliases: string[] },
 ): string | undefined {
-  const names = [packRole.id, packRole.name, ...packRole.aliases].map((n) => n.toLowerCase());
+  // An exact id wins over a name or alias match ("page admin" is not the moderator).
+  const exact = map.roles.find((r) => r.id.toLowerCase() === packRole.id.toLowerCase());
+  if (exact) return exact.id;
+  const names = [packRole.name, ...packRole.aliases].map((n) => n.toLowerCase());
   return map.roles.find(
     (r) => names.includes(r.id.toLowerCase()) || (r.name && names.includes(r.name.toLowerCase())),
   )?.id;
@@ -554,7 +559,54 @@ export const submitInvariantTool = defineTool({
   },
 });
 
-export const PLANNER_TOOLS = [planContextTool, getRolePackTool, submitDayTool, submitInvariantTool];
+export const setCrowdTool = defineTool({
+  name: 'set_crowd',
+  title: 'Make a Role a crowd',
+  description: `Turns a Role into a crowd (e.g. 50 followers): every Script of that Role runs once per member, on the same shift clock, with \${member.n} for per-member data. Writes count (and optional arrival spread) to ${PRODUCT.specDir}/roles/<role>.yaml. Small scale, not load testing.`,
+  phase: 'plan',
+  input: z.strictObject({
+    role: Id,
+    count: z.number().int().min(2).max(CROWD_HARD_MAX),
+    spread: z
+      .number()
+      .int()
+      .min(0)
+      .max(10_000)
+      .optional()
+      .describe('arrive over this many turns (default count / 2)'),
+  }),
+  async run(input, ctx) {
+    const map = await loadProductMap(ctx);
+    if (!map.roles.some((r) => r.id === input.role))
+      return fail(`"${input.role}" is not a role in the Product Map.`);
+    const project = await loadProject(ctx.specDir);
+    const max = project.config?.run.crowdMax ?? CROWD_DEFAULT_MAX;
+    if (input.count > max)
+      return fail(
+        `A crowd of ${input.count} is above run.crowdMax (${max}). Crowds test concurrency logic at small scale, not load.`,
+      );
+    await ensureRoleFile(ctx, map, input.role);
+    const file = join(ctx.specDir, 'roles', `${input.role}.yaml`);
+    const doc = parseDocument(await readFile(file, 'utf8'));
+    doc.set('count', input.count);
+    if (input.spread !== undefined) doc.set('arrival', { spread: input.spread });
+    else doc.delete('arrival');
+    const checked = Role.safeParse(doc.toJS());
+    if (!checked.success) return fail(checked.error.issues.map((i) => i.message).join('; '));
+    await writeFile(file, doc.toString({ lineWidth: 0 }));
+    return ok(
+      `Role ${input.role} is a crowd of ${input.count} (arriving over ${input.spread ?? Math.floor(input.count / 2)} turns). Its Scripts run once per member: compile them with driver: http and request steps, and use \${member.n} where members differ (e.g. a seeded username).`,
+    );
+  },
+});
+
+export const PLANNER_TOOLS = [
+  planContextTool,
+  getRolePackTool,
+  submitDayTool,
+  submitInvariantTool,
+  setCrowdTool,
+];
 
 export const PLAN_BRIEF: Brief = {
   id: 'plan',
