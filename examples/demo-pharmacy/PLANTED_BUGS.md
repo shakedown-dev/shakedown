@@ -1,7 +1,8 @@
 # Planted bugs and test coverage (answer key)
 
 This file is the answer key for Shakedown's own checks: bug detection, test links and
-coverage-gap detection are measured against it. Keep it in sync with the code and tests.
+coverage-gap detection are measured against it. The machine-readable version used by the eval
+is [eval/answer-key.yaml](eval/answer-key.yaml). Keep both in sync with the code and tests.
 
 ## Bug 1: bulk discount applied twice (single role)
 
@@ -61,6 +62,8 @@ A single-role Run can't trigger it: without an open receipt, `availableToSell` e
 | Opening a delivery receipt (`POST /receipts`) | No test |
 | Confirming a delivery, incl. short delivery (`POST /receipts/:id/confirm`) | No test |
 | Selling while a receipt is open | Hides bug 2 |
+| A pharmacist selling a prescription item | Only the cashier's refusal is tested |
+| Selling all remaining units of a product | No test |
 | Language toggle route (`/lang/:code`) and RTL rendering of pages | Only the `dir()` helper is tested |
 | Stock manager is refused on `/sell` (403) | No test |
 | State reset hook (`POST /__reset`) | No test |

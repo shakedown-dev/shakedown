@@ -404,3 +404,29 @@ Implements S10 for Discovery first; planning and compiling follow the same shape
 
 Considered: one `tasks` package for every brief (one registry, but thin domain packages),
 and flat tools without a guided job (more agent mistakes, harder to measure per task).
+
+## D34. Planning and compiling, agent-hosted (2026-12-12)
+
+- **Role packs are data** (`packages/rolepacks/packs/*.yaml`), validated by a schema, with a
+  contributing guide. Discovery ranks them deterministically from the words in routes,
+  entities and role ids; the agent confirms them in the Product Map.
+- **Test links are honest by construction.** Shakedown computes static candidates per route
+  (integration/e2e tests whose own body mentions the path; unit tests whose file imports a
+  module the handler reaches within two hops). The agent picks the candidates that exercise
+  the same behaviour; those stay `static`. Anything else it links is stored as `ai`
+  (unconfirmed), and a link to a test that doesn't exist is refused. Day steps record the
+  routes they use, for linking now and change-aware selection later.
+- **Days are single-role for now**, one normal and one busy per Role that appears in a
+  feature; `next_task` asks for whatever is missing. Role files are written from the Product
+  Map when a Day first needs them.
+- **Compiling runs in draft mode** on draft Days (the old stub refused drafts; draft mode makes
+  that unnecessary, and nothing gates CI until a human approves). `submit_script` forces
+  `status: draft`, checks Day steps, `dayStep` on every step and `${data.*}` references, shows
+  the diff, then replays the Script 3 times. A check that fails while following the Day is
+  reported as a likely Finding, not as an error. Seeded test accounts go to
+  `shakedown.yaml` under `data.users.<role>` via `set_test_account`; `app_reset` gives the
+  agent a clean world before each walk.
+- **The eval** replays a recorded agent session per demo app (written by answering the exact
+  briefs) over MCP on a fresh copy with no Shakedown files, then grades role pack, test
+  inventory, links and gaps, the planted bug, repeatability and the size of all tool output
+  against `examples/<app>/eval/answer-key.yaml`. It runs in CI with no model and no key.

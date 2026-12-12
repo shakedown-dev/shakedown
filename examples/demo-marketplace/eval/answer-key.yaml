@@ -1,0 +1,23 @@
+# Machine-readable answer key for the Shakedown eval. Human version: ../PLANTED_BUGS.md.
+rolePack: ecommerce-marketplace
+tests: 9
+bug:
+  script: buyer-busy
+  step: three-mugs
+  failedCheck: expect text
+links:
+  buyer-normal/sign-in: ["test/app.test.ts#login with valid credentials redirects to the role home"]
+  buyer-normal/fill-cart:
+    - "test/app.test.ts#buyer adds one item and checks out"
+    - "test/pricing.test.ts#subtotal adds price times quantity for every line"
+    - "test/pricing.test.ts#shipping is 4.99 below 50.00"
+  buyer-normal/checkout: ["test/app.test.ts#buyer adds one item and checks out"]
+  buyer-busy/free-shipping: ["test/pricing.test.ts#shipping is free from 50.00"]
+  buyer-busy/checkout: ["test/app.test.ts#buyer adds one item and checks out"]
+  seller-normal/change-price: ["test/app.test.ts#seller changes a price"]
+  admin-normal/suspend: ["test/app.test.ts#admin suspends a listing"]
+  admin-busy/suspend-two: ["test/app.test.ts#admin suspends a listing"]
+gaps:
+  - buyer-busy/buy-last-mugs
+  - seller-busy/new-listing
+  - seller-busy/restock

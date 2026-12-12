@@ -1,0 +1,150 @@
+/**
+ * The Phase 2 eval. A fake agent replays a recorded session (the exact tool calls and
+ * submissions a coding agent made against the briefs) over MCP on a fresh copy of each demo
+ * app with no Shakedown files, then the outcome is graded against the app's answer key:
+ * role pack, test inventory, test links and gaps, the planted single-role bug, repeatability,
+ * and the size of everything Shakedown returned to the agent.
+ */
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { loadProject } from '@shakedown-dev/core';
+import { startServer as startMarketplace } from '@shakedown-dev/demo-marketplace';
+import { startServer as startPharmacy } from '@shakedown-dev/demo-pharmacy';
+import type { RunResult } from '@shakedown-dev/report';
+import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+import { createShakedownServer, readLedger, summarizeLedger } from '../src/index.js';
+
+const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+interface Recording {
+  app: string;
+  calls: Array<{ tool: string; args?: Record<string, unknown> }>;
+}
+interface AnswerKey {
+  rolePack: string;
+  tests: number;
+  bug: { script: string; step: string; failedCheck: string };
+  links: Record<string, string[]>;
+  gaps: string[];
+}
+
+/** First-run budget for everything Shakedown returns to the agent, in estimated tokens. */
+const FIRST_RUN_BUDGET = 12_000; // measured ~6.2k (pharmacy) and ~7.2k (marketplace)
+
+const APPS = [
+  { name: 'demo-pharmacy', start: startPharmacy },
+  { name: 'demo-marketplace', start: startMarketplace },
+];
+
+for (const app of APPS) {
+  describe(`eval: ${app.name}`, () => {
+    it('goes from a clean repo to a graded report with zero hand-written files', async () => {
+      const server = await app.start({ port: 0, allowReset: true });
+      const repo = await mkdtemp(join(tmpdir(), `shakedown-eval-${app.name}-`));
+      await cp(join(ROOT, 'examples', app.name), repo, {
+        recursive: true,
+        filter: (src) =>
+          !/node_modules|[\\/]dist$|[\\/]shakedown$|[\\/]\.shakedown$|[\\/]eval$/.test(src),
+      });
+      const shakedown = createShakedownServer({ repoRoot: repo });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      const client = new Client({ name: 'recorded-agent', version: '0.0.0' });
+      await Promise.all([shakedown.server.connect(a), client.connect(b)]);
+      try {
+        const text = (
+          await readFile(join(ROOT, 'packages/mcp/test/eval', `${app.name}.yaml`), 'utf8')
+        ).replaceAll('${BASE_URL}', server.url);
+        const recording = parse(text) as Recording;
+        const key = parse(
+          await readFile(join(ROOT, 'examples', app.name, 'eval', 'answer-key.yaml'), 'utf8'),
+        ) as AnswerKey;
+
+        // 1. Replay: every recorded call must succeed.
+        for (const [i, call] of recording.calls.entries()) {
+          const r = await client.callTool({ name: call.tool, arguments: call.args ?? {} });
+          const out =
+            (r.content as Array<{ type: string; text?: string }>).find((c) => c.type === 'text')
+              ?.text ?? '';
+          if (r.isError) throw new Error(`call ${i + 1} ${call.tool} failed:\n${out}`);
+        }
+
+        // 2. Discovery: the right role pack and the full test inventory, all static.
+        const project = await loadProject(join(repo, 'shakedown'));
+        expect(project.issues).toEqual([]);
+        const map = parse(await readFile(join(repo, 'shakedown', 'product-map.yaml'), 'utf8'));
+        expect(map.rolePacks[0].id).toBe(key.rolePack);
+        expect(map.tests).toHaveLength(key.tests);
+        expect(map.tests.every((t: { provenance: string }) => t.provenance === 'static')).toBe(
+          true,
+        );
+
+        // 3. Planning: test links and gaps match the documented coverage.
+        const step = (ref: string) => {
+          const [dayId, stepId] = ref.split('/');
+          const s = project.days.get(dayId as string)?.steps.find((x) => x.id === stepId);
+          if (!s) throw new Error(`answer key names a missing step: ${ref}`);
+          return s;
+        };
+        for (const [ref, expected] of Object.entries(key.links)) {
+          const links = step(ref).testLinks;
+          expect(
+            links
+              .filter((l) => l.source === 'static')
+              .map((l) => l.ref)
+              .sort(),
+            ref,
+          ).toEqual([...expected].sort());
+          expect(
+            links.filter((l) => l.source !== 'static'),
+            ref,
+          ).toEqual([]);
+        }
+        for (const ref of key.gaps) expect(step(ref).testLinks, ref).toEqual([]);
+        for (const day of project.days.values()) expect(day.status).toBe('draft');
+
+        // 4. Compiling and running: every Day has a Script, the planted bug is reached, and
+        //    nothing else fails. The last run.json is from run_scripts.
+        expect([...project.days.keys()].sort()).toEqual(
+          [...project.scripts.values()].map((s) => s.script.day).sort(),
+        );
+        const runs = (await import('node:fs/promises')).readdir(join(repo, '.shakedown', 'runs'));
+        const last = (await runs).sort().at(-1) as string;
+        const run = JSON.parse(
+          await readFile(join(repo, '.shakedown', 'runs', last, 'run.json'), 'utf8'),
+        ) as RunResult;
+        expect(run.options.mode).toBe('draft');
+        expect(run.shifts).toHaveLength(project.scripts.size);
+        for (const shift of run.shifts) {
+          if (shift.script === key.bug.script) {
+            const failed = shift.steps.find((s) => s.status === 'failed');
+            expect(failed?.id).toBe(key.bug.step);
+            expect(failed?.failedCheck).toBe(key.bug.failedCheck);
+          } else {
+            expect(shift.status, shift.script).toBe('passed');
+          }
+        }
+
+        // 5. Size of everything Shakedown returned to the agent, by task.
+        const byTask = summarizeLedger(await readLedger(join(repo, '.shakedown')));
+        const total = Object.values(byTask).reduce((t, x) => t + x.tokens, 0);
+        // Written for the exit-check report (test/.out is git-ignored).
+        const out = fileURLToPath(new URL('./.out', import.meta.url));
+        await mkdir(out, { recursive: true });
+        await writeFile(
+          join(out, `eval-${app.name}.json`),
+          JSON.stringify({ byTask, total }, null, 2),
+        );
+        expect(total).toBeLessThan(FIRST_RUN_BUDGET);
+      } finally {
+        await client.close();
+        await shakedown.close();
+        await server.close();
+      }
+    }, 600_000);
+  });
+}

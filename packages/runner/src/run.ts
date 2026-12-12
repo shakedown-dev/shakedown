@@ -204,7 +204,8 @@ function stepStrings(step: ScriptStep): string[] {
   }
 }
 
-async function resetState(config: ProjectConfig, baseUrl: string, limiter: HostRateLimiter) {
+/** Runs the Project's reset hook (if any). Exported for tools that prepare a clean world. */
+export async function resetState(config: ProjectConfig, baseUrl: string, limiter: HostRateLimiter) {
   if (config.reset.type === 'none') return;
   const url = new URL(config.reset.path, baseUrl);
   await limiter.acquire(url.host);

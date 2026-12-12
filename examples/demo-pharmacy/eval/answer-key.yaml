@@ -1,0 +1,27 @@
+# Machine-readable answer key for the Shakedown eval. Human version: ../PLANTED_BUGS.md.
+# Links are keyed by "<day>/<step>" for the Days in the recorded eval session; every expected
+# link must survive as `static` (supported by Shakedown's own analysis).
+rolePack: erp-backoffice
+tests: 12
+bug:
+  script: cashier-busy
+  step: bulk-total
+  failedCheck: expect text
+links:
+  cashier-normal/sign-in:
+    ["test/app.test.ts#login with valid credentials redirects to the role home"]
+  cashier-normal/small-sale:
+    - "test/app.test.ts#cashier sells one unit and stock goes down"
+    - "test/pricing.test.ts#lineTotal is price times quantity below 10 units"
+  cashier-normal/check-stock: ["test/app.test.ts#stock view lists every product"]
+  cashier-busy/bulk-sale: ["test/pricing.test.ts#lineTotal applies 10% bulk discount from 10 units"]
+  cashier-busy/rx-refused: ["test/app.test.ts#cashier cannot sell a prescription item"]
+  pharmacist-busy/check-stock: ["test/app.test.ts#stock view lists every product"]
+  stock-manager-normal/check-stock: ["test/app.test.ts#stock view lists every product"]
+  stock-manager-busy/check-stock: ["test/app.test.ts#stock view lists every product"]
+gaps:
+  - pharmacist-normal/rx-sale
+  - pharmacist-busy/sell-last-units
+  - stock-manager-normal/receive-full
+  - stock-manager-busy/short-delivery
+  - stock-manager-busy/sell-refused

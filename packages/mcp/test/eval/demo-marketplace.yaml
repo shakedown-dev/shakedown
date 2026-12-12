@@ -1,0 +1,271 @@
+# Recorded agent session for demo-marketplace (no Shakedown files in the repo to start with).
+# Replayed by eval.test.ts with no model. ${BASE_URL} is replaced with the running app's URL.
+app: demo-marketplace
+calls:
+  - { tool: next_task }
+  - { tool: init_project, args: { baseUrl: "${BASE_URL}", resetPath: /__reset } }
+  - { tool: next_task }
+  - { tool: scan_repo }
+  - { tool: list_role_packs }
+  - tool: submit_product_map
+    args:
+      yaml: |
+        app:
+          description: A small makers' marketplace. Buyers add items to a cart and check out with free shipping from 50.00; sellers manage their listings' prices and stock; admins suspend listings.
+        features:
+          - { id: shop-and-checkout, name: Shop and check out, routes: [/shop, /cart, /cart/add, /cart/remove, /checkout, /orders/:id], roles: [buyer] }
+          - { id: manage-listings, name: Manage my listings, routes: [/seller/listings, /seller/listings/:id/price, /seller/listings/:id/stock], roles: [seller] }
+          - { id: moderate-listings, name: Suspend listings, routes: [/admin/listings, /admin/listings/:id/suspend], roles: [admin] }
+        roles:
+          - { id: buyer, name: Buyer }
+          - { id: seller, name: Seller }
+          - { id: admin, name: Marketplace admin }
+        rolePacks:
+          - { id: ecommerce-marketplace, confidence: 0.95, reason: "cart, checkout, listings, buyer and seller roles" }
+  - { tool: next_task }
+  - { tool: plan_context, args: { role: buyer } }
+  - { tool: get_role_pack, args: { id: ecommerce-marketplace } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: buyer-normal
+        title: A buyer orders two items
+        variant: normal
+        roles: [buyer]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded buyer account and lands on the shop.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+          - id: fill-cart
+            description: Adds 1 Linen tote (18.50) and 2 Beeswax candles (7.25 each); subtotal 33.00, shipping 4.99 (below 50.00), total 37.99.
+            routes: [POST /cart/add, GET /cart]
+            testLinks:
+              - { ref: "test/app.test.ts#buyer adds one item and checks out" }
+              - { ref: "test/pricing.test.ts#subtotal adds price times quantity for every line" }
+              - { ref: "test/pricing.test.ts#shipping is 4.99 below 50.00" }
+          - id: checkout
+            description: Checks out; the order shows a total of 37.99.
+            routes: [POST /checkout, GET /orders/:id]
+            testLinks: [{ ref: "test/app.test.ts#buyer adds one item and checks out" }]
+  - tool: submit_day
+    args:
+      yaml: |
+        id: buyer-busy
+        title: A buyer clears the last mugs during a sale
+        variant: busy
+        roles: [buyer]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded buyer account.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+          - id: free-shipping
+            description: Adds 2 Walnut boards (32.00 each); subtotal 64.00 is over 50.00, so shipping is 0.00.
+            routes: [POST /cart/add]
+            testLinks: [{ ref: "test/pricing.test.ts#shipping is free from 50.00" }]
+          - id: buy-last-mugs
+            description: Adds all 3 remaining Clay mugs (12.00 each, 3 in stock); the cart holds 3 mugs and the subtotal is 100.00.
+            routes: [POST /cart/add]
+          - id: checkout
+            description: Checks out; the order total is 100.00 with free shipping.
+            routes: [POST /checkout]
+            testLinks: [{ ref: "test/app.test.ts#buyer adds one item and checks out" }]
+  - { tool: plan_context, args: { role: seller } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: seller-normal
+        title: A seller adjusts a price
+        variant: normal
+        roles: [seller]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded seller account and lands on My listings.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+          - id: change-price
+            description: Changes the Beeswax candle price to 7.50; the list shows 7.50.
+            routes: [POST /seller/listings/:id/price]
+            testLinks: [{ ref: "test/app.test.ts#seller changes a price" }]
+  - tool: submit_day
+    args:
+      yaml: |
+        id: seller-busy
+        title: A seller lists a new item and restocks
+        variant: busy
+        roles: [seller]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded seller account.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+          - id: new-listing
+            description: Creates listing SOAP-OLIVE "Olive soap" at 5.50 with 30 in stock; it appears with 5.50 and 30.
+            routes: [POST /seller/listings]
+          - id: restock
+            description: Sets Clay mug stock to 12; the list shows 12.
+            routes: [POST /seller/listings/:id/stock]
+  - { tool: plan_context, args: { role: admin } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: admin-normal
+        title: An admin suspends a listing
+        variant: normal
+        roles: [admin]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded admin account and lands on Listings.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+          - id: suspend
+            description: Suspends the Walnut board; its status shows suspended.
+            routes: [POST /admin/listings/:id/suspend]
+            testLinks: [{ ref: "test/app.test.ts#admin suspends a listing" }]
+  - tool: submit_day
+    args:
+      yaml: |
+        id: admin-busy
+        title: An admin suspends two listings
+        variant: busy
+        roles: [admin]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded admin account.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+          - id: suspend-two
+            description: Suspends the Clay mug and the Linen tote; both show suspended.
+            routes: [POST /admin/listings/:id/suspend]
+            testLinks: [{ ref: "test/app.test.ts#admin suspends a listing" }]
+  - { tool: next_task }
+  # ---- compile ----
+  - { tool: compile_context, args: { day: admin-busy } }
+  - { tool: set_test_account, args: { role: admin, username: admin1, password: demo-admin } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: admin-busy
+        role: admin
+        day: admin-busy
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.admin.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.admin.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: suspend-mug, dayStep: suspend-two, action: click, target: { testid: suspend-MUG-CLAY } }
+          - { id: suspend-tote, dayStep: suspend-two, action: click, target: { testid: suspend-TOTE-LINEN } }
+          - { id: mug-suspended, dayStep: suspend-two, action: expect, target: { testid: admin-status-MUG-CLAY }, text: suspended }
+          - { id: tote-suspended, dayStep: suspend-two, action: expect, target: { testid: admin-status-TOTE-LINEN }, text: suspended }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: admin-normal
+        role: admin
+        day: admin-normal
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.admin.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.admin.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: suspend-board, dayStep: suspend, action: click, target: { testid: suspend-BOARD-WALNUT } }
+          - { id: board-suspended, dayStep: suspend, action: expect, target: { testid: admin-status-BOARD-WALNUT }, text: suspended }
+  - { tool: set_test_account, args: { role: buyer, username: buyer1, password: demo-buyer } }
+  - { tool: app_reset }
+  - { tool: screen_open, args: { name: buyer, path: /login } }
+  - tool: screen_act
+    args:
+      name: buyer
+      actions:
+        - { action: fill, target: { testid: login-username }, value: buyer1 }
+        - { action: fill, target: { testid: login-password }, value: demo-buyer }
+        - { action: click, target: { testid: login-submit } }
+        - { action: fill, target: { testid: qty-BOARD-WALNUT }, value: "2" }
+        - { action: click, target: { testid: add-BOARD-WALNUT } }
+        - { action: click, target: { testid: continue-shopping } }
+        - { action: fill, target: { testid: qty-MUG-CLAY }, value: "3" }
+        - { action: click, target: { testid: add-MUG-CLAY } }
+  - { tool: screen_query, args: { name: buyer, testid: error-message } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: buyer-busy
+        role: buyer
+        day: buyer-busy
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.buyer.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.buyer.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: qty-boards, dayStep: free-shipping, action: fill, target: { testid: qty-BOARD-WALNUT }, value: "2" }
+          - { id: add-boards, dayStep: free-shipping, action: click, target: { testid: add-BOARD-WALNUT } }
+          - { id: subtotal-64, dayStep: free-shipping, action: expect, target: { testid: cart-subtotal }, text: "64.00" }
+          - { id: shipping-free, dayStep: free-shipping, action: expect, target: { testid: cart-shipping }, text: "0.00" }
+          - { id: back-to-shop, dayStep: buy-last-mugs, action: click, target: { testid: continue-shopping } }
+          - { id: qty-mugs, dayStep: buy-last-mugs, action: fill, target: { testid: qty-MUG-CLAY }, value: "3" }
+          - { id: add-mugs, dayStep: buy-last-mugs, action: click, target: { testid: add-MUG-CLAY } }
+          - { id: three-mugs, dayStep: buy-last-mugs, action: expect, target: { testid: cart-qty-MUG-CLAY }, text: "3" }
+          - { id: subtotal-100, dayStep: buy-last-mugs, action: expect, target: { testid: cart-subtotal }, text: "100.00" }
+          - { id: checkout, dayStep: checkout, action: click, target: { testid: checkout } }
+          - { id: order-total, dayStep: checkout, action: expect, target: { testid: order-total }, text: "100.00" }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: buyer-normal
+        role: buyer
+        day: buyer-normal
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.buyer.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.buyer.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: qty-tote, dayStep: fill-cart, action: fill, target: { testid: qty-TOTE-LINEN }, value: "1" }
+          - { id: add-tote, dayStep: fill-cart, action: click, target: { testid: add-TOTE-LINEN } }
+          - { id: back-to-shop, dayStep: fill-cart, action: click, target: { testid: continue-shopping } }
+          - { id: qty-candles, dayStep: fill-cart, action: fill, target: { testid: qty-CANDLE-BEE }, value: "2" }
+          - { id: add-candles, dayStep: fill-cart, action: click, target: { testid: add-CANDLE-BEE } }
+          - { id: subtotal, dayStep: fill-cart, action: expect, target: { testid: cart-subtotal }, text: "33.00" }
+          - { id: shipping, dayStep: fill-cart, action: expect, target: { testid: cart-shipping }, text: "4.99" }
+          - { id: total, dayStep: fill-cart, action: expect, target: { testid: cart-total }, text: "37.99" }
+          - { id: checkout, dayStep: checkout, action: click, target: { testid: checkout } }
+          - { id: order-total, dayStep: checkout, action: expect, target: { testid: order-total }, text: "37.99" }
+  - { tool: set_test_account, args: { role: seller, username: seller1, password: demo-seller } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: seller-busy
+        role: seller
+        day: seller-busy
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.seller.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.seller.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: sku, dayStep: new-listing, action: fill, target: { testid: new-sku }, value: SOAP-OLIVE }
+          - { id: title, dayStep: new-listing, action: fill, target: { testid: new-title }, value: Olive soap }
+          - { id: price, dayStep: new-listing, action: fill, target: { testid: new-price }, value: "5.50" }
+          - { id: stock, dayStep: new-listing, action: fill, target: { testid: new-stock }, value: "30" }
+          - { id: create, dayStep: new-listing, action: click, target: { testid: new-submit } }
+          - { id: soap-price, dayStep: new-listing, action: expect, target: { testid: seller-price-SOAP-OLIVE }, text: "5.50" }
+          - { id: soap-stock, dayStep: new-listing, action: expect, target: { testid: seller-stock-SOAP-OLIVE }, text: "30" }
+          - { id: mug-stock, dayStep: restock, action: fill, target: { testid: stock-MUG-CLAY }, value: "12" }
+          - { id: save-mug, dayStep: restock, action: click, target: { testid: save-stock-MUG-CLAY } }
+          - { id: mug-12, dayStep: restock, action: expect, target: { testid: seller-stock-MUG-CLAY }, text: "12" }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: seller-normal
+        role: seller
+        day: seller-normal
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.seller.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.seller.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: price, dayStep: change-price, action: fill, target: { testid: price-CANDLE-BEE }, value: "7.50" }
+          - { id: save, dayStep: change-price, action: click, target: { testid: save-price-CANDLE-BEE } }
+          - { id: price-750, dayStep: change-price, action: expect, target: { testid: seller-price-CANDLE-BEE }, text: "7.50" }
+  - { tool: next_task }
+  - { tool: run_scripts, args: { verify: 3 } }
+  - { tool: report }

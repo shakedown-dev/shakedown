@@ -6,6 +6,7 @@ import {
   defineTool,
   detectStartCommands,
   fail,
+  HostRateLimiter,
   loadProject,
   ok,
   type ToolContext,
@@ -14,7 +15,13 @@ import {
 import { PRODUCT_MAP_FILE } from '@shakedown-dev/discovery';
 import { writePlaywrightExport } from '@shakedown-dev/export';
 import type { RunResult } from '@shakedown-dev/report';
-import { RunSetupError, runScripts, summarize, verifyRuns } from '@shakedown-dev/runner';
+import {
+  RunSetupError,
+  resetState,
+  runScripts,
+  summarize,
+  verifyRuns,
+} from '@shakedown-dev/runner';
 import { Id, parseSpec, RunMode } from '@shakedown-dev/spec';
 import { stringify } from 'yaml';
 import { z } from 'zod';
@@ -254,6 +261,32 @@ export const appStatusTool = defineTool({
   },
 });
 
+export const appResetTool = defineTool({
+  name: 'app_reset',
+  title: 'Reset test data',
+  description:
+    "Calls the project's reset hook so the app is back to its seeded state, as at the start of every Run. Do it before walking a Day.",
+  phase: 'setup',
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    const config = await loadConfig(ctx);
+    if (config.reset.type === 'none')
+      return fail(
+        'shakedown.yaml has no reset hook (reset: none); walk the Day from the current state instead.',
+      );
+    try {
+      await resetState(
+        config,
+        config.baseUrl,
+        ctx.service('limiter', () => new HostRateLimiter(config.rateLimit)),
+      );
+      return ok('Reset to seeded state.');
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  },
+});
+
 export const appStopTool = defineTool({
   name: 'app_stop',
   title: 'Stop the app',
@@ -392,6 +425,7 @@ export const PROJECT_TOOLS = [
   initProjectTool,
   appStartTool,
   appStatusTool,
+  appResetTool,
   appStopTool,
   validateYamlTool,
   runScriptsTool,

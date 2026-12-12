@@ -218,7 +218,7 @@ export const COMPILE_BRIEF: Brief = {
   steps: [
     'Pick a Day without a Script (next_task names one) and call `compile_context`.',
     'If the role signs in and has no test account in data, find the seeded test account in the repo (seed data, fixtures, README) and call `set_test_account`.',
-    '`app_start` if needed, then `screen_open` with name = the role and the start path.',
+    '`app_start` if needed and `app_reset` for a clean world, then `screen_open` with name = the role and the start path.',
     'Do the Day with `screen_act`, several actions per call. Each result lists the stable target of every action and one diff of what changed; use `screen_query` to find a value. Avoid repeated `screen_look`.',
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a Script data reference, shown to the agent
     'Write the Script: the actions you performed with their reported targets, `${data.users.<role>.username}` / `.password` for credentials, `dayStep` on every step, and an `expect` after each intent checking the outcome the Day states (from the business rule), not the value the screen showed.',
@@ -235,6 +235,7 @@ export const COMPILE_BRIEF: Brief = {
     'set_test_account',
     'read_file',
     'app_start',
+    'app_reset',
     'screen_open',
     'screen_act',
     'screen_query',

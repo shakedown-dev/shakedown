@@ -17,3 +17,4 @@ Thumbs.db
 *.log
 packages/spec/schema/
 packages/export/test/.out/
+packages/mcp/test/.out/

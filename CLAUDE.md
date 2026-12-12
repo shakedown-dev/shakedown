@@ -87,9 +87,14 @@ packages/perception token-efficient screen views (AI side + mcp only) ┐
 packages/discovery  scanners + discover brief + tools (no model calls)  │ AI side: may
 packages/mcp        MCP server: briefs + tools for the user's agent     │ depend on
 packages/models     built-in mode, API key only (stub until Phase 2 D)  │ deterministic
-packages/planner, compiler, recorder, triage, healer (stubs)            │ packages,
-packages/testlinks, live (stubs)                                        ┘ never reverse
-examples/demo-pharmacy  demo app with planted bugs (PLANTED_BUGS.md is the answer key)
+packages/planner    plan brief + tools (Days with test links and gaps)  │ packages,
+packages/compiler   compile brief + tools (Scripts, diffs, replays)     │ never reverse
+packages/rolepacks  role packs as data files (no code per pack)         │
+packages/recorder, triage, healer, live (stubs)                         ┘
+packages/testlinks  static test-link candidates (deterministic)
+examples/demo-pharmacy     ERP-style demo with planted bugs (PLANTED_BUGS.md + eval/answer-key.yaml)
+examples/demo-marketplace  buyer/seller/admin demo, no Shakedown files (the zero-files case)
+packages/mcp/test/eval     recorded agent sessions replayed by the eval (no model, no key)
 docs/decisions.md   architecture decision log
 ```
 
