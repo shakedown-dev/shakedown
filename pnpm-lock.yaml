@@ -83,12 +83,22 @@ importers:
 
   packages/discovery:
     dependencies:
-      '@shakedown-dev/models':
+      '@shakedown-dev/core':
         specifier: workspace:*
-        version: link:../models
+        version: link:../core
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@shakedown-dev/demo-pharmacy':
+        specifier: workspace:*
+        version: link:../../examples/demo-pharmacy
 
   packages/drivers:
     dependencies:

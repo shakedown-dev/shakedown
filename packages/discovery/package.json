@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/discovery",
   "version": "0.0.0",
   "private": true,
-  "description": "AI: studies code, routes, permissions, data model, docs and existing tests to write a Product Map. Interface only for now.",
+  "description": "Discovery: pattern-based repo scanners, the discover brief and its tools. Produces the Product Map with static and AI-inferred entries kept apart. Makes no model calls itself.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -28,7 +28,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
-    "@shakedown-dev/models": "workspace:*"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
   }
 }
