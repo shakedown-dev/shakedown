@@ -25,7 +25,7 @@ Examples of unacceptable behavior:
 
 ## Enforcement
 
-Instances of abusive, harassing or otherwise unacceptable behavior may be reported to the maintainers through the contact listed on the [shakedown-dev GitHub organization](https://github.com/shakedown-dev). All complaints will be reviewed and investigated promptly and fairly, and the privacy of the reporter will be respected.
+Instances of abusive, harassing or otherwise unacceptable behavior may be reported to the maintainers at **TODO: conduct contact address (to be added once the project domain is set up)**. Until then, use the contact listed on the [shakedown-dev GitHub organization](https://github.com/shakedown-dev). All complaints will be reviewed and investigated promptly and fairly, and the privacy of the reporter will be respected.
 
 Maintainers may remove, edit or reject contributions that do not align with this Code of Conduct, and may temporarily or permanently ban contributors for behavior they deem harmful.
 

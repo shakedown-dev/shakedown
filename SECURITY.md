@@ -6,6 +6,8 @@ Please **do not** open a public issue. Use GitHub's private vulnerability report
 [shakedown-dev/shakedown](https://github.com/shakedown-dev/shakedown/security/advisories/new).
 We aim to acknowledge reports within 3 working days.
 
+**TODO: security contact email (to be added once the project domain is set up).**
+
 Shakedown is pre-alpha; only the `main` branch is supported.
 
 ## Safe use guardrails

@@ -156,3 +156,109 @@ They are rate-limited and carry the Shakedown user-agent, but are not blocked.
 The runner fixes locale, timezone, viewport and color scheme, but does not yet freeze the
 browser clock. The demo apps don't need it. A per-Project opt-in will be added when a Script
 needs time-dependent behaviour, because freezing timers can break some apps.
+
+## D25. State resets once per Run; a Run is one shared world (2026-12-12)
+
+Clarifies D21. The rule is: **state resets once per Run, and a Run is one shared world.**
+
+- A single-role Run is one Script, so it gets its own reset. `shakedown run a b` with two
+  single-role Scripts is two single-role Runs, each starting from a fresh reset (the Phase 1
+  behaviour, unchanged).
+- A multi-user Run (Phase 4) shares one state across all its Shifts, with one reset at the
+  start. That shared state is the point: collisions only happen in one world.
+- An exported Playwright spec behaves like a single-role Run: its fixture resets once before
+  the test.
+
+Considered: a reset before every Shift even in multi-user Runs (makes collisions impossible)
+and no reset at all (results depend on Script order and on leftovers from earlier Runs).
+
+## D26. Sync points: the Day's timeline is the source of truth; Scripts carry signal/waitFor (2026-12-12)
+
+- A **Day** holds a `timeline:` block: the ordered list of who does what relative to whom.
+  The Planner writes it and humans review it, because it shows the whole collision in one
+  place.
+- The **Compiler** turns the timeline into `signal` and `waitFor` steps inside each Script,
+  so every Script is self-contained and readable on its own.
+- When a Script runs alone, or is exported to Playwright, a `waitFor` whose partner Script
+  isn't in the Run is skipped and the skip is noted in the output. A Script therefore always
+  works as a single-role Run.
+- Sync points are owned by the Runner's shift clock, not by drivers. A driver only executes
+  typed actions; the clock decides when each Shift may continue. So one Run can mix a phone,
+  a browser and a desktop app (Phase 9) without any driver knowing about the others.
+
+Considered: timeline only (Scripts not self-contained, export can't see their order) and
+signal/waitFor only (no single place to review a collision).
+
+## D27. Invariant probes: HTTP and custom functions in core; SQL as optional add-ons later (2026-12-12)
+
+- Core supports **HTTP** probes and **custom function** probes. A custom function is a
+  TypeScript file in the user's repo that receives a context object (base URL, Run and
+  checkpoint info, a rate-limited fetch) and may use the app's own code, ORM and
+  credentials to read state.
+- Shakedown core adds no database drivers and never handles database credentials.
+- Native SQL probes come later as separate optional packages (for example
+  `@shakedown-dev/invariants-postgres`) that read their connection string from an
+  environment variable only, never from spec files. The core schema's `sql` probe type moves
+  out with them.
+- The demo apps keep their HTTP endpoints for invariants.
+
+Why: the user's own code already knows how to reach its data safely; bundling DB drivers
+would grow the install and put credentials in Shakedown's hands.
+
+## D28. Frozen browser clock is built in Phase 2 (2026-12-12)
+
+Supersedes D24. Compiled Scripts on real apps will meet time-dependent UI (greetings,
+"today" filters, expiry dates), so the clock can be frozen per Project as an opt-in, through
+the driver interface alongside the other typed capabilities. It stays opt-in because freezing
+timers can break some apps. Drivers that can't freeze a clock report that as a capability,
+and a Script that needs it fails setup with a clear message instead of running unfrozen.
+
+## D29. Node 24 for local development (2026-12-12)
+
+Local development uses Node 24, the recommended LTS from D12, so local runs match CI.
+`.nvmrc` says 24, and a check warns when running on an odd-numbered (non-LTS) Node version.
+Supported range is unchanged (`>=22.13`).
+
+## Strategy decisions
+
+These shape the product rather than the code. They are numbered separately (S1, S2, ...).
+
+### S1. Two tracks on one engine, developers first
+
+Shakedown is built for developers first (zero config, agent-friendly, Playwright export, PR
+comments) and then grows enterprise features (review workflows, sign-off packs, recorded
+shifts, hosted runs) on the same engine. Developers drive adoption; teams rolling out
+business software drive revenue. Nothing planned for the enterprise side was dropped; it
+comes later.
+
+### S2. The pitch: "Your coding agent ships the feature. Shakedown proves it works for real users, before you merge."
+
+AI coding agents now write features in minutes, and checking them has become the slow part.
+Shakedown is the check: realistic users, on your app, the same way every time.
+
+### S3. Run modes: draft, ci and signoff
+
+The human review gate applies where it matters. `draft` (the local default, and the default
+for agents) runs freshly written Days and Scripts straight away and labels every result
+"draft". `ci` (the default when `CI=true`) runs only approved Days and Scripts unless
+`--allow-unapproved` is passed, which is printed in the output. `signoff` never runs
+anything unapproved and forces full screenshots. This removes friction from a first run and
+from the agent loop without weakening CI or sign-off.
+
+### S4. Export plain Playwright specs
+
+Compiled single-role Scripts can be exported as ordinary `.spec.ts` files that run with
+`npx playwright test` and no Shakedown runtime. No lock-in, works in any CI, and positions
+Shakedown on top of Playwright rather than against it.
+
+### S5. PR comments with bug videos, free for public repositories
+
+The GitHub Action comments on each pull request with what ran, what broke and a short video
+of the failing step. Free for open-source repositories, where every comment is also seen by
+other developers.
+
+### S6. Launch with responsibly disclosed real bugs
+
+Before launch, Shakedown is run on self-hosted copies of well-known open-source apps. Every
+bug is reported privately to the maintainers first, and published only after a fix or with
+their go-ahead. Real bugs in real apps are better evidence than demos.
