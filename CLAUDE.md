@@ -82,6 +82,7 @@ packages/drivers    driver interface + web adapter (Playwright); devices plug in
 packages/runner     deterministic engine over drivers: shifts, evidence, --verify
 packages/invariants business-rule probes and assertion evaluation
 packages/report     JSON / JUnit (HTML later)
+packages/export     plain Playwright .spec.ts export (no Shakedown runtime needed)
 packages/models     LLM provider layer (stub)          ┐
 packages/discovery, planner, compiler, recorder,       │ AI side: may depend on
   triage, healer (stubs)                               │ deterministic packages,

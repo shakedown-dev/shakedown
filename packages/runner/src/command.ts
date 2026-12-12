@@ -24,7 +24,7 @@ export interface CommandOptions {
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·' } as const;
 
 export const DRAFT_BANNER =
-  'DRAFT run: includes unapproved Days or Scripts. Results are for a first look, not for CI or sign-off.';
+  'DRAFT run: unapproved Days and Scripts may run. Results are for a first look, not for CI or sign-off.';
 
 export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
   const draft = run.options.mode === 'draft';
