@@ -34,8 +34,13 @@
     "@shakedown-dev/core": "workspace:*",
     "@shakedown-dev/export": "workspace:*",
     "@shakedown-dev/mcp": "workspace:*",
+    "@shakedown-dev/models": "workspace:*",
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
-    "commander": "15.1.0"
+    "commander": "15.1.0",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
   }
 }

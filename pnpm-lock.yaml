@@ -41,6 +41,9 @@ importers:
       '@shakedown-dev/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@shakedown-dev/models':
+        specifier: workspace:*
+        version: link:../../packages/models
       '@shakedown-dev/runner':
         specifier: workspace:*
         version: link:../../packages/runner
@@ -50,6 +53,13 @@ importers:
       commander:
         specifier: 15.1.0
         version: 15.1.0
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+    devDependencies:
+      '@shakedown-dev/demo-pharmacy':
+        specifier: workspace:*
+        version: link:../../examples/demo-pharmacy
 
   apps/studio: {}
 

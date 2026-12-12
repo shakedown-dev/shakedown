@@ -2,7 +2,9 @@ import { resolve } from 'node:path';
 import { SHAKEDOWN_VERSION } from '@shakedown-dev/core';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { Command, CommanderError, Option } from 'commander';
+import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
+import { home } from './commands/home.js';
 import { init, report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
@@ -32,10 +34,37 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .name('shakedown')
     .description('Runs a realistic day of real users on your app, the same way every time.')
     .version(SHAKEDOWN_VERSION)
+    .enablePositionalOptions()
     .exitOverride()
     .configureOutput({
       writeOut: (s) => io.out(s.replace(/\n$/, '')),
       writeErr: (s) => io.err(s.replace(/\n$/, '')),
+    });
+
+  // `shakedown` with no command: run what exists (no AI), or explain how to create it.
+  program
+    .option('--dir <dir>', 'folder with Shakedown files (no command given)', 'shakedown')
+    .addOption(
+      new Option('--mode <mode>', 'review gate for the run (no command given)').choices([
+        'draft',
+        'ci',
+        'signoff',
+      ]),
+    )
+    .action(async (options: { dir: string; mode?: 'draft' | 'ci' | 'signoff' }) => {
+      exitCode = await home(
+        { dir: options.dir, ...(options.mode ? { mode: options.mode } : {}) },
+        io,
+      );
+    });
+
+  program
+    .command('build')
+    .description('built-in mode: discover, plan and compile with your Anthropic API key, then run')
+    .option('--model <id>', 'Claude model id (default claude-opus-5-5)')
+    .option('--max-turns <n>', 'safety cap on model turns', (v) => Number.parseInt(v, 10))
+    .action(async (options: { model?: string; maxTurns?: number }) => {
+      exitCode = await build(options, io);
     });
 
   program
