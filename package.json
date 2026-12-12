@@ -27,7 +27,8 @@
     "check-names": "node scripts/product-names.mjs",
     "bundle-cli": "node packaging/cli-bundle/build.mjs",
     "measure-cli": "node packaging/cli-bundle/measure.mjs",
-    "demo:reset": "node scripts/demo-reset.mjs"
+    "demo:reset": "node scripts/demo-reset.mjs",
+    "demo:rehearse": "node scripts/demo-rehearse.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
