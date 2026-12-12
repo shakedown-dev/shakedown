@@ -29,7 +29,8 @@
   },
   "dependencies": {
     "@shakedown-dev/core": "workspace:*",
-    "@shakedown-dev/spec": "workspace:*"
+    "@shakedown-dev/spec": "workspace:*",
+    "yaml": "2.9.1"
   },
   "devDependencies": {}
 }

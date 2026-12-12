@@ -665,3 +665,39 @@ server; tasks with a patch run the patched app from source. Shakedown's side als
 model from recorded sessions (`--replay`), reporting its tool output size and time, so CI can
 watch for regressions. The harness never handles credentials: real runs use whatever the user's
 CLI is logged in with, on their machine.
+
+### S11. The Recorder joins the developer track (Phase 4)
+
+A developer can record one Role's real use of the app and use it three ways: replay it as a
+Script, teach the agent with it (briefs take recording ids as worked examples), or extend it
+into a normal day, a busy day, edge cases and collisions. Values the developer marks while
+recording are confirmed checks; everything else on screen is stored as "observed" only,
+because the app may already be wrong. People who know their product seed the agent's first run
+with real flows: better accuracy, fewer tokens, and a strong demo. The enterprise Recorder (a
+browser extension for non-technical staff) stays in Phase 10.
+
+## D47. Approvals are guarded by pull-request review, made impossible to miss (2026-12-12)
+
+Answers the Phase 3 question on trusting approvals in CI. Agents commit under the user's
+identity and can use their signing key, so neither commit authors nor signatures can tell a
+human approval from an agent's. Shakedown does not pretend to; it makes approval changes
+visible to the human who reviews the PR.
+
+- **CI section:** in `ci` and `signoff` modes, `run` compares the spec folder with a base ref
+  (`--base`, else `origin/$GITHUB_BASE_REF`, else `origin/main`, `main`, `origin/master`) and
+  prints "Approval changes since <base>" with one line per change kind and name ("Approved in
+  this PR: 2 Days, 1 Script, by Ada <ada@x>") and every file. Changes are: approved (including
+  re-approval of changed content), rejected, back to draft, and confirmed expected values.
+  `run.json` carries the same list as `approvalChanges`, for the Phase 5 PR comment. No base
+  ref means a one-line note, never a failed Run. The logic is `select`'s `approvalChanges`.
+- **Code owners:** `init` prints a `CODEOWNERS` line for the spec folder and writes it with
+  `--codeowners <owners>`; the docs recommend "Require review from Code Owners".
+- **Agent rules:** the Claude Code skill and every rules snippet say never to run `approve`,
+  `reject` or `confirm`; `docs/agents.md` shows deny rules for Claude Code project settings and
+  the equivalents for Codex, Cursor and Antigravity, and says plainly that text-matching deny
+  rules can be worked around.
+- **Not done:** no commit-author or signature heuristics (they would give false comfort).
+
+Considered: flagging approvals in commits whose author email matches a bot (agents use the
+human's identity, so it catches nothing that matters) and requiring signed approval commits
+(the agent can sign too).

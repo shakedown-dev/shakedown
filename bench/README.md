@@ -32,6 +32,11 @@ answer against the task's success rules. Last run (2026-12-12, this machine):
 Real runs drive your own Claude Code CLI (`claude -p`), logged in as you, with one fixed model
 for every tool. The harness never handles credentials.
 
+> **The `claude -p` runner is for the maintainer's own local runs only.** It is not, and will
+> never become, a product feature: Shakedown itself never runs on a Claude subscription or
+> OAuth login. **Published numbers** come from a fixed model called through an API key
+> (built-in mode's API-key-only adapter), so anyone can reproduce them with their own key.
+
 1. Once: `pnpm install && pnpm build`, `pnpm --filter @shakedown-dev/drivers exec playwright install chromium`,
    and for agent-browser `npm install -g agent-browser && agent-browser install`.
 2. Check the commands without spending anything:

@@ -47,6 +47,9 @@ importers:
       '@shakedown-dev/models':
         specifier: workspace:*
         version: link:../../packages/models
+      '@shakedown-dev/report':
+        specifier: workspace:*
+        version: link:../../packages/report
       '@shakedown-dev/rolepacks':
         specifier: workspace:*
         version: link:../../packages/rolepacks
@@ -390,6 +393,9 @@ importers:
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
 
   packages/spec:
     dependencies:

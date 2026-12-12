@@ -23,6 +23,7 @@ server is `shakedown`.
 5. New flow? Call `next_task` and follow its brief. Every expected value cites its source
    (code line, test, doc or role-pack rule) or leaves `source` out; never invent one.
 6. You can never approve or confirm anything. After writing or healing a Day or Script, call
-   `request_approval` and pass its Studio link and command to the user.
+   `request_approval` and pass its Studio link and command to the user. Never run
+   `shakedown approve`, `reject` or `confirm` yourself, in any form: tell the user the command.
 
 Repeat until `run_affected` reports no Findings; list any "Needs a look" items in your summary.

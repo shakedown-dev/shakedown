@@ -29,6 +29,7 @@ import {
   type WebLaunch,
 } from '@shakedown-dev/drivers';
 import {
+  type ApprovalChangesRecord,
   type RunOptionsRecord,
   type RunResult,
   type ShiftResult,
@@ -93,6 +94,8 @@ export interface RunnerOptions {
    * isolated session (D45).
    */
   driver?: Driver;
+  /** Review changes since the base ref (D47), worked out by the caller; recorded in run.json. */
+  approvalChanges?: ApprovalChangesRecord;
 }
 
 interface Baseline {
@@ -428,6 +431,7 @@ export async function runScripts(
     shifts: results,
     findings,
     needsLook,
+    ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
   };
   await writeRunOutputs(runDir, result);
   events.emit('run:end', { runId, status: result.status, finishedAt: result.finishedAt });

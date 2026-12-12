@@ -1,5 +1,5 @@
 import { relative, resolve } from 'node:path';
-import type { RunResult } from '@shakedown-dev/report';
+import type { ApprovalChangesRecord, RunResult } from '@shakedown-dev/report';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { RunSetupError } from './errors.js';
 import { runScripts } from './run.js';
@@ -20,6 +20,8 @@ export interface CommandOptions {
   headed: boolean;
   out?: string;
   baseUrl?: string;
+  /** Review changes since the base ref (D47); printed in their own section and kept in run.json. */
+  approvalChanges?: ApprovalChangesRecord;
 }
 
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
@@ -27,9 +29,47 @@ const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'nee
 export const DRAFT_BANNER =
   'DRAFT run: unapproved Days and Scripts may run. Results are for a first look, not for CI or sign-off.';
 
+/**
+ * The "Approved in this PR" section (D47): every human-review change since the base ref, grouped
+ * by change and name, so a reviewer sees approvals made in the same PR as the code.
+ */
+export function approvalSection(a: ApprovalChangesRecord): string[] {
+  const label = {
+    approved: 'Approved',
+    rejected: 'Rejected',
+    unapproved: 'Back to draft',
+    confirmed: 'Confirmed expected values',
+  } as const;
+  if (!a.changes.length) return [`Approval changes since ${a.base}: none`];
+  const lines = [`Approval changes since ${a.base} (check these in review):`];
+  const groups = new Map<string, ApprovalChangesRecord['changes']>();
+  for (const c of a.changes) {
+    const key = `${c.change}\u0000${c.by ?? ''}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  for (const [key, list] of groups) {
+    const [change, by] = key.split('\u0000') as [keyof typeof label, string];
+    const counts = new Map<string, number>();
+    for (const c of list) counts.set(c.kind, (counts.get(c.kind) ?? 0) + (c.items?.length ?? 1));
+    const what = [...counts]
+      .map(([k, n]) =>
+        change === 'confirmed' ? `${n} in ${k}s` : `${n} ${k}${n === 1 ? '' : 's'}`,
+      )
+      .join(', ');
+    lines.push(`  ${label[change]} in this PR: ${what}${by ? `, by ${by}` : ''}`);
+    for (const c of list)
+      lines.push(`    ${c.kind} ${c.id}${c.items ? ` (${c.items.join(', ')})` : ''}  ${c.file}`);
+  }
+  return lines;
+}
+
 export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
   const draft = run.options.mode === 'draft';
   io.out(`Mode: ${run.options.mode}`);
+  if (run.approvalChanges) {
+    for (const line of approvalSection(run.approvalChanges)) io.out(line);
+    io.out('');
+  }
   if (draft) {
     io.out(`! ${DRAFT_BANNER}`);
     if (run.options.unapprovedScripts.length)
@@ -101,6 +141,7 @@ export async function runCommand(
     ...(options.screenshots ? { screenshots: options.screenshots } : {}),
     ...(options.evidence ? { evidence: options.evidence } : {}),
     ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+    ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
   };
   try {
     if (options.verify) {

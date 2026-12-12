@@ -37,3 +37,12 @@ Use `examples/demo-marketplace` (it has Days and Scripts) and its dev server
 Codex: also check `codex mcp list` shows `shakedown`. Cursor: Settings → MCP shows `shakedown`
 with a green dot and the rule under Rules. Antigravity: the rule appears under Customizations →
 Rules, and the server under MCP servers.
+
+## Keep approvals human
+
+The skill and every snippet tell the agent never to run `approve`, `reject` or `confirm`. Add a
+deny rule for those commands in the agent's own settings as well (Claude Code project settings,
+Codex rules, Cursor and Antigravity command deny lists): the exact entries are in
+[`docs/agents.md`](../docs/agents.md#what-actually-guards-approvals-pull-request-review). The
+real guard is pull-request review: CI lists every approval change in its own section, and
+`shakedown init --codeowners <team>` makes someone own the spec folder.

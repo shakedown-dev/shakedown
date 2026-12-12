@@ -1,14 +1,17 @@
 import { resolve } from 'node:path';
 import { CORE_VERSION } from '@shakedown-dev/core';
+import type { ApprovalChangesRecord } from '@shakedown-dev/report';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
-import { PRODUCT } from '@shakedown-dev/spec';
+import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
 import { Command, CommanderError, Option } from 'commander';
 import { affectedRun } from './commands/affected.js';
+import { ciApprovalChanges } from './commands/approvals.js';
 import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { home } from './commands/home.js';
+import { init } from './commands/init.js';
 import { approveCommand, confirmCommand, rejectCommand } from './commands/review.js';
-import { init, report } from './commands/stubs.js';
+import { report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
 
@@ -21,6 +24,7 @@ export interface RunOptions {
   headed: boolean;
   out?: string;
   baseUrl?: string;
+  approvalChanges?: ApprovalChangesRecord;
 }
 
 /** Pluggable `run` so the CLI stays thin; the runner wires in here. */
@@ -72,9 +76,11 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
 
   program
     .command('init')
-    .description(`create a ${PRODUCT.name} folder for your app (not implemented yet)`)
-    .action(() => {
-      exitCode = init(io);
+    .description(`set up ${PRODUCT.name} in this repo, and offer a CODEOWNERS entry for its folder`)
+    .option('--codeowners <owners>', 'add a CODEOWNERS line for the spec folder (e.g. @org/qa)')
+    .option('--dir <dir>', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
+    .action(async (options: { codeowners?: string; dir: string }) => {
+      exitCode = await init(options, io);
     });
 
   program
@@ -164,14 +170,21 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
       'run only the Days and Scripts the current change can affect (git diff), and say why',
       false,
     )
-    .option('--base <ref>', 'with --affected: compare against this git ref (default: HEAD)')
+    .option(
+      '--base <ref>',
+      'with --affected: compare against this ref (default HEAD); in ci mode: list approval changes since it (default: the PR base, origin/main)',
+    )
     .action(
       async (
         dir: string,
         scripts: string[],
         options: RunOptions & { affected: boolean; base?: string },
       ) => {
-        const { affected, base, ...rest } = options;
+        const { affected, base, ...opts } = options;
+        // CI lists every approval change in the PR in its own section (D47).
+        const ci = resolveRunMode(opts.mode) !== 'draft';
+        const approvals = ci ? await ciApprovalChanges(dir, base, io) : undefined;
+        const rest = approvals ? { ...opts, approvalChanges: approvals } : opts;
         if (!affected) {
           exitCode = await runCommand(dir, scripts, rest, io);
           return;

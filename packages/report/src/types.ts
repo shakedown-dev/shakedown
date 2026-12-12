@@ -79,4 +79,21 @@ export interface RunResult {
   findings: Finding[];
   /** Failed checks on unconfirmed expectations: for a human to look at, not Findings (D40). */
   needsLook: NeedsLook[];
+  /**
+   * Human-review changes in this change set (D47): files approved, rejected, sent back to draft
+   * or confirmed since the base ref. Listed in their own section of every CI output.
+   */
+  approvalChanges?: ApprovalChangesRecord;
+}
+
+export interface ApprovalChangesRecord {
+  base: string;
+  changes: {
+    kind: string;
+    id: string;
+    file: string;
+    change: 'approved' | 'rejected' | 'unapproved' | 'confirmed';
+    by?: string;
+    items?: string[];
+  }[];
 }

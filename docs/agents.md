@@ -87,6 +87,48 @@ shakedown confirm <day> [expectation ids...] # expected values that cite no sour
 Any later edit to an approved file turns it back into a draft, so `ci` refuses it until
 someone approves the new content.
 
+### What actually guards approvals: pull-request review
+
+An agent with a shell commits under your name and can use your signing key, so Shakedown
+can't tell a human approval from an agent's, and it doesn't pretend to. Instead it makes every
+approval change impossible to miss in review:
+
+- **CI lists them separately.** In `ci` mode, `run` compares the spec folder with the PR's base
+  branch (`--base`, else `GITHUB_BASE_REF`, else `origin/main`) and prints a section such as
+  `Approved in this PR: 2 Days, 1 Script, by Ada <ada@example.com>`, with every file. The same
+  list is in `run.json` (`approvalChanges`) for the PR comment.
+- **Make someone own the spec folder.** `shakedown init` prints a `CODEOWNERS` line for it;
+  `shakedown init --codeowners @your-org/your-team` writes it. Then turn on *Require review
+  from Code Owners* in your branch protection rule.
+- **Tell your agent not to.** The Claude Code skill and the rules snippets say never to run
+  `approve`, `reject` or `confirm`. Back that up with a deny rule in the agent's own settings:
+
+**Claude Code** (`.claude/settings.json`, committed with the project):
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Bash(shakedown approve:*)", "Bash(shakedown reject:*)", "Bash(shakedown confirm:*)",
+      "Bash(npx shakedown approve:*)", "Bash(npx shakedown reject:*)", "Bash(npx shakedown confirm:*)",
+      "Bash(npx -y @shakedown-dev/cli approve:*)", "Bash(npx -y @shakedown-dev/cli reject:*)",
+      "Bash(npx -y @shakedown-dev/cli confirm:*)"
+    ]
+  }
+}
+```
+
+**Codex CLI**: a rule file (for example `~/.codex/rules/shakedown.rules`) with
+`prefix_rule(pattern = ["shakedown", ["approve", "reject", "confirm"]], decision = "forbidden")`
+and the same for `["npx", "shakedown", ...]`.
+**Cursor**: add `shakedown approve`, `shakedown reject` and `shakedown confirm` to the agent's
+command denylist (Settings → Agents → Auto-run). **Antigravity**: add them to the terminal
+command deny list (Settings → Agent → Terminal). These three are written from each agent's
+documentation and not verified here; check the setting names in your version.
+
+Deny rules match command text, so a determined agent can still get around them (another
+wrapper, or editing the YAML). That is why the CI section and code owners matter most.
+
 ## Checking a first run with a real agent
 
 The automated eval replays recorded agent sessions (no model). To time a real first run on a

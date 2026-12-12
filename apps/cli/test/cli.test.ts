@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,11 +45,24 @@ describe(`${PRODUCT.bin} validate`, () => {
 });
 
 describe('other commands', () => {
-  it('init and report are helpful stubs', async () => {
+  it('report points to Studio', async () => {
     const { io, out } = captureIo();
-    expect(await createProgram(io).run(['init'])).toBe(0);
     expect(await createProgram(io).run(['report'])).toBe(0);
-    expect(out.join('\n')).toContain('not implemented yet');
+    expect(out.join('\n')).toContain('studio --open');
+  });
+
+  it('init offers a CODEOWNERS entry for the spec folder and writes it once (D47)', async () => {
+    const dir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-init-`));
+    const offer = captureIo(dir);
+    expect(await createProgram(offer.io).run(['init'])).toBe(0);
+    expect(offer.out.join('\n')).toContain(`/${PRODUCT.specDir}/ @your-org/your-team`);
+    expect(offer.out.join('\n')).toContain('Require review from Code Owners');
+    const w = captureIo(dir);
+    expect(await createProgram(w.io).run(['init', '--codeowners', '@acme/qa'])).toBe(0);
+    expect(await createProgram(w.io).run(['init', '--codeowners', '@acme/qa'])).toBe(0);
+    const text = await readFile(join(dir, '.github', 'CODEOWNERS'), 'utf8');
+    expect(text.match(/@acme\/qa/g)).toHaveLength(1);
+    expect(text).toContain(`/${PRODUCT.specDir}/ @acme/qa`);
   });
 
   it('rejects a bad --screenshots value', async () => {
@@ -82,6 +95,35 @@ describe('other commands', () => {
       scripts: ['s1'],
       options: { screenshots: 'all', allowUnapproved: true, verify: 10, mode: 'ci' },
     });
+  });
+});
+
+describe('approval changes in CI output (D47)', () => {
+  it('prints them as their own section, grouped by change and name', async () => {
+    const { approvalSection } = await import('@shakedown-dev/runner');
+    const lines = approvalSection({
+      base: 'origin/main',
+      changes: [
+        { kind: 'Day', id: 'busy', file: 'a/days/busy.yaml', change: 'approved', by: 'Ada' },
+        { kind: 'Day', id: 'calm', file: 'a/days/calm.yaml', change: 'approved', by: 'Ada' },
+        { kind: 'Script', id: 'sale', file: 'a/scripts/sale.yaml', change: 'approved', by: 'Ada' },
+        {
+          kind: 'Day',
+          id: 'busy',
+          file: 'a/days/busy.yaml',
+          change: 'confirmed',
+          by: 'Bo',
+          items: ['t1', 't2'],
+        },
+      ],
+    });
+    expect(lines[0]).toBe('Approval changes since origin/main (check these in review):');
+    expect(lines).toContain('  Approved in this PR: 2 Days, 1 Script, by Ada');
+    expect(lines).toContain('  Confirmed expected values in this PR: 2 in Days, by Bo');
+    expect(lines).toContain('    Day busy (t1, t2)  a/days/busy.yaml');
+    expect(approvalSection({ base: 'main', changes: [] })).toEqual([
+      'Approval changes since main: none',
+    ]);
   });
 });
 
