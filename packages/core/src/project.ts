@@ -5,6 +5,7 @@ import {
   loadSpecProject,
   type ProductMap,
   type ProjectConfig,
+  type Recording,
   type Role,
   type Script,
   type SpecIssue,
@@ -31,6 +32,8 @@ export interface LoadedProject {
   /** Scripts by id. A stale approval is already turned back into `draft` here (D39). */
   scripts: Map<string, { file: string; script: Script }>;
   invariants: Map<string, Invariant>;
+  /** Recordings of real use by id (S11), with their files. */
+  recordings: Map<string, { file: string; recording: Recording }>;
   /** Files whose approval no longer matches their content. */
   staleApprovals: StaleApproval[];
   issues: SpecIssue[];
@@ -81,7 +84,21 @@ export async function loadProject(root: string): Promise<LoadedProject> {
     dayFiles: new Map(days.map((d) => [d.value.id, d.file])),
     scripts: new Map(scripts.map((s) => [s.script.id, s])),
     invariants: new Map(documentsOf(project, 'Invariant').map((d) => [d.value.id, d.value])),
+    recordings: new Map(
+      documentsOf(project, 'Recording').map((d) => [
+        d.value.id,
+        { file: d.file, recording: d.value },
+      ]),
+    ),
     staleApprovals,
     issues: project.issues,
   };
+}
+
+/** Every check a person marked while recording, as "<recording id>#<check id>" (citations). */
+export function recordingCheckIds(project: Pick<LoadedProject, 'recordings'>): Set<string> {
+  const out = new Set<string>();
+  for (const [id, { recording }] of project.recordings)
+    for (const c of recording.checks) out.add(`${id}#${c.id}`);
+  return out;
 }

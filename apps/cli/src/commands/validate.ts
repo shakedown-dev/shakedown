@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { checkDayCitations, loadProject } from '@shakedown-dev/core';
+import { checkDayCitations, loadProject, recordingCheckIds } from '@shakedown-dev/core';
 import { rolePackRuleIds } from '@shakedown-dev/rolepacks';
 import { expectationState, formatIssue, PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
@@ -29,7 +29,11 @@ export async function validate(dir: string, io: Io): Promise<number> {
   }
 
   // Citations point into the app's repo: the folder that holds the spec folder (D40).
-  const citations = { repoRoot: dirname(root), rolepackRules: rolePackRuleIds() };
+  const citations = {
+    repoRoot: dirname(root),
+    rolepackRules: rolePackRuleIds(),
+    recordingChecks: recordingCheckIds(project),
+  };
   const cited: string[] = [];
   for (const [id, day] of project.days) {
     for (const p of await checkDayCitations(day, citations))
@@ -48,6 +52,7 @@ export async function validate(dir: string, io: Io): Promise<number> {
     plural(project.days.size, 'Day'),
     plural(project.scripts.size, 'Script'),
     plural(project.invariants.size, 'Invariant'),
+    project.recordings.size ? plural(project.recordings.size, 'Recording') : undefined,
   ].filter(Boolean);
   io.out(`✓ ${dir} is valid (${parts.join(', ')})`);
 

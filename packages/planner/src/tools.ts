@@ -6,7 +6,9 @@ import {
   defineTool,
   fail,
   lineDiff,
+  loadProject,
   ok,
+  recordingCheckIds,
   type ToolContext,
 } from '@shakedown-dev/core';
 import {
@@ -148,6 +150,14 @@ export const planContextTool = defineTool({
     lines.push(`  (other existing tests may be linked as ai: ${map.tests.length} in total)`);
     const hints = packHints(map, role.id, role.name);
     if (hints.length) lines.push('', 'role-pack hints:', ...hints.map((h) => `  ${h}`));
+    const recs = [...(await loadProject(ctx.specDir)).recordings.values()]
+      .map((r) => r.recording)
+      .filter((r) => r.role === role.id);
+    if (recs.length)
+      lines.push(
+        '',
+        `recordings of ${role.id} (real use; read with get_recording): ${recs.map((r) => `${r.id} (${r.steps.length} steps, ${r.checks.length} checks)`).join(', ')}`,
+      );
     const days = (await existingDays(ctx)).filter((d) => d.roles.includes(role.id));
     lines.push(
       '',
@@ -349,6 +359,7 @@ export const submitDayTool = defineTool({
     const checked = await checkDaySubmission(stripReview(raw), map, await testIndex(ctx, map), {
       repoRoot: ctx.repoRoot,
       rolepackRules: rolePackRuleIds(),
+      recordingChecks: recordingCheckIds(await loadProject(ctx.specDir)),
     });
     if (!checked.ok)
       return fail(
@@ -391,12 +402,19 @@ export const PLANNER_TOOLS = [planContextTool, getRolePackTool, submitDayTool];
 
 export const PLAN_BRIEF: Brief = {
   id: 'plan',
-  version: '1.1.0',
+  version: '1.2.0',
   title: 'Plan the Days',
   goal: 'Write realistic Days for each Role in the Product Map: one normal day and one busy day, each a short list of user intents, linked to the existing tests that already cover them. Steps without links are coverage gaps, which is useful information.',
-  inputs: [],
+  inputs: [
+    {
+      name: 'recordings',
+      description:
+        'Recordings of a person using the app (worked examples). Follow their flows; their CHECK values are confirmed.',
+    },
+  ],
   steps: [
     "For each role that appears in the Product Map's features, call `plan_context` with that role.",
+    'If there are recordings (given below, or listed by `plan_context`; read them with `get_recording`), they are how this Role really uses the app: build the Days on their flows. A CHECK value may be cited as `source: { kind: recording, ref: <recording id>#<check id> }`. Observed values are not expectations.',
     'Write a normal Day (routine use) and a busy Day (volume, boundaries and edge cases from the role-pack hints and from limits you see in the code: thresholds, last item, permissions, invalid input).',
     'Each step is one user intent, written so a person could do it: concrete inputs and the expected outcome. Derive expected values from the business rules in the code (e.g. price x quantity minus a discount), never from what the screen happens to show.',
     'For each step list the `routes` it uses and the `testLinks` from the candidates that exercise the same behaviour (not just the same route). Use the t-ids. Add a test that is not a candidate only as `source: ai`. Leave links empty when nothing covers the step.',

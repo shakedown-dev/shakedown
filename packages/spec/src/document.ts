@@ -3,6 +3,7 @@ import { ProjectConfig } from './config.js';
 import { Day } from './day.js';
 import { Invariant } from './invariant.js';
 import { ProductMap } from './product-map.js';
+import { Recording } from './recording.js';
 import { Role } from './role.js';
 import { Script } from './script.js';
 
@@ -14,6 +15,7 @@ export const SCHEMAS = {
   Day,
   Script,
   Invariant,
+  Recording,
 } as const;
 
 export type DocumentKind = keyof typeof SCHEMAS;

@@ -106,6 +106,10 @@ export function checkReferences(documents: SpecDocument[]): SpecIssue[] {
     });
   }
 
+  for (const rec of byKind('Recording')) {
+    if (!roles.has(rec.value.role)) at(rec.file, 'role', `unknown Role "${rec.value.role}"`);
+  }
+
   for (const script of byKind('Script')) {
     const s = script.value;
     if (!roles.has(s.role)) at(script.file, 'role', `unknown Role "${s.role}"`);

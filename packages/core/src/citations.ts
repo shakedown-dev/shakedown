@@ -12,6 +12,8 @@ export interface CitationContext {
   repoRoot: string;
   /** Role-pack rules as "<pack id>/<rule id>". */
   rolepackRules: ReadonlySet<string>;
+  /** Checks a person marked while recording, as "<recording id>#<check id>" (S11). */
+  recordingChecks?: ReadonlySet<string>;
 }
 
 const slug = (s: string) =>
@@ -48,6 +50,11 @@ export async function checkCitation(
 ): Promise<string | undefined> {
   if (c.kind === 'rolepack') {
     return ctx.rolepackRules.has(c.ref) ? undefined : `no role-pack rule "${c.ref}"`;
+  }
+  if (c.kind === 'recording') {
+    return ctx.recordingChecks?.has(c.ref)
+      ? undefined
+      : `no marked check "${c.ref}" in the recordings`;
   }
   if (c.kind === 'test') {
     const i = c.ref.indexOf('#');

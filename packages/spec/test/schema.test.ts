@@ -9,7 +9,7 @@ describe('JSON Schema export', () => {
   it('writes one schema per kind', async () => {
     const dir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-schema-`));
     const files = await exportSchemas(dir);
-    expect(files).toHaveLength(6);
+    expect(files).toHaveLength(7);
     const script = JSON.parse(await readFile(join(dir, 'script.schema.json'), 'utf8'));
     expect(script.title).toBe('Script');
     expect(script.properties.status.enum).toEqual(['draft', 'approved', 'rejected']);

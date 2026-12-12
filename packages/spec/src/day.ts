@@ -7,9 +7,10 @@ import { checkApproval, Id, reviewFields, SpecVersion, TestLinks } from './commo
  * - `test`: `path/to/test.ts#test name`, an existing test that asserts it
  * - `docs`: `docs/file.md:12` or `docs/file.md#heading`
  * - `rolepack`: `<pack id>/<rule id>`, a business rule from a role pack
- * Validators check that the file, line, test, heading or rule exists.
+ * - `recording`: `<recording id>#<check id>`, a value a person marked while recording (S11)
+ * Validators check that the file, line, test, heading, rule or marked check exists.
  */
-export const CitationKind = z.enum(['code', 'test', 'docs', 'rolepack']);
+export const CitationKind = z.enum(['code', 'test', 'docs', 'rolepack', 'recording']);
 export type CitationKind = z.infer<typeof CitationKind>;
 
 const CITATION_REF: Record<CitationKind, { re: RegExp; shape: string }> = {
@@ -17,6 +18,7 @@ const CITATION_REF: Record<CitationKind, { re: RegExp; shape: string }> = {
   test: { re: /^[^\s#][^#]*#.+$/, shape: 'path/to/test-file#test name' },
   docs: { re: /^[^\s#:][^#:]*(:\d+(-\d+)?|#.+)$/, shape: 'path/to/doc.md:line or path#heading' },
   rolepack: { re: /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/, shape: 'pack-id/rule-id' },
+  recording: { re: /^[a-z0-9][a-z0-9_-]*#[a-z0-9][a-z0-9_-]*$/, shape: 'recording-id#check-id' },
 };
 
 export const Citation = z
