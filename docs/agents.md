@@ -1,0 +1,55 @@
+# Using Shakedown from your coding agent
+
+Shakedown is agent-first: your coding agent (Claude Code, Antigravity, Cursor, Codex and
+others) does the reasoning on the plan you already pay for. Shakedown gives it task briefs and
+deterministic tools over MCP, validates what it submits, and saves reviewable files. In this
+mode Shakedown makes no model calls and never sees your credentials.
+
+## Add the server
+
+Run these in your app's repository. Shakedown is not on npm yet: until it is, replace
+`npx -y @shakedown-dev/cli` with `node /path/to/shakedown/apps/cli/dist/bin.js`.
+
+**Claude Code**
+
+```sh
+claude mcp add shakedown -- npx -y @shakedown-dev/cli mcp
+```
+
+**Codex CLI**
+
+```sh
+codex mcp add shakedown -- npx -y @shakedown-dev/cli mcp
+```
+
+**Cursor**: `.cursor/mcp.json` in the repo (or `~/.cursor/mcp.json`):
+
+```json
+{ "mcpServers": { "shakedown": { "command": "npx", "args": ["-y", "@shakedown-dev/cli", "mcp"] } } }
+```
+
+**Antigravity**: open the MCP servers panel, choose to edit the raw config, and add the same
+`"shakedown"` entry under `mcpServers`.
+
+The server works on the folder it is started in; pass `--repo <dir>` to point it elsewhere.
+
+## Then ask
+
+> Shake down this app.
+
+The agent calls `next_task`, which walks it through setup (`init_project`), Discovery, planning
+and compiling, then runs the Scripts (no AI) and reports. Files land in `shakedown/` as drafts
+for you to review; run state goes to `.shakedown/` (add it to `.gitignore`).
+
+## What it costs your plan
+
+Every tool result ends with its size, e.g. `[shakedown: 812 chars ≈ 203 tokens]`, and is
+recorded in `.shakedown/agent-ledger.jsonl` by task (setup, discover, plan, compile, run).
+Tools return compact text: a short view of the screen with refs, then only diffs after each
+batch of actions; images only when asked.
+
+## Guardrails
+
+The tools follow the same rules as a Run: only local, private or verified hosts; the Shakedown
+user-agent and rate limit; no CAPTCHA solving. `read_file` never returns secrets files, and
+every result is redacted. Agents can never approve a Day or Script: that is for humans.

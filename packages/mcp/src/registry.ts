@@ -1,0 +1,16 @@
+import type { ToolDefinition } from '@shakedown-dev/core';
+import { DISCOVERY_TOOLS } from '@shakedown-dev/discovery';
+import { PROJECT_TOOLS } from './tools/project.js';
+import { SCREEN_TOOLS } from './tools/screen.js';
+
+/**
+ * Every tool, transport-agnostic. The MCP server exposes them to the user's coding agent; the
+ * built-in loop (bring-your-own-key) will call the same list.
+ */
+export function allTools(): ToolDefinition<never>[] {
+  return [
+    ...PROJECT_TOOLS,
+    ...DISCOVERY_TOOLS,
+    ...SCREEN_TOOLS,
+  ] as unknown as ToolDefinition<never>[];
+}

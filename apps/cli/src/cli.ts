@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { SHAKEDOWN_VERSION } from '@shakedown-dev/core';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { Command, CommanderError, Option } from 'commander';
@@ -114,6 +115,18 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
         exitCode = await exportCommand(dir, scripts, options, io);
       },
     );
+
+  program
+    .command('mcp')
+    .description(
+      'serve Shakedown to your coding agent over MCP (stdio); the agent does the reasoning',
+    )
+    .option('--repo <dir>', 'the app repository (default: current folder)')
+    .action(async (options: { repo?: string }) => {
+      const { startStdioServer } = await import('@shakedown-dev/mcp');
+      await startStdioServer({ repoRoot: resolve(io.cwd, options.repo ?? '.') });
+      exitCode = 0;
+    });
 
   program
     .command('report')

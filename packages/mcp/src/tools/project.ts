@@ -1,0 +1,375 @@
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import {
+  AppProcess,
+  checkTarget,
+  defineTool,
+  detectStartCommands,
+  fail,
+  ok,
+  type ToolContext,
+  VerificationCache,
+} from '@shakedown-dev/core';
+import { PRODUCT_MAP_FILE } from '@shakedown-dev/discovery';
+import { writePlaywrightExport } from '@shakedown-dev/export';
+import type { RunResult } from '@shakedown-dev/report';
+import { RunSetupError, runScripts, summarize, verifyRuns } from '@shakedown-dev/runner';
+import { Id, parseSpec, RunMode } from '@shakedown-dev/spec';
+import { stringify } from 'yaml';
+import { z } from 'zod';
+import { BRIEFS, renderTask, type TaskId } from '../briefs.js';
+import { loadConfig, PROJECT_FILE } from '../project.js';
+
+const exists = (p: string) =>
+  stat(p).then(
+    () => true,
+    () => false,
+  );
+
+/** The task the agent is on, so the size ledger can split by Discovery / Planner / Compiler. */
+export function currentTask(ctx: ToolContext): { id: string } {
+  return ctx.service('task', () => ({ id: 'setup' }));
+}
+
+async function yamlFiles(dir: string): Promise<string[]> {
+  if (!(await exists(dir))) return [];
+  return (await readdir(dir)).filter((f) => /\.ya?ml$/.test(f));
+}
+
+/** What comes next, derived from the files alone: stateless and repeatable. */
+export async function nextTask(
+  ctx: ToolContext,
+): Promise<{ task: TaskId | 'setup' | 'run'; why: string }> {
+  if (!(await exists(join(ctx.specDir, PROJECT_FILE))))
+    return { task: 'setup', why: 'There is no shakedown/shakedown.yaml yet.' };
+  if (!(await exists(join(ctx.specDir, PRODUCT_MAP_FILE))))
+    return { task: 'discover', why: 'There is no Product Map yet.' };
+  if ((await yamlFiles(join(ctx.specDir, 'days'))).length === 0)
+    return { task: 'plan', why: 'The Product Map exists but there are no Days yet.' };
+  if ((await yamlFiles(join(ctx.specDir, 'scripts'))).length === 0)
+    return { task: 'compile', why: 'Days exist but no Scripts are compiled yet.' };
+  return { task: 'run', why: 'Scripts exist: run them (no AI needed).' };
+}
+
+async function setupText(ctx: ToolContext): Promise<string> {
+  const found = await detectStartCommands(ctx.repoRoot);
+  const lines = [
+    'Task: set up Shakedown for this app (once).',
+    '',
+    'Find how the app starts and where it listens, then call `init_project` with:',
+    '  baseUrl: the local URL the app serves (localhost or a private address only)',
+    '  start:   one of the detected start commands below (omit if the app is already running)',
+    '  resetPath (optional): a POST endpoint that resets test data, if the app has one',
+    '',
+    found.length
+      ? 'Detected start commands:'
+      : 'No start command detected; start the app yourself and pass only baseUrl.',
+  ];
+  for (const c of found.slice(0, 6))
+    lines.push(`  ${c.command}   (${c.source}${c.port ? `, port ${c.port}` : ''})`);
+  return lines.join('\n');
+}
+
+export const nextTaskTool = defineTool({
+  name: 'next_task',
+  title: 'What to do next',
+  description:
+    'Call this first and after each submit. Works out the next step from the project files (setup, discover, plan, compile, run) and returns its brief.',
+  phase: 'setup',
+  readOnly: true,
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    const next = await nextTask(ctx);
+    currentTask(ctx).id = next.task;
+    if (next.task === 'setup') return ok(await setupText(ctx));
+    if (next.task === 'run')
+      return ok(
+        `${next.why}\nCall \`run_scripts\` (draft mode by default), then \`report\`. Export plain Playwright specs with \`export_playwright\`.`,
+      );
+    if (!BRIEFS[next.task])
+      return ok(
+        `${next.why}\nThe "${next.task}" brief is not available in this version of Shakedown yet.`,
+      );
+    return ok(`${next.why}\n\n${renderTask(next.task)}`);
+  },
+});
+
+export const getBriefTool = defineTool({
+  name: 'get_brief',
+  title: 'Get a task brief',
+  description:
+    'Returns a task brief by id (discover, plan, compile) with its steps, rules and output format.',
+  phase: 'setup',
+  readOnly: true,
+  input: z.strictObject({ id: z.enum(['discover', 'plan', 'compile']) }),
+  async run(input, ctx) {
+    if (!BRIEFS[input.id])
+      return fail(`The "${input.id}" brief is not available in this version yet.`);
+    currentTask(ctx).id = input.id;
+    return ok(renderTask(input.id));
+  },
+});
+
+export const initProjectTool = defineTool({
+  name: 'init_project',
+  title: 'Create shakedown.yaml',
+  description:
+    'Writes shakedown/shakedown.yaml: the app name, its local base URL, how to start it (a detected command only) and an optional reset endpoint. Refuses public hosts and existing files.',
+  phase: 'setup',
+  input: z.strictObject({
+    name: Id.optional(),
+    baseUrl: z.url(),
+    start: z.string().min(1).optional(),
+    cwd: z.string().default('.'),
+    readyPath: z.string().startsWith('/').default('/'),
+    resetPath: z.string().startsWith('/').optional(),
+  }),
+  async run(input, ctx) {
+    const file = join(ctx.specDir, PROJECT_FILE);
+    if (await exists(file))
+      return fail(
+        `shakedown/${PROJECT_FILE} already exists; edit it by hand if it needs changing.`,
+      );
+    const cache = new VerificationCache({ file: join(ctx.stateDir, 'verification.json') });
+    const target = await checkTarget(input.baseUrl, { targets: { allowedHosts: [] }, cache });
+    if (!target.allowed)
+      return fail(
+        `${target.message}\nFor a first run, use the app on localhost or a private address.`,
+      );
+    if (input.start) {
+      const found = await detectStartCommands(ctx.repoRoot, input.cwd);
+      if (!found.some((c) => c.command === input.start))
+        return fail(
+          `"${input.start}" is not a start command Shakedown detected. Use one of: ${found.map((c) => c.command).join(', ') || '(none found)'}; or start the app yourself, omit start, and a human can add app.start to shakedown.yaml later.`,
+        );
+    }
+    const name =
+      input.name ??
+      (basename(ctx.repoRoot)
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+/, '') ||
+        'app');
+    const doc = {
+      kind: 'Project',
+      version: 1,
+      name,
+      baseUrl: input.baseUrl,
+      ...(input.start
+        ? { app: { start: input.start, cwd: input.cwd, readyPath: input.readyPath } }
+        : {}),
+      reset: input.resetPath
+        ? { type: 'http', method: 'POST', path: input.resetPath }
+        : { type: 'none' },
+      run: { screenshots: 'issues', evidence: 'failures' },
+      data: {},
+    };
+    const text = `# Shakedown project file. Written by init_project; review it like code.\n${stringify(doc, { lineWidth: 0 })}`;
+    const parsed = parseSpec(text, PROJECT_FILE);
+    if (!parsed.ok) return fail(parsed.issues.map((i) => `${i.field}: ${i.message}`).join('\n'));
+    await mkdir(ctx.specDir, { recursive: true });
+    await writeFile(file, text);
+    return ok(`Wrote shakedown/${PROJECT_FILE} (${name}, ${input.baseUrl}). Call next_task.`);
+  },
+});
+
+function app(ctx: ToolContext): AppProcess {
+  return ctx.service('app', () => {
+    const p = new AppProcess();
+    ctx.onClose(() => p.stop());
+    return p;
+  });
+}
+
+export const appStartTool = defineTool({
+  name: 'app_start',
+  title: 'Start the app',
+  description:
+    'Starts the app with app.start from shakedown.yaml and waits until it answers. Does nothing if the app already answers at baseUrl.',
+  phase: 'setup',
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    const config = await loadConfig(ctx);
+    if (await AppProcess.answers(config.baseUrl))
+      return ok(`The app already answers at ${config.baseUrl}.`);
+    if (!config.app)
+      return fail(
+        `Nothing answers at ${config.baseUrl} and shakedown.yaml has no app.start. Start the app yourself (or ask the user to), then continue.`,
+      );
+    try {
+      const status = await app(ctx).start(ctx.repoRoot, config.app, config.baseUrl);
+      return ok(`Started "${status.command}" (pid ${status.pid}); answering at ${config.baseUrl}.`);
+    } catch (e) {
+      const last = app(ctx).status().output.slice(-8).join('\n');
+      return fail(`${(e as Error).message}${last ? `\nLast output:\n${last}` : ''}`);
+    }
+  },
+});
+
+export const appStatusTool = defineTool({
+  name: 'app_status',
+  title: 'Is the app running?',
+  description: 'Whether the app answers, and the last lines it printed if Shakedown started it.',
+  phase: 'setup',
+  readOnly: true,
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    const config = await loadConfig(ctx);
+    const answers = await AppProcess.answers(config.baseUrl);
+    const s = app(ctx).status();
+    return ok(
+      [
+        `${config.baseUrl}: ${answers ? 'answering' : 'not answering'}`,
+        s.command
+          ? `started by Shakedown: ${s.command} (${s.running ? 'running' : `exited ${s.exitCode}`})`
+          : 'not started by Shakedown',
+        ...(s.output.length ? ['last output:', ...s.output.slice(-8)] : []),
+      ].join('\n'),
+    );
+  },
+});
+
+export const appStopTool = defineTool({
+  name: 'app_stop',
+  title: 'Stop the app',
+  description: 'Stops the app if Shakedown started it.',
+  phase: 'setup',
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    await app(ctx).stop();
+    return ok('Stopped (if Shakedown had started it).');
+  },
+});
+
+export const validateYamlTool = defineTool({
+  name: 'validate_yaml',
+  title: 'Validate a spec file',
+  description:
+    'Checks YAML for any Shakedown file kind (Project, ProductMap, Role, Day, Script, Invariant) and returns problems with line and field. Writes nothing.',
+  phase: 'setup',
+  readOnly: true,
+  input: z.strictObject({ yaml: z.string().min(1) }),
+  async run(input) {
+    const r = parseSpec(input.yaml, 'submitted.yaml');
+    if (r.ok) return ok(`Valid ${r.document.kind}.`);
+    return fail(
+      r.issues.map((i) => `line ${i.line} ${i.field || '(root)'}: ${i.message}`).join('\n'),
+    );
+  },
+});
+
+function captureSummary(result: RunResult, runDir: string, cwd: string): string {
+  const lines: string[] = [];
+  summarize(result, runDir, { out: (l) => lines.push(l), err: (l) => lines.push(l), cwd });
+  return lines.join('\n');
+}
+
+export const runScriptsTool = defineTool({
+  name: 'run_scripts',
+  title: 'Run Scripts',
+  description:
+    'Runs compiled Scripts with the deterministic engine (no AI). Draft mode by default: drafts run and every result is labelled draft. verify reruns N times and flags any difference.',
+  phase: 'run',
+  input: z.strictObject({
+    scripts: z.array(Id).default([]),
+    mode: RunMode.default('draft'),
+    verify: z.number().int().min(2).max(20).optional(),
+  }),
+  async run(input, ctx) {
+    const options = {
+      projectDir: ctx.specDir,
+      scripts: input.scripts,
+      mode: input.mode,
+      outDir: join(ctx.stateDir, 'runs'),
+      verificationCacheFile: join(ctx.stateDir, 'verification.json'),
+    };
+    try {
+      if (input.verify) {
+        const v = await verifyRuns(options, input.verify);
+        const head = v.stable
+          ? `Repeatable: all ${input.verify} runs gave identical step results.`
+          : `NOT repeatable: ${v.differences.length} step result(s) differed.\n${v.differences
+              .slice(0, 10)
+              .map((d) => `  run ${d.run}: expected "${d.expected}", got "${d.actual}"`)
+              .join('\n')}`;
+        return {
+          text: `${head}\n\n${captureSummary(v.baseline, v.runs[0]?.runDir ?? '', ctx.repoRoot)}`,
+          ...(v.stable ? {} : { isError: true }),
+        };
+      }
+      const { result, runDir } = await runScripts(options);
+      return ok(captureSummary(result, runDir, ctx.repoRoot));
+    } catch (e) {
+      if (e instanceof RunSetupError) return fail(e.message);
+      throw e;
+    }
+  },
+});
+
+async function latestRun(
+  ctx: ToolContext,
+): Promise<{ dir: string; result: RunResult } | undefined> {
+  const base = join(ctx.stateDir, 'runs');
+  const ids = (await readdir(base).catch(() => [] as string[])).sort();
+  const id = ids.at(-1);
+  if (!id) return undefined;
+  const result = JSON.parse(await readFile(join(base, id, 'run.json'), 'utf8')) as RunResult;
+  return { dir: join(base, id), result };
+}
+
+export const reportTool = defineTool({
+  name: 'report',
+  title: 'Latest report',
+  description:
+    'Summary of the latest Run: per Shift pass/fail, Findings with their failed check and evidence files.',
+  phase: 'report',
+  readOnly: true,
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    const last = await latestRun(ctx);
+    if (!last) return fail('No Runs yet. Call run_scripts first.');
+    const lines = [captureSummary(last.result, last.dir, ctx.repoRoot)];
+    if (last.result.findings.length) {
+      lines.push('', `Findings (${last.result.findings.length}):`);
+      for (const f of last.result.findings)
+        lines.push(`  [${f.severity}] ${f.title}\n    ${f.message}`);
+    }
+    return ok(lines.join('\n'));
+  },
+});
+
+export const exportPlaywrightTool = defineTool({
+  name: 'export_playwright',
+  title: 'Export Playwright specs',
+  description:
+    'Writes plain Playwright .spec.ts files for every single-role Script (default folder e2e/shakedown).',
+  phase: 'report',
+  input: z.strictObject({ out: z.string().default('e2e/shakedown') }),
+  async run(input, ctx) {
+    try {
+      const r = await writePlaywrightExport({
+        projectDir: ctx.specDir,
+        outDir: join(ctx.repoRoot, input.out),
+        regenerate: `shakedown export --playwright shakedown --out ${input.out}`,
+      });
+      return ok(
+        `Wrote ${r.files.length} file(s) to ${input.out}. Run with: npx playwright test -c ${input.out}${r.skipped.length ? `\nSkipped: ${r.skipped.map((s) => `${s.script} (${s.reason})`).join(', ')}` : ''}`,
+      );
+    } catch (e) {
+      return fail((e as Error).message);
+    }
+  },
+});
+
+export const PROJECT_TOOLS = [
+  nextTaskTool,
+  getBriefTool,
+  initProjectTool,
+  appStartTool,
+  appStatusTool,
+  appStopTool,
+  validateYamlTool,
+  runScriptsTool,
+  reportTool,
+  exportPlaywrightTool,
+];

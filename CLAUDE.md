@@ -83,16 +83,26 @@ packages/runner     deterministic engine over drivers: shifts, evidence, --verif
 packages/invariants business-rule probes and assertion evaluation
 packages/report     JSON / JUnit (HTML later)
 packages/export     plain Playwright .spec.ts export (no Shakedown runtime needed)
-packages/models     LLM provider layer (stub)          ┐
-packages/discovery, planner, compiler, recorder,       │ AI side: may depend on
-  triage, healer (stubs)                               │ deterministic packages,
-packages/testlinks, live, mcp (stubs)                  ┘ never the reverse
+packages/perception token-efficient screen views (AI side + mcp only) ┐
+packages/discovery  scanners + discover brief + tools (no model calls)  │ AI side: may
+packages/mcp        MCP server: briefs + tools for the user's agent     │ depend on
+packages/models     built-in mode, API key only (stub until Phase 2 D)  │ deterministic
+packages/planner, compiler, recorder, triage, healer (stubs)            │ packages,
+packages/testlinks, live (stubs)                                        ┘ never reverse
 examples/demo-pharmacy  demo app with planted bugs (PLANTED_BUGS.md is the answer key)
 docs/decisions.md   architecture decision log
 ```
 
 Dependencies point from AI packages to deterministic ones, never the other way.
 `live` may only take a `RunEventSource` (read-only), never the bus itself.
+
+## How AI works (agent-first, S10, D33)
+
+Every AI step is a **brief** (spec `Brief`) plus deterministic **tools** (core
+`ToolDefinition`). The user's coding agent reasons over MCP on its own subscription; Shakedown
+validates and saves. No model calls in that mode. Built-in mode (`models`, API key only) runs
+the same briefs; never support subscription or OAuth tokens. Tool output is compact, redacted
+and measured (`.shakedown/agent-ledger.jsonl`).
 
 ## Commands
 
@@ -105,6 +115,7 @@ pnpm lint                  # biome check .   (pnpm lint:fix to auto-fix)
 pnpm shakedown validate examples/demo-pharmacy/shakedown
 pnpm shakedown run examples/demo-pharmacy/shakedown cashier-bulk-sale   # needs the demo app running
 pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310
+pnpm shakedown mcp --repo examples/demo-pharmacy                         # MCP server (stdio)
 pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once, for runner tests
 ```
 

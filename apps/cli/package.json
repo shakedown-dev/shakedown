@@ -33,6 +33,7 @@
   "dependencies": {
     "@shakedown-dev/core": "workspace:*",
     "@shakedown-dev/export": "workspace:*",
+    "@shakedown-dev/mcp": "workspace:*",
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
     "commander": "15.1.0"

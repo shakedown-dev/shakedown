@@ -372,3 +372,35 @@ Why: a free path for every developer who already pays for a coding agent, no rou
 anyone's subscription credentials, and zero model cost for Shakedown itself. Token efficiency
 now protects the user's own quota, so Shakedown measures the size of everything it returns
 to the agent.
+
+## D33. Agent-hosted mode: briefs, tools and the MCP server (2026-12-12)
+
+Implements S10 for Discovery first; planning and compiling follow the same shape.
+
+- **Where things live:** each AI step's brief and its domain tools live in that step's package
+  (`discovery` now; `planner` and `compiler` next). Shared tools (setup, app, screens,
+  validation, run, report, export) live in `mcp`, which exports a transport-agnostic
+  `allTools()` registry; the future built-in loop calls the same list. The tool contract
+  (`ToolDefinition`, `ToolContext`) is in `core`, the brief format in `spec`.
+- **Guided job:** `next_task` derives the next step from the project files alone (no project
+  file, no Product Map, no Days, no Scripts, else run) and returns its brief. Flat tools stay
+  available. Being stateless, it repeats exactly and survives restarts.
+- **Submissions are additions:** the agent submits only what static analysis can't know; the
+  static scan is merged in by Shakedown and stays `static`, everything submitted is `ai`.
+  Fewer tokens, and a guess can never be relabelled as a fact.
+- **Generated files** go straight into `shakedown/` (Product Map, and later Days and Scripts
+  as `status: draft`), reviewed through git diff. Run state, scans and ledgers go to
+  `.shakedown/`. Agents can never approve anything.
+- **Safety:** `init_project` accepts only local or private base URLs and only a start command
+  Shakedown detected itself; `read_file` refuses secrets files and paths outside the repo;
+  every result is redacted (known secrets plus secret-looking values); screens follow the
+  same target check, user-agent and rate limit as Runs.
+- **Measured:** every result ends with its size and is appended to
+  `.shakedown/agent-ledger.jsonl` with the task it served. Text tokens are estimated as
+  characters / 4, images as width × height / 750. Real token counts from a model API are only
+  available in built-in mode and go to the `models` ledger there.
+- **MCP SDK:** the official `@modelcontextprotocol/sdk`, stdio transport, started with
+  `shakedown mcp`. Setup lines per agent are in `docs/agents.md`.
+
+Considered: one `tasks` package for every brief (one registry, but thin domain packages),
+and flat tools without a guided job (more agent mistakes, harder to measure per task).

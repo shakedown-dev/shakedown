@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/mcp",
   "version": "0.0.0",
   "private": true,
-  "description": "MCP server exposing discover, plan, run, report and findings to coding agents. Interface only for now.",
+  "description": "MCP server for coding agents: task briefs plus deterministic tools (scan, app, screen, validate, run, report, export). The agent reasons; Shakedown makes no model calls.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -28,6 +28,19 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@shakedown-dev/spec": "workspace:*"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/discovery": "workspace:*",
+    "@shakedown-dev/drivers": "workspace:*",
+    "@shakedown-dev/export": "workspace:*",
+    "@shakedown-dev/perception": "workspace:*",
+    "@shakedown-dev/report": "workspace:*",
+    "@shakedown-dev/runner": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
   }
 }
