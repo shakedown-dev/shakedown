@@ -1,4 +1,5 @@
 import { relative, resolve } from 'node:path';
+import type { RunEventBus } from '@shakedown-dev/core';
 import type { ApprovalChangesRecord, RunResult } from '@shakedown-dev/report';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { RunSetupError } from './errors.js';
@@ -22,6 +23,10 @@ export interface CommandOptions {
   baseUrl?: string;
   /** Review changes since the base ref (D47); printed in their own section and kept in run.json. */
   approvalChanges?: ApprovalChangesRecord;
+  /** A watcher's event bus (`run --live`); the Runner only emits to it. */
+  events?: RunEventBus;
+  /** Live frames for the watcher (D53). Never changes a result. */
+  frames?: boolean;
 }
 
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
@@ -181,6 +186,8 @@ export async function runCommand(
     ...(options.evidence ? { evidence: options.evidence } : {}),
     ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
     ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
+    ...(options.events ? { events: options.events } : {}),
+    ...(options.frames ? { frames: true } : {}),
   };
   try {
     if (options.verify) {

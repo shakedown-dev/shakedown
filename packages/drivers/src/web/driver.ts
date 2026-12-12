@@ -22,6 +22,7 @@ import type {
   ElementTarget,
   HumanCaptureOptions,
   HumanEvent,
+  ScreencastFrame,
   ScreenInfo,
   SessionOptions,
   UiNode,
@@ -69,6 +70,7 @@ const WEB_CAPABILITIES: DriverCapabilities = {
   logs: true,
   networkPolicy: true,
   humanCapture: true,
+  screencast: true,
 };
 
 /** The `web` driver: Playwright, one fresh browser context per Shift. */
@@ -335,6 +337,35 @@ export class WebSession implements DriverSession {
       await rm(save.path, { force: true });
       return false;
     }
+  }
+
+  async screencast(
+    onFrame: (frame: ScreencastFrame) => void,
+    options: { maxWidth?: number; quality?: number } = {},
+  ): Promise<() => Promise<void>> {
+    const cdp = await this.#context.newCDPSession(this.#page);
+    cdp.on(
+      'Page.screencastFrame',
+      (f: {
+        data: string;
+        sessionId: number;
+        metadata: { deviceWidth: number; deviceHeight: number };
+      }) => {
+        onFrame({ data: f.data, width: f.metadata.deviceWidth, height: f.metadata.deviceHeight });
+        cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+      },
+    );
+    await cdp.send('Page.startScreencast', {
+      format: 'jpeg',
+      quality: options.quality ?? 50,
+      maxWidth: options.maxWidth ?? 640,
+      maxHeight: 480,
+      everyNthFrame: 2,
+    });
+    return async () => {
+      await cdp.send('Page.stopScreencast').catch(() => {});
+      await cdp.detach().catch(() => {});
+    };
   }
 
   async captureHuman(

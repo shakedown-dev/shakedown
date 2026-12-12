@@ -37,6 +37,13 @@ export interface RunEventMap {
   };
   /** A Shift reached a sync point. */
   sync: { runId: string; shift: string; signal: string; tick: number };
+  /** A Shift is waiting for a sync point another Shift will reach. */
+  wait: { runId: string; shift: string; signal: string };
+  /**
+   * A live frame of a Shift's screen, only when a watcher asked for frames (D53): a data URL of
+   * a small JPEG. Never stored, never part of a result.
+   */
+  frame: { runId: string; shift: string; image: string; width: number; height: number };
   /** An invariant was checked at a checkpoint (a sync point or "end"). */
   invariant: {
     runId: string;

@@ -27,6 +27,7 @@ const HTTP_CAPABILITIES: DriverCapabilities = {
   logs: true,
   networkPolicy: true,
   humanCapture: false,
+  screencast: false,
 };
 
 export function createHttpDriver(): Driver {

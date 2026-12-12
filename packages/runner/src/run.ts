@@ -98,6 +98,11 @@ export interface RunnerOptions {
   driver?: Driver;
   /** Review changes since the base ref (D47), worked out by the caller; recorded in run.json. */
   approvalChanges?: ApprovalChangesRecord;
+  /**
+   * Live frames for a watcher (Studio's live view, D53): screencast where the driver can,
+   * otherwise a small capture after each step. Off by default; never changes a result.
+   */
+  frames?: boolean;
 }
 
 interface Baseline {
@@ -457,6 +462,14 @@ async function runWorld(
         ids.push(shiftIdOf(s));
         emitters.set(step.name, ids);
       }
+  const waiters = new Map<string, string[]>();
+  for (const s of shifts)
+    for (const step of s.script.steps)
+      if (step.action === 'waitFor' && step.signal) {
+        const ids = waiters.get(step.signal) ?? [];
+        ids.push(shiftIdOf(s));
+        waiters.set(step.signal, ids);
+      }
   let ticks = 0;
   const lanes = shifts.map((shift) => {
     const id = shiftIdOf(shift);
@@ -468,7 +481,15 @@ async function runWorld(
       id,
       gen: runShift(
         argsFor(shift),
-        shifts.length > 1 ? { partners, tick: () => ++ticks } : undefined,
+        shifts.length > 1
+          ? {
+              partners,
+              awaited: new Set(
+                [...waiters].filter(([, by]) => by.some((x) => x !== id)).map(([name]) => name),
+              ),
+              tick: () => ++ticks,
+            }
+          : undefined,
       ),
       waiting: undefined as string | undefined,
       outcome: undefined as ShiftOutcome | undefined,
@@ -679,6 +700,7 @@ export async function runScripts(
     events,
     fixedTime: run.clock?.fixedTime,
     ...(options.baselines ? { baselines: options.baselines } : {}),
+    ...(options.frames ? { frames: true } : {}),
     isAllowedHost: async (host) => {
       if (allowedHosts.has(host)) return { allowed: true };
       const d = await checkTarget(`http://${host}/`, targetOptions);
@@ -758,6 +780,7 @@ interface ShiftArgs {
   fixedTime: string | undefined;
   isAllowedHost: (host: string) => Promise<{ allowed: boolean; message?: string }>;
   baselines?: RunnerOptions['baselines'];
+  frames?: boolean;
 }
 
 interface LogLine {
@@ -789,6 +812,8 @@ export interface ShiftOutcome {
 export interface WorldClock {
   /** Signals some other Shift in this world reaches; only these are waited for. */
   partners: ReadonlySet<string>;
+  /** Signals some other Shift in this world waits for. */
+  awaited: ReadonlySet<string>;
   /** Next tick: one per executed step across every Shift of the world. */
   tick(): number;
 }
@@ -832,6 +857,42 @@ async function* runShift(
     ...(tracing ? { recording: { screenshots: args.screenshots !== 'none' } } : {}),
   });
 
+  // Live frames for a watcher only (D53): emitted as events, never stored, never read back.
+  // At most one frame per 150 ms per Shift; the latest one is never dropped (a screencast only
+  // sends a frame when the screen changes, so a dropped last frame would leave a stale view).
+  let lastFrame = 0;
+  let pendingFrame: { data: string; width: number; height: number } | undefined;
+  let frameTimer: ReturnType<typeof setTimeout> | undefined;
+  const sendFrame = () => {
+    frameTimer = undefined;
+    if (!pendingFrame) return;
+    const f = pendingFrame;
+    pendingFrame = undefined;
+    lastFrame = Date.now();
+    events.emit('frame', {
+      runId,
+      shift: shiftId,
+      image: `data:image/jpeg;base64,${f.data}`,
+      width: f.width,
+      height: f.height,
+    });
+  };
+  const emitFrame = (data: string, width: number, height: number) => {
+    pendingFrame = { data, width, height };
+    const wait = 150 - (Date.now() - lastFrame);
+    if (wait <= 0) sendFrame();
+    else frameTimer ??= setTimeout(sendFrame, wait);
+  };
+  const stopFrames =
+    args.frames && session.screencast
+      ? await session.screencast((f) => emitFrame(f.data, f.width, f.height)).catch(() => undefined)
+      : undefined;
+  const stillFrame = async () => {
+    if (!args.frames || stopFrames) return;
+    const img = await session.capture({ maxWidth: 480, quality: 50 }).catch(() => undefined);
+    if (img) emitFrame(img.data.toString('base64'), img.width, img.height);
+  };
+
   const logs = { console: [] as LogLine[], network: [] as LogLine[] };
   const baseDir = args.baselines ? baselineDir(args.baselines.dir, script.id) : undefined;
   const writeBaseline =
@@ -871,6 +932,7 @@ async function* runShift(
     // Sync points (D26, D51). In a multi-user world the shift clock holds a waiting Shift until
     // its partner reaches the signal. With no partner in the Run, a wait is skipped and noted.
     if (step.action === 'waitFor' && step.signal && clock?.partners.has(step.signal)) {
+      events.emit('wait', { runId, shift: shiftId, signal: step.signal });
       const resume = yield { kind: 'wait', signal: step.signal };
       const tick = clock.tick();
       if (resume?.ok) {
@@ -933,7 +995,7 @@ async function* runShift(
     }
     if (step.action === 'signal' && clock) {
       const tick = clock.tick();
-      const waited = clock.partners.has(step.name);
+      const waited = clock.awaited.has(step.name);
       steps.push({
         ...base,
         status: 'passed',
@@ -1161,6 +1223,7 @@ async function* runShift(
       findings.push(finding);
       events.emit('finding', { runId, finding });
     }
+    await stillFrame();
     yield { kind: 'step' };
   }
 
@@ -1183,6 +1246,15 @@ async function* runShift(
       await session.stopRecording();
     }
   }
+  await stopFrames?.();
+  if (frameTimer) clearTimeout(frameTimer);
+  // The last screen, so a watcher's panel ends on what the Shift really ended on.
+  if (args.frames) {
+    const img = await session.capture({ maxWidth: 640, quality: 50 }).catch(() => undefined);
+    if (img)
+      pendingFrame = { data: img.data.toString('base64'), width: img.width, height: img.height };
+  }
+  sendFrame();
   await session.close();
   events.emit('shift:end', { runId, shift: shiftId, status: shiftStatus });
 

@@ -151,6 +151,16 @@ export interface DriverCapabilities {
   networkPolicy: boolean;
   /** Can watch a person use the surface and report typed intent (Recorder, S11). */
   humanCapture: boolean;
+  /** Can stream small live frames of the screen for a watcher (Studio's live view, D53). */
+  screencast: boolean;
+}
+
+/** One live frame for a watcher: a small JPEG, never stored, never used for pass/fail. */
+export interface ScreencastFrame {
+  /** Base64 JPEG. */
+  data: string;
+  width: number;
+  height: number;
 }
 
 /** The accessibility info around an element a person acted on. */
@@ -255,6 +265,14 @@ export interface DriverSession {
    * on a session opened for a person, e.g. headed). Events arrive in order. Guardrails stay on.
    */
   captureHuman?(options: HumanCaptureOptions, listener: (event: HumanEvent) => void): Promise<void>;
+  /**
+   * Streams live frames to a watcher until the returned function is called (only with
+   * `capabilities.screencast`). Read-only: it never changes what the session does.
+   */
+  screencast?(
+    onFrame: (frame: ScreencastFrame) => void,
+    options?: { maxWidth?: number; quality?: number },
+  ): Promise<() => Promise<void>>;
   close(): Promise<void>;
 }
 
