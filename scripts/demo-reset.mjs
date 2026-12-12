@@ -24,9 +24,15 @@ for (const demo of demos) {
     .split('\n')
     .filter(Boolean);
   const state = join(root, base, PRODUCT.stateDir);
+  // Output of a plain Playwright run of the exported specs (V7).
+  const playwrightOut = ['test-results', 'playwright-report']
+    .map((d) => join(root, base, d))
+    .filter((d) => existsSync(d));
   console.log(`${demo}:`);
   for (const line of changed) console.log(`  restore ${line}`);
   if (existsSync(state)) console.log(`  remove ${base}/${PRODUCT.stateDir}/`);
+  for (const d of playwrightOut)
+    console.log(`  remove ${d.slice(root.length + 1).replaceAll('\\', '/')}/`);
   if (!dry) {
     if (changed.length) {
       const tracked = parts.filter((p) => existsSync(join(root, p)));
@@ -41,6 +47,7 @@ for (const demo of demos) {
       git('clean', '-fdq', '--', ...tracked);
     }
     rmSync(state, { recursive: true, force: true });
+    for (const d of playwrightOut) rmSync(d, { recursive: true, force: true });
   }
   const port = PORTS[demo];
   if (port) {

@@ -116,6 +116,10 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
       io.out(
         `    ${ICON[step.status]} step ${step.index + 1} "${step.id}": ${step.error ?? step.status}`,
       );
+      if (step.drift)
+        io.out(
+          `      UI changed: a lookalike element is on the screen (renamed or moved?). Heal the Script, the app may be fine: ask your agent, or ${PRODUCT.bin} heal --brief`,
+        );
       for (const file of Object.values(step.evidence)) {
         if (file) io.out(`      evidence: ${file}`);
       }
