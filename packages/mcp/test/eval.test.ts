@@ -29,7 +29,8 @@ interface Recording {
 interface AnswerKey {
   rolePack: string;
   tests: number;
-  bug: { script: string; step: string; failedCheck: string };
+  /** The planted single-role bug, if the app has one (the agent-loop demo branch removes it). */
+  bug?: { script: string; step: string; failedCheck: string };
   links: Record<string, string[]>;
   gaps: string[];
 }
@@ -131,15 +132,17 @@ for (const app of APPS) {
         expect(exps.length).toBeGreaterThan(5);
         expect(exps.filter((e) => !e.source)).toEqual([]);
         expect(run.needsLook).toEqual([]);
-        expect(run.findings.map((f) => f.stepId)).toContain(key.bug.step);
+        const bug = key.bug;
+        if (bug) expect(run.findings.map((f) => f.stepId)).toContain(bug.step);
+        else expect(run.findings).toEqual([]);
         // A planted bug is about the app, never "the UI changed" (D43), even when its symptom
         // is a missing element.
-        expect(run.findings.find((f) => f.stepId === key.bug.step)?.kind).not.toBe('drift');
+        if (bug) expect(run.findings.find((f) => f.stepId === bug.step)?.kind).not.toBe('drift');
         for (const shift of run.shifts) {
-          if (shift.script === key.bug.script) {
+          if (bug && shift.script === bug.script) {
             const failed = shift.steps.find((s) => s.status === 'failed');
-            expect(failed?.id).toBe(key.bug.step);
-            expect(failed?.failedCheck).toBe(key.bug.failedCheck);
+            expect(failed?.id).toBe(bug.step);
+            expect(failed?.failedCheck).toBe(bug.failedCheck);
           } else {
             expect(shift.status, shift.script).toBe('passed');
           }
