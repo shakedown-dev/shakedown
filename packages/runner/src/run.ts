@@ -115,6 +115,11 @@ export interface RunnerOptions {
    */
   clips?: boolean;
   /**
+   * Demo pacing (D60): wait this many milliseconds after each step of the shift clock, so a
+   * recording can follow it. Timing only: the order and every result stay the same.
+   */
+  pace?: number;
+  /**
    * Bisect (D56): in multi-user worlds, probe these invariants (default: all) after every tick
    * and record the first tick after which each one is broken. Probes only read; slower Runs.
    */
@@ -470,6 +475,7 @@ async function runWorld(
   argsFor: (shift: PreparedShift) => ShiftArgs,
   onSignal: (name: string, tick: number) => Promise<void>,
   onTick?: (tick: number) => Promise<void>,
+  pace = 0,
 ): Promise<ShiftOutcome[]> {
   const emitters = new Map<string, string[]>();
   for (const s of shifts)
@@ -549,6 +555,7 @@ async function runWorld(
       const r = await lane.gen.next(resume);
       moved = true;
       if (onTick && ticks > before) await onTick(ticks);
+      if (pace > 0 && !r.done) await new Promise((ok) => setTimeout(ok, pace));
       if (r.done) {
         lane.outcome = r.value;
         continue;
@@ -773,6 +780,7 @@ export async function runScripts(
         shiftArgs,
         (name, tick) => checkpoint(world.id, name, tick),
         onTick,
+        Math.max(0, Math.min(options.pace ?? 0, 10_000)),
       );
       await checkpoint(
         world.id,

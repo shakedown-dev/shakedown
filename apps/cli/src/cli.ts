@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { CORE_VERSION } from '@shakedown-dev/core';
+import { CORE_VERSION, demoFromEnv, demoScrubber, gitUser } from '@shakedown-dev/core';
 import type { ApprovalChangesRecord } from '@shakedown-dev/report';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
@@ -36,6 +36,7 @@ export interface RunOptions {
   bisect?: boolean;
   clips?: boolean;
   selection?: import('@shakedown-dev/report').SelectionRecord;
+  pace?: number;
 }
 
 /** Pluggable `run` so the CLI stays thin; the runner wires in here. */
@@ -46,8 +47,15 @@ export type RunCommand = (
   io: Io,
 ) => Promise<number>;
 
-export function createProgram(io: Io = processIo, runCommand: RunCommand = runnerCommand) {
+export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = runnerCommand) {
   let exitCode = 0;
+  // Demo mode (D60): every line the CLI prints goes through the scrubber.
+  let scrub: ((line: string) => string) | undefined;
+  const io: Io = {
+    cwd: rawIo.cwd,
+    out: (l) => rawIo.out(scrub ? scrub(l) : l),
+    err: (l) => rawIo.err(scrub ? scrub(l) : l),
+  };
   const program = new Command()
     .name(PRODUCT.bin)
     .description('Runs a realistic day of real users on your app, the same way every time.')
@@ -225,6 +233,11 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     )
     .option('--no-clips', 'no failure clips')
     .option(
+      '--pace <ms>',
+      'demo pacing: wait this long after each step (visual only; never changes a result)',
+      (v) => Number.parseInt(v, 10),
+    )
+    .option(
       '--start-app',
       `when nothing answers at baseUrl, start the app with app.start from ${PRODUCT.configFile} and stop it afterwards`,
       false,
@@ -357,24 +370,34 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .command('studio')
     .description('open the local report and live view (http://127.0.0.1:4400)')
     .option('--port <n>', 'port (default 4400)', (v) => Number.parseInt(v, 10))
-    .option('--open', 'open it in your browser', false)
-    .action(async (options: { port?: number; open: boolean }) => {
-      const { startStudio } = await import('@shakedown-dev/studio');
-      const studio = await startStudio({ repoRoot: io.cwd, port: options.port ?? 4400 });
-      io.out(`${PRODUCT.studioTitle}: ${studio.url}  (Ctrl+C to stop)`);
-      if (options.open) {
-        const { spawn } = await import('node:child_process');
-        const [cmd, args] =
-          process.platform === 'win32'
-            ? ['cmd', ['/c', 'start', '', studio.url]]
-            : [process.platform === 'darwin' ? 'open' : 'xdg-open', [studio.url]];
-        spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).unref();
-      }
-      await new Promise<void>((resolve) =>
-        process.once('SIGINT', () => void studio.close().then(resolve)),
-      );
-      exitCode = 0;
-    });
+    .option('--open', 'open it in your browser (with --demo: a clean 1920x1080 app window)', false)
+    .option('--pace <ms>', 'demo pacing for Runs started from Studio (visual only)', (v) =>
+      Number.parseInt(v, 10),
+    )
+    .addOption(new Option('--theme <theme>', 'one theme for every page').choices(['light', 'dark']))
+    .action(
+      async (options: {
+        port?: number;
+        open: boolean;
+        pace?: number;
+        theme?: 'light' | 'dark';
+      }) => {
+        const { startStudio } = await import('@shakedown-dev/studio');
+        const studio = await startStudio({
+          repoRoot: io.cwd,
+          port: options.port ?? 4400,
+          ...(options.pace ? { pace: options.pace } : {}),
+          ...(options.theme ? { theme: options.theme } : {}),
+        });
+        io.out(`${PRODUCT.studioTitle}: ${studio.url}  (Ctrl+C to stop)`);
+        const close = options.open ? await openStudio(studio.url) : undefined;
+        await new Promise<void>((resolve) =>
+          process.once('SIGINT', () => void studio.close().then(resolve)),
+        );
+        await close?.();
+        exitCode = 0;
+      },
+    );
 
   program
     .command('report')
@@ -386,6 +409,18 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   return {
     program,
     async run(argv: string[]): Promise<number> {
+      // --demo anywhere on the line, or <PREFIX>_DEMO=1: recording-safe output (D60).
+      if (argv.includes('--demo') || demoFromEnv()) {
+        argv = argv.filter((a) => a !== '--demo');
+        process.env[`${PRODUCT.envPrefix}DEMO`] = '1';
+        let names: string[] = [];
+        try {
+          names = [gitUser(rawIo.cwd).replace(/\s*<.*$/, '')];
+        } catch {
+          // no git user: nothing more to hide
+        }
+        scrub = demoScrubber({ repoRoot: rawIo.cwd, names });
+      }
       try {
         await program.parseAsync(argv, { from: 'user' });
         return exitCode;
@@ -402,6 +437,24 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   };
 }
 
+/**
+ * Opens Studio: in demo mode a clean Chromium app window at 1920x1080 (D60), otherwise the
+ * default browser.
+ */
+async function openStudio(url: string): Promise<(() => Promise<void>) | undefined> {
+  if (demoFromEnv()) {
+    const { openAppWindow } = await import('@shakedown-dev/drivers');
+    return openAppWindow(url);
+  }
+  const { spawn } = await import('node:child_process');
+  const [cmd, args] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '', url]]
+      : [process.platform === 'darwin' ? 'open' : 'xdg-open', [url]];
+  spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).unref();
+  return undefined;
+}
+
 /** Starts Studio for `run --live`, wires the Run's events to it, and waits for a watcher. */
 async function startLive(options: RunOptions, open: boolean, io: Io) {
   const { startStudio } = await import('@shakedown-dev/studio');
@@ -413,15 +466,14 @@ async function startLive(options: RunOptions, open: boolean, io: Io) {
   options.frames = true;
   const target = `${studio.url}/live`;
   io.out(`Live view: ${target}`);
-  if (open) {
-    const { spawn } = await import('node:child_process');
-    const [cmd, args] =
-      process.platform === 'win32'
-        ? ['cmd', ['/c', 'start', '', target]]
-        : [process.platform === 'darwin' ? 'open' : 'xdg-open', [target]];
-    spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).unref();
-  }
+  const closeWindow = open ? await openStudio(target) : undefined;
   io.out('Waiting up to 20 s for the live view to open...');
   await studio.waitForWatcher(20_000);
-  return studio;
+  return {
+    url: studio.url,
+    close: async () => {
+      await closeWindow?.();
+      await studio.close();
+    },
+  };
 }

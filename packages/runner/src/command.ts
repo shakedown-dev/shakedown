@@ -47,6 +47,8 @@ export interface CommandOptions {
   clips?: boolean;
   /** What ran and why (run --affected), recorded in run.json for the PR comment. */
   selection?: SelectionRecord;
+  /** Demo pacing in ms after each step (D60); never changes a result. */
+  pace?: number;
 }
 
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
@@ -257,6 +259,7 @@ export async function runCommand(
     ...(options.frames ? { frames: true } : {}),
     ...((options.clips ?? resolveRunMode(options.mode) !== 'draft') ? { clips: true } : {}),
     ...(options.selection ? { selection: options.selection } : {}),
+    ...(options.pace ? { pace: options.pace } : {}),
   };
   try {
     if (options.verify) {

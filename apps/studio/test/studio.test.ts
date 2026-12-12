@@ -226,3 +226,23 @@ describe('Studio live view', () => {
     expect(text).toContain('"panels":[');
   });
 });
+
+describe('Studio demo mode (D60)', () => {
+  it('shows no local paths, user names or e-mail addresses', async () => {
+    const plain = await (await fetch(studio.url)).text();
+    expect(plain).toContain('Studio Tester');
+    const demo = await startStudio({ repoRoot: repo, port: 0, demo: true, theme: 'dark' });
+    try {
+      for (const path of ['/', '/live']) {
+        const html = await (await fetch(`${demo.url}${path}`)).text();
+        expect(html).toMatch(/<html lang="en" data-demo data-theme="dark">/);
+        expect(html).not.toContain('Studio Tester');
+        expect(html).not.toContain('tester@example.test');
+        expect(html).not.toContain(repo);
+        expect(html).not.toContain(repo.replaceAll('\\', '/'));
+      }
+    } finally {
+      await demo.close();
+    }
+  });
+});

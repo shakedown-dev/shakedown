@@ -406,3 +406,33 @@ export class WebSession implements DriverSession {
     await this.#context.close();
   }
 }
+
+/**
+ * Demo mode (D60): opens `url` in a clean Chromium app window (a fresh profile, no address bar,
+ * no extensions or bookmarks) at a fixed size, for screen recordings. Resolves to a function
+ * that closes it.
+ */
+export async function openAppWindow(
+  url: string,
+  size: { width: number; height: number } = { width: 1920, height: 1080 },
+): Promise<() => Promise<void>> {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const profile = await mkdtemp(join(tmpdir(), 'app-window-'));
+  const context = await chromium.launchPersistentContext(profile, {
+    headless: false,
+    viewport: null,
+    args: [
+      `--app=${url}`,
+      `--window-size=${size.width},${size.height}`,
+      '--window-position=0,0',
+      '--force-device-scale-factor=1',
+      '--hide-scrollbars',
+    ],
+  });
+  return async () => {
+    await context.close().catch(() => {});
+    await rm(profile, { recursive: true, force: true }).catch(() => {});
+  };
+}

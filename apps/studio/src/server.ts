@@ -7,6 +7,8 @@ import {
   approve,
   confirmExpectations,
   confirmInvariant,
+  demoFromEnv,
+  demoScrubber,
   findReviewTarget,
   gitUser,
   loadProject,
@@ -31,6 +33,15 @@ export interface StudioOptions {
   stateDir?: string;
   /** Default 4400; 0 picks a free port. */
   port?: number;
+  /**
+   * Demo mode (D60): no local paths, user names or e-mail addresses on any page or event, and a
+   * fixed 1920x1080 layout. Default: on when <PREFIX>_DEMO=1.
+   */
+  demo?: boolean;
+  /** Demo pacing for Runs started from Studio, in ms after each step (D60). */
+  pace?: number;
+  /** One theme for every page; default follows the browser. */
+  theme?: 'light' | 'dark';
 }
 
 export interface Studio {
@@ -112,9 +123,27 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
   let running = false;
   // Review forms carry this token; another site open in the browser can't forge it.
   const token = randomBytes(16).toString('hex');
+  const demo = options.demo ?? demoFromEnv();
+  let gitName = '';
+  try {
+    gitName = gitUser(options.repoRoot).replace(/\s*<.*$/, '');
+  } catch {
+    // no git user
+  }
+  const scrub = demo
+    ? demoScrubber({ repoRoot: options.repoRoot, names: gitName ? [gitName] : [] })
+    : (t: string) => t;
+  /** Marks every page with the demo flag and theme; CSS does the rest. */
+  const mark = (body: string) =>
+    scrub(
+      body.replace(
+        /^<!doctype html><html lang="en">/,
+        `<!doctype html><html lang="en"${demo ? ' data-demo' : ''}${options.theme ? ` data-theme="${options.theme}"` : ''}>`,
+      ),
+    );
   const reviewer = (): ReviewUi['reviewer'] => {
     try {
-      return { ok: true, name: gitUser(options.repoRoot) };
+      return { ok: true, name: demo ? 'you' : gitUser(options.repoRoot) };
     } catch (e) {
       return { ok: false, reason: (e as Error).message };
     }
@@ -129,7 +158,9 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
   };
 
   const send = (type: RunEventType | 'live', payload: unknown) => {
-    const frame = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
+    // Frames carry only image data; everything else goes through the demo scrubber.
+    const data = JSON.stringify(payload);
+    const frame = `event: ${type}\ndata: ${type === 'frame' ? data : scrub(data)}\n\n`;
     for (const c of clients) c.write(frame);
   };
 
@@ -170,7 +201,7 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src ${images}`,
         'x-content-type-options': 'nosniff',
       });
-      res.end(body);
+      res.end(mark(body));
     };
     if (req.method === 'GET' && url.pathname === '/') {
       const project = await loadProject(specDir);
@@ -314,6 +345,7 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         mode: 'draft',
         events: bus,
         frames: true,
+        ...(options.pace ? { pace: options.pace } : {}),
         ...(target && target !== 'all' ? { scripts: [target] } : {}),
         outDir: runsDir,
         verificationCacheFile: join(stateDir, 'verification.json'),

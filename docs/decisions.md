@@ -1007,3 +1007,27 @@ agent use are unchanged.
 
 Considered: always failing (a pure rename would block merging until someone heals) and passing
 silently (steps after the renamed element went unchecked).
+
+## D60. Demo mode for recordings (2026-12-12)
+
+- `--demo` anywhere on a command line (or `<PREFIX>_DEMO=1`, which `--demo` sets for child
+  processes and Studio) turns every line the CLI prints, every Studio page and every live event
+  into recording-safe text: paths under the repository become relative, the home folder
+  becomes `~`, the OS user and the git user become "you", and e-mail addresses become
+  `you@example.com`. Display only; files and results are untouched. Frames are image data and
+  pass through unchanged.
+- `studio --demo --open` and `run --live --demo --open` open Studio in a clean Chromium app
+  window (fresh profile, no address bar, extensions or bookmarks) at 1920x1080 with device
+  scale 1. `studio --theme light|dark` fixes one theme on every page.
+- `--pace <ms>` (run, and Studio for the Runs it starts) waits after each step of the shift
+  clock. The order is the clock's, so the result can't change; a test runs the marketplace
+  collision with and without pacing and compares the `--verify` signature and Findings.
+- `pnpm demo:reset` restores each demo's `src`, spec folder and export folder to the
+  committed state (and removes untracked files there), deletes its state folder, and calls the
+  reset hook of each demo app that is running. It never touches anything outside
+  `examples/demo-*`; `--dry-run` lists what it would do. A root script rather than a CLI
+  command, because the demos are this repository's examples, not part of the product.
+
+Considered: a demo mode that rewrites paths in stored files too (results would differ between
+recording and normal runs) and pacing by slowing the browser (Playwright `slowMo` changes
+timing inside a step and could change what an app shows).

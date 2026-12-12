@@ -61,3 +61,30 @@ describe('watching never changes a Run', () => {
     );
   }, 180_000);
 });
+
+// Phase 5 exit check 5 (D60): demo pacing only slows the Run down for a recording.
+describe('demo pacing never changes a Run', () => {
+  it('gives identical results with and without --pace', async () => {
+    const run = async (pace?: number) => {
+      const t0 = performance.now();
+      const { result } = await runScripts({
+        projectDir: spec,
+        scripts: ['price-change-at-checkout'],
+        baseUrl: app.url,
+        outDir: await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-pace-out-`)),
+        mode: 'draft',
+        ...(pace ? { pace } : {}),
+      });
+      return { result, ms: performance.now() - t0 };
+    };
+    const plain = await run();
+    const paced = await run(120);
+    expect(signature(paced.result)).toEqual(signature(plain.result));
+    expect(paced.result.findings.map((f) => f.title)).toEqual(
+      plain.result.findings.map((f) => f.title),
+    );
+    expect(paced.result.status).toBe(plain.result.status);
+    // 18 steps at 120 ms each: the paced Run really was slower.
+    expect(paced.ms - plain.ms).toBeGreaterThan(18 * 120 * 0.8);
+  }, 180_000);
+});
