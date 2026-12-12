@@ -29,6 +29,7 @@
   },
   "dependencies": {
     "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/live": "workspace:*",
     "@shakedown-dev/report": "workspace:*",
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*"

@@ -12,14 +12,17 @@ import {
   ReviewError,
   RunEventBus,
   type RunEventMap,
+  type RunEventSource,
   type RunEventType,
   readApprovalRequests,
   reject,
 } from '@shakedown-dev/core';
+import { attachLive } from '@shakedown-dev/live';
 import type { RunResult } from '@shakedown-dev/report';
 import { RunSetupError, runScripts } from '@shakedown-dev/runner';
 import { PRODUCT } from '@shakedown-dev/spec';
-import { esc, livePage, page, type ReviewUi, reportPage } from './render.js';
+import { type LiveTarget, multiLivePage } from './live-page.js';
+import { esc, page, type ReviewUi, reportPage } from './render.js';
 
 export interface StudioOptions {
   repoRoot: string;
@@ -31,6 +34,13 @@ export interface StudioOptions {
 
 export interface Studio {
   url: string;
+  /**
+   * Streams a Run started elsewhere (`run --live`) to the live view: read-only, it only
+   * subscribes to the source. Returns a function that stops watching.
+   */
+  watch(source: RunEventSource): () => void;
+  /** Resolves true once a browser is watching the live view (false after `timeoutMs`). */
+  waitForWatcher(timeoutMs: number): Promise<boolean>;
   close(): Promise<void>;
 }
 
@@ -51,6 +61,11 @@ const EVENTS: RunEventType[] = [
   'step:end',
   'step:result',
   'finding',
+  'world:start',
+  'world:end',
+  'sync',
+  'wait',
+  'invariant',
 ];
 
 /** Reads a small form body (review forms are a few hundred bytes). */
@@ -112,18 +127,46 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
     );
   };
 
-  const send = (type: RunEventType, payload: unknown) => {
+  const send = (type: RunEventType | 'live', payload: unknown) => {
     const frame = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
     for (const c of clients) c.write(frame);
   };
 
+  /**
+   * Forwards a Run's read-only events to the browsers (D53): the raw events, live frames, and
+   * the live model's state (without frames, at most every 100 ms).
+   */
+  const watch = (source: RunEventSource) => {
+    const offs = EVENTS.map((type) =>
+      source.on(type, (p: Readonly<RunEventMap[typeof type]>) => send(type, p)),
+    );
+    offs.push(source.on('frame', (p) => send('frame', p)));
+    const live = attachLive(source, { frames: false });
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      pending = undefined;
+      send('live', live.state());
+    };
+    const offLive = live.onChange((state) => {
+      if (state.status !== 'running') {
+        if (pending) clearTimeout(pending);
+        flush();
+      } else pending ??= setTimeout(flush, 100);
+    });
+    return () => {
+      for (const off of offs) off();
+      offLive();
+      if (pending) clearTimeout(pending);
+      void live.close();
+    };
+  };
+
   const handler = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const html = (status: number, body: string) => {
+    const html = (status: number, body: string, images = "'self'") => {
       res.writeHead(status, {
         'content-type': 'text/html; charset=utf-8',
-        'content-security-policy':
-          "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'",
+        'content-security-policy': `default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src ${images}`,
         'x-content-type-options': 'nosniff',
       });
       res.end(body);
@@ -178,7 +221,25 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         );
       }
     }
-    if (req.method === 'GET' && url.pathname === '/live') return html(200, livePage());
+    if (req.method === 'GET' && url.pathname === '/live') {
+      const project = await loadProject(specDir);
+      const days = [...project.days.values()];
+      const multi = (d: (typeof days)[number]) => d.roles.length > 1 && d.timeline.length > 0;
+      const targets: LiveTarget[] = [
+        ...days
+          .filter(multi)
+          .map((d) => ({ id: d.id, label: `${d.title} (${d.roles.join(' + ')})`, multi: true })),
+        ...days
+          .filter((d) => !multi(d))
+          .map((d) => ({ id: d.id, label: `${d.title} (${d.roles.join(', ')})`, multi: false })),
+      ];
+      // Live frames are data URLs of small JPEGs streamed over the event stream.
+      return html(
+        200,
+        multiLivePage(targets, url.searchParams.get('target') ?? undefined),
+        "'self' data:",
+      );
+    }
     if (req.method === 'GET' && url.pathname.startsWith('/evidence/')) {
       const rel = decodeURIComponent(url.pathname.slice('/evidence/'.length));
       const abs = resolve(runsDir, rel);
@@ -221,16 +282,18 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         res.writeHead(409, { 'content-type': 'text/plain' });
         return res.end('A Run is already in progress.');
       }
+      const target = new URLSearchParams(await readBody(req).catch(() => '')).get('target');
       running = true;
       const bus = new RunEventBus();
-      for (const type of EVENTS)
-        bus.source.on(type, (p: Readonly<RunEventMap[typeof type]>) => send(type, p));
+      const stop = watch(bus.source);
       res.writeHead(202, { 'content-type': 'text/plain' });
       res.end('Started.');
       runScripts({
         projectDir: specDir,
         mode: 'draft',
         events: bus,
+        frames: true,
+        ...(target && target !== 'all' ? { scripts: [target] } : {}),
         outDir: runsDir,
         verificationCacheFile: join(stateDir, 'verification.json'),
       })
@@ -244,6 +307,7 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         )
         .finally(() => {
           running = false;
+          stop();
         });
       return;
     }
@@ -260,6 +324,12 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
+    watch,
+    waitForWatcher: async (timeoutMs) => {
+      const end = Date.now() + timeoutMs;
+      while (clients.size === 0 && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
+      return clients.size > 0;
+    },
     close: () =>
       new Promise<void>((r) => {
         for (const c of clients) c.end();

@@ -244,28 +244,3 @@ ${step && run ? evidenceLinks(run.runId, step) : ''}${step?.evidence.screenshot 
     );
   return page('Report', parts.join('\n'));
 }
-
-const LIVE_SCRIPT = `
-const log = document.getElementById('log'), status = document.getElementById('status');
-const add = (cls, text) => { const li = document.createElement('li'); li.className = cls; li.textContent = text; log.appendChild(li); };
-const es = new EventSource('/api/events');
-es.addEventListener('run:start', e => { const d = JSON.parse(e.data); log.innerHTML = ''; status.textContent = 'Running ' + d.runId; });
-es.addEventListener('shift:start', e => { const d = JSON.parse(e.data); add('', '▶ ' + d.shift); });
-es.addEventListener('step:start', e => { const d = JSON.parse(e.data); add('muted', '  … ' + d.stepId + ' (' + d.action + ')'); });
-es.addEventListener('step:result', e => { const d = JSON.parse(e.data); add(d.status, '  ' + ({passed:'✓',failed:'✗',stopped:'■',skipped:'·','needs-look':'?'}[d.status]||'') + ' ' + d.stepId + (d.error ? ': ' + d.error : '')); });
-es.addEventListener('finding', e => { const d = JSON.parse(e.data); add('failed', '  Finding: ' + d.finding.title); });
-es.addEventListener('run:end', e => { const d = JSON.parse(e.data); status.innerHTML = 'Run ' + d.status + ' · <a href="/">open the report</a>'; });
-document.getElementById('run').addEventListener('click', async () => {
-  const r = await fetch('/api/run', { method: 'POST' });
-  if (!r.ok) status.textContent = await r.text();
-});`;
-
-export function livePage(): string {
-  return page(
-    'Live',
-    `<h1>Live view</h1><p class="muted">Watching never changes a Run: this page only reads its events.</p>
-<p><button id="run">Run all Scripts (draft)</button> <span id="status" class="muted">Idle.</span></p>
-<div class="card"><ul id="log" style="list-style:none;padding:0;margin:0;font-family:ui-monospace,monospace"></ul></div>`,
-    LIVE_SCRIPT,
-  );
-}

@@ -18,6 +18,10 @@ import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
 
 export interface RunOptions {
+  live?: boolean;
+  open?: boolean;
+  events?: import('@shakedown-dev/core').RunEventBus;
+  frames?: boolean;
   screenshots?: 'all' | 'issues' | 'none';
   evidence?: 'full' | 'failures' | 'none';
   mode?: 'draft' | 'ci' | 'signoff';
@@ -176,25 +180,37 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
       '--base <ref>',
       'with --affected: compare against this ref (default HEAD); in ci mode: list approval changes since it (default: the PR base, origin/main)',
     )
+    .option('--live', "watch it in Studio's multi-window live view (same result as without)", false)
+    .option('--open', 'with --live: open the live view in your browser', false)
     .action(
       async (
         dir: string,
         scripts: string[],
         options: RunOptions & { affected: boolean; base?: string },
       ) => {
-        const { affected, base, ...opts } = options;
+        const { affected, base, live, open, ...opts } = options;
         // CI lists every approval change in the PR in its own section (D47).
         const ci = resolveRunMode(opts.mode) !== 'draft';
         const approvals = ci ? await ciApprovalChanges(dir, base, io) : undefined;
-        const rest = approvals ? { ...opts, approvalChanges: approvals } : opts;
-        if (!affected) {
-          exitCode = await runCommand(dir, scripts, rest, io);
-          return;
+        const rest: RunOptions = approvals ? { ...opts, approvalChanges: approvals } : opts;
+        // --live (D53): Studio watches the Run's read-only events; the Run itself is the same.
+        const studio = live ? await startLive(rest, open ?? false, io) : undefined;
+        try {
+          if (!affected) {
+            exitCode = await runCommand(dir, scripts, rest, io);
+            return;
+          }
+          const picked = await affectedRun(dir, base, io);
+          if (picked === undefined) exitCode = 2;
+          else if (picked.length === 0) exitCode = 0;
+          else exitCode = await runCommand(dir, picked, rest, io);
+        } finally {
+          if (studio) {
+            io.out(`Studio stays open at ${studio.url}/live (Ctrl+C to stop).`);
+            await new Promise<void>((r) => process.once('SIGINT', () => r()));
+            await studio.close();
+          }
         }
-        const picked = await affectedRun(dir, base, io);
-        if (picked === undefined) exitCode = 2;
-        else if (picked.length === 0) exitCode = 0;
-        else exitCode = await runCommand(dir, picked, rest, io);
       },
     );
 
@@ -327,4 +343,28 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
       }
     },
   };
+}
+
+/** Starts Studio for `run --live`, wires the Run's events to it, and waits for a watcher. */
+async function startLive(options: RunOptions, open: boolean, io: Io) {
+  const { startStudio } = await import('@shakedown-dev/studio');
+  const { RunEventBus } = await import('@shakedown-dev/core');
+  const studio = await startStudio({ repoRoot: io.cwd, port: 4400 });
+  const bus = new RunEventBus();
+  studio.watch(bus.source);
+  options.events = bus;
+  options.frames = true;
+  const target = `${studio.url}/live`;
+  io.out(`Live view: ${target}`);
+  if (open) {
+    const { spawn } = await import('node:child_process');
+    const [cmd, args] =
+      process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', target]]
+        : [process.platform === 'darwin' ? 'open' : 'xdg-open', [target]];
+    spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).unref();
+  }
+  io.out('Waiting up to 20 s for the live view to open...');
+  await studio.waitForWatcher(20_000);
+  return studio;
 }

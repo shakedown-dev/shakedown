@@ -95,7 +95,8 @@ packages/compiler   compile brief + tools (Scripts, diffs, replays)     │ neve
 packages/rolepacks  role packs as data files (no code per pack)         │
 packages/healer     healing brief + target-only Script patches after UI drift│
 packages/recorder   records a Role in a browser: replay, teach, extend│
-packages/triage, live (stubs)                                         ┘
+packages/live       live view model from read-only Run events (D53)    │
+packages/triage     (stub)                                              ┘
 packages/testlinks  static test-link candidates (deterministic)
 examples/demo-pharmacy     ERP-style demo with planted bugs (PLANTED_BUGS.md + eval/answer-key.yaml)
 examples/demo-marketplace  buyer/seller/admin demo; its spec folder is what the recorded session
@@ -131,7 +132,8 @@ pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo a
 pnpm shakedown mcp --repo examples/demo-pharmacy                         # MCP server (stdio)
 node apps/cli/dist/bin.js                    # in a repo: run Scripts (no AI) or explain options
 node apps/cli/dist/bin.js build              # built-in mode (ANTHROPIC_API_KEY, API keys only)
-node apps/cli/dist/bin.js studio --open      # report + live view on 127.0.0.1:4400
+node apps/cli/dist/bin.js studio --open      # report + multi-window live view on 127.0.0.1:4400
+node apps/cli/dist/bin.js run <dir> <day> --live --open   # watch a Run live (same result as without)
 pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once, for runner tests
 node apps/cli/dist/bin.js run --affected [--base main]   # only what the git change can affect (D41)
 node apps/cli/dist/bin.js record --role cashier          # record real use (S11, D49); then: recording replay <id>

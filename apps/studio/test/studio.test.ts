@@ -142,6 +142,15 @@ describe('Studio review buttons', () => {
 });
 
 describe('Studio live view', () => {
+  it('lists the Days to run, with frames allowed as data URLs only on that page', async () => {
+    const r = await fetch(`${studio.url}/live`);
+    expect(r.headers.get('content-security-policy')).toContain("img-src 'self' data:");
+    const html = await r.text();
+    expect(html).toContain('<option value="normal-morning">');
+    expect(html).toContain('All Scripts');
+    expect(html).toContain('Watching never changes a Run');
+  });
+
   it('refuses Runs started from another site', async () => {
     const r = await fetch(`${studio.url}/api/run`, {
       method: 'POST',
@@ -171,5 +180,9 @@ describe('Studio live view', () => {
     expect(text).toContain('event: step:result');
     expect(text).toContain('event: finding');
     expect(text).toMatch(/event: run:end\ndata: \{[^\n]*"status":"failed"/);
+    // The multi-window view's model (D53) and live frames from the browser Shifts.
+    expect(text).toContain('event: live');
+    expect(text).toContain('event: frame');
+    expect(text).toContain('"panels":[');
   });
 });

@@ -87,6 +87,9 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@shakedown-dev/live':
+        specifier: workspace:*
+        version: link:../../packages/live
       '@shakedown-dev/report':
         specifier: workspace:*
         version: link:../../packages/report
@@ -255,6 +258,16 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../core
+    devDependencies:
+      '@shakedown-dev/demo-marketplace':
+        specifier: workspace:*
+        version: link:../../examples/demo-marketplace
+      '@shakedown-dev/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
 
   packages/mcp:
     dependencies:

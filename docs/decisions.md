@@ -843,3 +843,33 @@ Option C2a, chosen 2026-12-12.
 Considered: headless browser sessions per crowd member (C2b: no new action, but 50 browser
 contexts are slow and heavy) and following redirects in the http driver (hides what the app
 answered and doubles requests against the rate limit).
+
+## D53. Studio's multi-window live view (2026-12-12)
+
+Option D3a with D3b as the fallback, chosen 2026-12-12.
+
+- **Model in `live`:** `attachLive(source)` takes only a read-only `RunEventSource` and builds
+  the view's state: one panel per Role (status, current step, the sync point it waits for, the
+  latest frame), one summary per crowd (members, finished, actions per second, waiting,
+  errors), a shared timeline (worlds, sync points with ticks, invariant checks, Findings), the
+  invariants' states and the Findings / Needs a look list. Unit-tested on synthetic events.
+- **Frames:** drivers gain an optional `screencast` capability; the web driver streams small
+  CDP screencast JPEGs. Only when a watcher asks (`frames`, set by Studio and `run --live`),
+  at most one frame per 150 ms per Shift with the latest never dropped, plus a still at the end
+  of each Shift. Drivers without a screencast send a small capture after each step instead;
+  the http driver has no screen, so crowds show as a summary. Frames are events only: never
+  stored, never part of a result.
+- **New events:** `world:start`/`world:end`, `wait` (a Shift starts waiting for a signal),
+  `frame`; `sync` and `invariant` from D50/D51.
+- **Studio:** `/live` lists the multi-user Days first and runs the one picked (draft, with
+  frames). The server streams raw events, frames, and the model's state (at most every 100 ms)
+  over SSE; the page renders with DOM text only, and only that page allows `img-src data:`.
+  `run --live [--open]` starts Studio on 4400, waits up to 20 s for the page, runs with the
+  same options, and keeps Studio open until Ctrl+C.
+- **Same result:** `packages/live/test/same-result.test.ts` runs the marketplace collision with
+  and without the live view and frames and compares the `--verify` signature and Findings.
+- Function over polish: the design pass is Phase 5. The layout is built to record well (dark,
+  large panels, one screen).
+
+Considered: rendering the model in the browser from raw events (logic untested and duplicated)
+and per-step screenshots only (D3b everywhere: works on every driver but plays back choppily).
