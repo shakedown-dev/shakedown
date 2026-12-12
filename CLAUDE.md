@@ -22,8 +22,8 @@ here suitable for open source: no cloud, billing or proprietary code.
   import or depend on `models` or any AI package (`discovery`, `planner`, `compiler`,
   `recorder`, `triage`, `healer`), `perception`, or any LLM SDK. Not directly, not
   transitively.
-- `perception` is for AI packages that look at screens (`discovery`, `compiler`, `healer`,
-  `recorder`) only. The Runner talks to drivers, never to perception.
+- `perception` is for AI-side packages that look at screens (`discovery`, `compiler`, `healer`,
+  `recorder`) and the MCP tools (`mcp`) only. The Runner talks to drivers, never to perception.
 - Enforced by `packages/core/test/boundaries.test.ts` (dependency graph + source imports)
   and by a Biome `noRestrictedImports` override in `biome.json`. Don't weaken either.
 - AI output is either a file a human reviews (Product Map, Day, Script, Script patch) or an

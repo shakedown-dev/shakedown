@@ -141,6 +141,19 @@ importers:
 
   packages/models: {}
 
+  packages/perception:
+    dependencies:
+      '@shakedown-dev/drivers':
+        specifier: workspace:*
+        version: link:../drivers
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+    devDependencies:
+      '@shakedown-dev/demo-pharmacy':
+        specifier: workspace:*
+        version: link:../../examples/demo-pharmacy
+
   packages/planner:
     dependencies:
       '@shakedown-dev/models':

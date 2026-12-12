@@ -31,6 +31,8 @@ export const PERCEPTION_USERS = [
   '@shakedown-dev/compiler',
   '@shakedown-dev/healer',
   '@shakedown-dev/recorder',
+  // The MCP server exposes perception as tools to the user's coding agent.
+  '@shakedown-dev/mcp',
 ];
 
 export const AI_PACKAGES = [

@@ -10,6 +10,8 @@ import {
 } from 'playwright';
 import type {
   ActionOutcome,
+  CapturedImage,
+  CaptureOptions,
   Driver,
   DriverAction,
   DriverCapabilities,
@@ -266,6 +268,38 @@ export class WebSession implements DriverSession {
     } catch {
       // page may be closed or crashed; the step result still records the failure
       return false;
+    }
+  }
+
+  async capture(options: CaptureOptions = {}): Promise<CapturedImage | undefined> {
+    const page = this.#page;
+    const view = page.viewportSize() ?? WEB_CONTEXT_DEFAULTS.viewport;
+    const region = options.region ?? { x: 0, y: 0, width: view.width, height: view.height };
+    const width = Math.max(1, Math.round(region.width));
+    const height = Math.max(1, Math.round(region.height));
+    const scale = options.maxWidth && width > options.maxWidth ? options.maxWidth / width : 1;
+    try {
+      // CDP lets Chromium crop and downscale in one step, with no image library.
+      const cdp = await this.#context.newCDPSession(page);
+      const scroll = (await page.evaluate('({ x: window.scrollX, y: window.scrollY })')) as {
+        x: number;
+        y: number;
+      };
+      const shot = (await cdp.send('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: options.quality ?? 60,
+        captureBeyondViewport: false,
+        clip: { x: region.x + scroll.x, y: region.y + scroll.y, width, height, scale },
+      })) as { data: string };
+      await cdp.detach();
+      return {
+        data: Buffer.from(shot.data, 'base64'),
+        mimeType: 'image/jpeg',
+        width: Math.round(width * scale),
+        height: Math.round(height * scale),
+      };
+    } catch {
+      return undefined;
     }
   }
 

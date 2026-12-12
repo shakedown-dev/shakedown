@@ -15,6 +15,8 @@ export const WEB_TREE_SCRIPT = String.raw`(() => {
 
   const hidden = (el) => {
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return true;
+    // Options of a closed select have no layout box but are still choices a user can make.
+    if (el.tagName === 'OPTION' || el.tagName === 'OPTGROUP') return false;
     const st = getComputedStyle(el);
     if (st.display === 'none' || st.visibility === 'hidden') return true;
     return el.getClientRects().length === 0 && st.display !== 'contents';
@@ -64,7 +66,15 @@ export const WEB_TREE_SCRIPT = String.raw`(() => {
       const t = by.split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ');
       if (clean(t)) return clean(t);
     }
-    if (el.labels && el.labels.length) return clean([...el.labels].map((l) => l.textContent).join(' '));
+    if (el.labels && el.labels.length) {
+      // A label that wraps its control also contains the control's own text (e.g. options).
+      const text = [...el.labels].map((l) => {
+        const copy = l.cloneNode(true);
+        copy.querySelectorAll('input,select,textarea,button').forEach((c) => c.remove());
+        return copy.textContent;
+      });
+      return clean(text.join(' '));
+    }
     if (el.tagName === 'IMG') return clean(el.getAttribute('alt'));
     if (el.tagName === 'INPUT' && ['submit', 'button', 'reset'].includes(el.type)) return clean(el.value);
     if (NAMED_BY_TEXT.has(role)) return clean(el.innerText || el.textContent);
@@ -85,6 +95,7 @@ export const WEB_TREE_SCRIPT = String.raw`(() => {
   };
 
   const valueOf = (el) => {
+    if (el.tagName === 'OPTION') return el.value !== clean(el.textContent) ? el.value : undefined;
     if (el.tagName === 'INPUT' && el.type === 'password') return el.value ? '••••' : '';
     if (el.tagName === 'SELECT') return clean(el.selectedOptions?.[0]?.textContent || el.value);
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el.value;
@@ -116,7 +127,9 @@ export const WEB_TREE_SCRIPT = String.raw`(() => {
     if (!role && !testid) return children;
     const node = { ref: '', role: role || 'generic' };
     let name = role ? nameOf(el, role) : '';
-    if (!name && testid && !role) name = clean(el.innerText || el.textContent);
+    // A plain wrapper with a test id is named by its text only when nothing inside carries it.
+    const keptElements = children.filter((c) => c.role !== 'text');
+    if (!name && testid && !role && keptElements.length === 0) name = clean(el.innerText || el.textContent);
     if (name) node.name = cut(name);
     if (testid) node.testid = testid;
     const value = valueOf(el);

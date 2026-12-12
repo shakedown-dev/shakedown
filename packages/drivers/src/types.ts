@@ -73,10 +73,34 @@ export interface UiNode {
   /** Short state flags, e.g. disabled, checked, selected, expanded, focused, required. */
   states?: string[];
   /** Device-independent pixels in the surface's coordinate space. */
-  bounds?: { x: number; y: number; width: number; height: number };
+  bounds?: Bounds;
   /** True when the node accepts input (click, fill, select). */
   interactive?: boolean;
   children?: UiNode[];
+}
+
+export interface Bounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** An image of the screen held in memory, for AI packages (perception), never for pass/fail. */
+export interface CapturedImage {
+  data: Buffer;
+  mimeType: 'image/jpeg' | 'image/png';
+  width: number;
+  height: number;
+}
+
+export interface CaptureOptions {
+  /** Only this region (surface coordinates). Default: the visible screen. */
+  region?: Bounds;
+  /** Downscale so the image is at most this wide. */
+  maxWidth?: number;
+  /** JPEG quality, 1-100. Default 60. */
+  quality?: number;
 }
 
 /** What the surface currently shows, for guardrails (challenge detection) and evidence. */
@@ -153,6 +177,11 @@ export interface DriverSession {
   tree(): Promise<UiNode>;
   /** Writes a PNG of what is on screen. Resolves false when nothing could be captured. */
   screenshot(path: string): Promise<boolean>;
+  /**
+   * A cropped, downscaled image in memory, for the cheap end of the perception ladder.
+   * Undefined when the surface can't capture right now.
+   */
+  capture(options?: CaptureOptions): Promise<CapturedImage | undefined>;
   /** Markup snapshot for step evidence, with its file name (web: dom.html). */
   snapshot(): Promise<{ fileName: string; content: string }>;
   /** Subscribes to logs. Returns an unsubscribe function. */

@@ -1,0 +1,37 @@
+{
+  "name": "@shakedown-dev/perception",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Token-efficient views of any screen for AI-side packages: compact trees with short refs, diffs, targeted queries, crops. Never used by the Runner.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/perception"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/drivers": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
+  }
+}
