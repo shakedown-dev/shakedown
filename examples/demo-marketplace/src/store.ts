@@ -56,7 +56,7 @@ export class Store {
   ): { ok: true } | { error: StoreError; left?: number } {
     if (!Number.isInteger(qty) || qty < 1) return { error: 'invalidQty' };
     const listing = this.listing(listingId);
-    if (!listing || listing.status !== 'active') return { error: 'unavailable' };
+    if (listing?.status !== 'active') return { error: 'unavailable' };
     const inCart = cart.get(listingId) ?? 0;
     if (!this.canAdd(listing, qty, inCart))
       return { error: 'notEnoughStock', left: listing.stock - inCart };
