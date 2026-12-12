@@ -47,6 +47,36 @@ export function toJUnit(run: RunResult): string {
 ${cases.join('\n')}
   </testsuite>`;
   });
+  const checks = run.invariants ?? [];
+  if (checks.length) {
+    const cases = checks.map((c) => {
+      const open = `    <testcase classname="invariants" name="${xml(`${c.id} @ ${c.checkpoint} (${c.world})`)}" time="0"`;
+      if (c.status === 'passed') return `${open}/>`;
+      const msg =
+        c.error ??
+        c.violations
+          .map(
+            (v) =>
+              `row ${v.index}: ${v.field} = ${JSON.stringify(v.actual)}, expected ${v.expected}`,
+          )
+          .join('; ');
+      if (c.status === 'needs-look' || (c.status === 'error' && c.state === 'unconfirmed'))
+        return `${open}>\n      <skipped message="${xml(`Needs a look (unconfirmed invariant): ${msg}`)}"/>\n    </testcase>`;
+      return `${open}>\n      <failure message="${xml(msg)}" type="invariant">${xml(msg)}</failure>\n    </testcase>`;
+    });
+    const failed = checks.filter(
+      (c) => c.status === 'failed' || (c.status === 'error' && c.state !== 'unconfirmed'),
+    ).length;
+    const skipped = checks.filter(
+      (c) => c.status === 'needs-look' || (c.status === 'error' && c.state === 'unconfirmed'),
+    ).length;
+    totals.tests += checks.length;
+    totals.failures += failed;
+    totals.skipped += skipped;
+    suites.push(`  <testsuite name="${xml(`${run.options.mode === 'draft' ? '[draft] ' : ''}invariants`)}" tests="${checks.length}" failures="${failed}" skipped="${skipped}" time="0">
+${cases.join('\n')}
+  </testsuite>`);
+  }
   return `<?xml version="1.0" encoding="UTF-8"?>
 <testsuites name="${run.options.mode === 'draft' ? 'DRAFT ' : ''}${PRODUCT.slug} ${xml(run.runId)}" tests="${totals.tests}" failures="${totals.failures}" skipped="${totals.skipped}" time="${seconds(totals.time)}">
   <properties>

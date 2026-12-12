@@ -26,6 +26,15 @@ export interface AgentIssue {
   actual?: string;
   /** The expectation the check asserts, and where its value comes from. */
   expectation?: { id: string; says: string; source?: string; state: string };
+  /** A broken business rule (D50): which invariant, where it was checked, and its source. */
+  invariant?: {
+    id: string;
+    says: string;
+    checkpoint: string;
+    world: string;
+    source?: string;
+    state: string;
+  };
   /** The action just before, for context. */
   after?: string;
   /** Routes the Day step uses, with their handler locations, and cited files. */
@@ -117,8 +126,61 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
 
   const repro = (script: string) => `${PRODUCT.bin} run ${specDir} ${script}`;
 
+  const invariantIssue = (
+    c: NonNullable<RunResult['invariants']>[number],
+    ref: string,
+    kind: AgentIssue['kind'],
+    severity?: string,
+  ): AgentIssue => {
+    const inv = project?.invariants.get(c.id);
+    const day = project?.days.get(c.world);
+    const what =
+      c.error ??
+      c.violations
+        .slice(0, 3)
+        .map(
+          (v) => `row ${v.index}: ${v.field} = ${JSON.stringify(v.actual)}, expected ${v.expected}`,
+        )
+        .join('; ');
+    const likely = [...new Set((day?.steps ?? []).flatMap((s) => s.routes))];
+    if (inv?.source && (inv.source.kind === 'code' || inv.source.kind === 'docs'))
+      likely.push(`rule: ${inv.source.ref}`);
+    return {
+      ref,
+      kind,
+      ...(severity ? { severity } : {}),
+      shift: '',
+      script: '',
+      step: '',
+      ...(day ? { day: day.id } : {}),
+      what,
+      invariant: {
+        id: c.id,
+        says: c.description,
+        checkpoint: c.checkpoint,
+        world: c.world,
+        ...(inv?.source ? { source: `${inv.source.kind} ${inv.source.ref}` } : {}),
+        state: c.state,
+      },
+      likely,
+      repro: `${PRODUCT.bin} run ${specDir} ${c.world}`,
+      ...(options.runDir && c.evidence ? { evidence: rel(`${options.runDir}/${c.evidence}`) } : {}),
+    };
+  };
+
   run.findings.forEach((f, i) => {
     const shift = run.shifts.find((s) => s.id === f.shift);
+    if (f.kind === 'invariant') {
+      const check = (run.invariants ?? []).find(
+        (c) =>
+          f.id === `invariant:${c.id}@${c.checkpoint}` ||
+          f.id === `invariant:${c.id}@${c.checkpoint}#${c.world}`,
+      );
+      if (check) {
+        issues.push(invariantIssue(check, `F${i + 1}`, 'finding', f.severity));
+        return;
+      }
+    }
     if (!shift || !f.stepId) {
       issues.push({
         ref: `F${i + 1}`,
@@ -188,6 +250,12 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
     });
   });
 
+  (run.invariants ?? [])
+    .filter((c) => c.status === 'needs-look')
+    .forEach((c, i) => {
+      issues.push(invariantIssue(c, `L${(run.needsLook ?? []).length + i + 1}`, 'needs-look'));
+    });
+
   return {
     status: run.status,
     mode: run.options.mode,
@@ -206,6 +274,23 @@ export function formatAgentReport(r: AgentReport): string {
     `${r.status === 'passed' ? '✓' : '✗'} ${r.passed}/${r.scripts} Scripts passed · ${findings.length} Finding(s) · ${looks.length} need a look · ${r.mode}${r.mode === 'draft' ? ' (unapproved files may have run)' : ''} · run ${r.runId}`,
   ];
   for (const i of r.issues) {
+    if (i.invariant) {
+      const v = i.invariant;
+      lines.push(
+        `${i.ref} ${i.kind === 'finding' ? `[${i.severity}] Finding` : 'Needs a look'}: invariant "${v.id}" broken at ${v.checkpoint} (${i.day ? `multi-user Day ${i.day}` : `Run ${v.world}`})`,
+      );
+      lines.push(`  rule: ${v.says} (${v.source ?? v.state})`);
+      lines.push(`  what: ${i.what}`);
+      if (i.likely.length) lines.push(`  look at: ${i.likely.join('; ')}`);
+      lines.push(`  repro: ${i.repro}`);
+      if (i.evidence) lines.push(`  evidence: ${i.evidence}`);
+      lines.push(
+        i.kind === 'finding'
+          ? '  next: Roles acting at the same time broke this rule (every Shift may have passed). Fix the app so the rule holds under this interleaving; never weaken the rule.'
+          : `  next: this rule cites no source and no human confirmed it. Do not change the app for it; tell the user (${PRODUCT.bin} confirm invariant:${v.id}).`,
+      );
+      continue;
+    }
     lines.push(
       `${i.ref} ${i.kind === 'finding' ? (i.drift ? 'UI changed' : `[${i.severity}] Finding`) : 'Needs a look'}: ${i.shift} step "${i.step}"${i.day ? ` (Day ${i.day} · ${i.dayStep})` : ''}`,
     );

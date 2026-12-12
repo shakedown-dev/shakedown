@@ -30,6 +30,7 @@
   "dependencies": {
     "@shakedown-dev/core": "workspace:*",
     "@shakedown-dev/drivers": "workspace:*",
+    "@shakedown-dev/invariants": "workspace:*",
     "@shakedown-dev/report": "workspace:*",
     "@shakedown-dev/spec": "workspace:*"
   },

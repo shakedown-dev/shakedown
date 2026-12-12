@@ -12,7 +12,18 @@ export interface RunEventMap {
   'run:end': { runId: string; status: 'passed' | 'failed'; finishedAt: string };
   'shift:start': { runId: string; shift: string; role: string; script: string };
   'shift:end': { runId: string; shift: string; status: 'passed' | 'failed' | 'stopped' };
-  'step:start': { runId: string; shift: string; stepId: string; index: number; action: string };
+  /** A world: the Shifts that share one state reset (a multi-user Day, or one Script). */
+  'world:start': { runId: string; world: string; day?: string; shifts: string[] };
+  'world:end': { runId: string; world: string };
+  /** `tick`: the shift clock's step counter in a multi-user world (D51). */
+  'step:start': {
+    runId: string;
+    shift: string;
+    stepId: string;
+    index: number;
+    action: string;
+    tick?: number;
+  };
   'step:end': { runId: string; shift: string; stepId: string; index: number; durationMs: number };
   'step:result': {
     runId: string;
@@ -20,8 +31,21 @@ export interface RunEventMap {
     stepId: string;
     index: number;
     status: StepStatus;
+    tick?: number;
     error?: string;
     evidence: string[];
+  };
+  /** A Shift reached a sync point. */
+  sync: { runId: string; shift: string; signal: string; tick: number };
+  /** An invariant was checked at a checkpoint (a sync point or "end"). */
+  invariant: {
+    runId: string;
+    world: string;
+    id: string;
+    checkpoint: string;
+    status: 'passed' | 'failed' | 'needs-look' | 'error';
+    state: 'cited' | 'confirmed' | 'unconfirmed';
+    message?: string;
   };
   finding: { runId: string; finding: Finding };
 }

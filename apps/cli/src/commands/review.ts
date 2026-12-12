@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import {
   approve,
   confirmExpectations,
+  confirmInvariant,
   findReviewTarget,
   gitUser,
   loadProject,
@@ -95,6 +96,24 @@ export async function confirmCommand(
 ) {
   try {
     const project = await open(options.dir, io);
+    if (dayId.startsWith('invariant:')) {
+      const id = dayId.slice('invariant:'.length);
+      const file = project.invariantFiles.get(id);
+      if (!file) {
+        io.err(
+          `No Invariant "${id}". Known: ${[...project.invariants.keys()].join(', ') || 'none'}.`,
+        );
+        return 2;
+      }
+      const by = gitUser(io.cwd);
+      const done = await confirmInvariant(resolve(process.cwd(), file), by);
+      io.out(
+        done
+          ? `✓ Confirmed invariant ${id} as ${by}. Its failures are now Findings, not "Needs a look".`
+          : `Invariant ${id} already cites a rule or was confirmed.`,
+      );
+      return 0;
+    }
     const target = findReviewTarget(project, `day:${dayId}`);
     const by = gitUser(io.cwd);
     const done = await confirmExpectations(target.file, ids, by);

@@ -3,11 +3,24 @@ import { createDriver } from '@shakedown-dev/drivers';
 import type { RunResult } from '@shakedown-dev/report';
 import { type RunnerOptions, runScripts } from './run.js';
 
-/** What must be identical between Runs: per step, its status and which check failed. */
+/**
+ * What must be identical between Runs (D20, D51): per step, its status, which check failed and,
+ * in a multi-user world, its shift-clock tick (the interleaving); per invariant check, its result
+ * and the values that broke it.
+ */
 export function signature(run: RunResult): string[] {
-  return run.shifts.flatMap((shift) =>
-    shift.steps.map((s) => `${shift.id} | ${s.id} | ${s.status} | ${s.failedCheck ?? ''}`),
-  );
+  return [
+    ...run.shifts.flatMap((shift) =>
+      shift.steps.map(
+        (s) =>
+          `${shift.id} | ${s.id} | ${s.status} | ${s.failedCheck ?? ''}${s.tick !== undefined ? ` | t${s.tick}` : ''}`,
+      ),
+    ),
+    ...(run.invariants ?? []).map(
+      (c) =>
+        `invariant ${c.world} | ${c.id} @ ${c.checkpoint} | ${c.status} | ${c.violations.map((v) => `${v.index}:${v.field}=${JSON.stringify(v.actual)}`).join(',')}`,
+    ),
+  ];
 }
 
 export interface VerifyDifference {

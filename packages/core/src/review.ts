@@ -179,6 +179,26 @@ export async function confirmExpectations(
   return done;
 }
 
+/**
+ * Confirms an invariant that cites no rule (D50): a human says the rule is right, so its failure
+ * is a Finding rather than "Needs a look". Returns false when it was already cited or confirmed.
+ */
+export async function confirmInvariant(
+  file: string,
+  by: string,
+  at = new Date().toISOString(),
+): Promise<boolean> {
+  let changed = false;
+  await edit(file, (doc) => {
+    if (doc.get('kind') !== 'Invariant') throw new ReviewError(`${file} is not an Invariant.`);
+    if (doc.has('confirmedBy') || doc.has('source')) return;
+    doc.set('confirmedBy', by);
+    doc.set('confirmedAt', at);
+    changed = true;
+  });
+  return changed;
+}
+
 /** What an agent asked a human to review, through MCP `request_approval`. */
 export interface ApprovalRequest {
   at: string;

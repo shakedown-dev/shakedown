@@ -32,6 +32,7 @@ export interface LoadedProject {
   /** Scripts by id. A stale approval is already turned back into `draft` here (D39). */
   scripts: Map<string, { file: string; script: Script }>;
   invariants: Map<string, Invariant>;
+  invariantFiles: Map<string, string>;
   /** Recordings of real use by id (S11), with their files. */
   recordings: Map<string, { file: string; recording: Recording }>;
   /** Files whose approval no longer matches their content. */
@@ -84,6 +85,7 @@ export async function loadProject(root: string): Promise<LoadedProject> {
     dayFiles: new Map(days.map((d) => [d.value.id, d.file])),
     scripts: new Map(scripts.map((s) => [s.script.id, s])),
     invariants: new Map(documentsOf(project, 'Invariant').map((d) => [d.value.id, d.value])),
+    invariantFiles: new Map(documentsOf(project, 'Invariant').map((d) => [d.value.id, d.file])),
     recordings: new Map(
       documentsOf(project, 'Recording').map((d) => [
         d.value.id,

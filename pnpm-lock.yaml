@@ -398,6 +398,9 @@ importers:
       '@shakedown-dev/drivers':
         specifier: workspace:*
         version: link:../drivers
+      '@shakedown-dev/invariants':
+        specifier: workspace:*
+        version: link:../invariants
       '@shakedown-dev/report':
         specifier: workspace:*
         version: link:../report

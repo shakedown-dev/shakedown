@@ -96,7 +96,46 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
     for (const t of shift.traces)
       io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
   }
+  const checks = run.invariants ?? [];
+  if (checks.length) {
+    io.out('');
+    const shown = checks.filter((x) => x.status !== 'passed');
+    io.out(
+      `Invariants: ${checks.length - shown.length}/${checks.length} checks passed${
+        run.worlds?.some((w) => w.shifts.length > 1)
+          ? ` (multi-user: ${run.worlds
+              .filter((w) => w.shifts.length > 1)
+              .map((w) => w.id)
+              .join(', ')})`
+          : ''
+      }`,
+    );
+    for (const x of shown) {
+      const icon =
+        x.status === 'failed' || (x.status === 'error' && x.state !== 'unconfirmed') ? '✗' : '?';
+      const msg =
+        x.error ??
+        x.violations
+          .slice(0, 3)
+          .map(
+            (v) =>
+              `row ${v.index}: ${v.field} = ${JSON.stringify(v.actual)}, expected ${v.expected}`,
+          )
+          .join('; ');
+      io.out(`  ${icon} ${x.id} at ${x.checkpoint} (${x.world}): ${msg}`);
+      if (icon === '?')
+        io.out(
+          `      unconfirmed rule (no source, no human confirmed it): Needs a look, not a Finding. ${PRODUCT.bin} confirm invariant:${x.id}`,
+        );
+      if (x.evidence) io.out(`      evidence: ${x.evidence}`);
+    }
+  }
   const looks = run.needsLook ?? [];
+  const lookCount =
+    looks.length +
+    checks.filter(
+      (x) => x.status === 'needs-look' || (x.status === 'error' && x.state === 'unconfirmed'),
+    ).length;
   if (looks.length) {
     io.out('');
     io.out(
@@ -117,7 +156,7 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
   io.out('');
   const verdict = run.status === 'passed' ? '✓ Run passed' : '✗ Run failed';
   io.out(
-    `${verdict}${draft ? ' (draft)' : ''}${looks.length ? `, ${looks.length} need${looks.length === 1 ? 's' : ''} a look` : ''}  ${run.runId}`,
+    `${verdict}${draft ? ' (draft)' : ''}${lookCount ? `, ${lookCount} need${lookCount === 1 ? 's' : ''} a look` : ''}  ${run.runId}`,
   );
   io.out(`  output: ${relative(io.cwd, runDir) || '.'}  (run.json, junit.xml)`);
 }

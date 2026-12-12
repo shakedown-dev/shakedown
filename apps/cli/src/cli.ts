@@ -116,9 +116,9 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   program
     .command('confirm')
     .description(
-      'confirm expected values in a Day that cite no source, so a failing check is a Finding',
+      'confirm expected values in a Day (or an invariant: invariant:<id>) that cite no source, so a failure is a Finding',
     )
-    .argument('<day>', 'Day id')
+    .argument('<day>', 'Day id, or invariant:<id>')
     .argument('[expectations...]', 'expectation ids (default: every unconfirmed one)')
     .addOption(specDirOption())
     .action(async (day: string, ids: string[], options: { dir: string }) => {

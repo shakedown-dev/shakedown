@@ -27,6 +27,8 @@ export interface StepResult {
   actual?: string;
   /** Why a step was skipped or what it did beyond pass/fail, e.g. a signal wait with no partner. */
   note?: string;
+  /** The shift clock's tick in a multi-user world (D51): the global order of steps. */
+  tick?: number;
   durationMs: number;
   testLinks: number;
   evidence: StepEvidence;
@@ -84,6 +86,24 @@ export interface RunResult {
    * or confirmed since the base ref. Listed in their own section of every CI output.
    */
   approvalChanges?: ApprovalChangesRecord;
+  /** Invariant checks at checkpoints and at the end of each world (D50). */
+  invariants?: InvariantCheckRecord[];
+  /** The worlds of this Run: Shifts that shared one reset (D25, D51). */
+  worlds?: { id: string; day?: string; shifts: string[] }[];
+}
+
+/** One invariant check. `needs-look`: an unconfirmed rule failed; never fails the Run (D50). */
+export interface InvariantCheckRecord {
+  id: string;
+  description: string;
+  checkpoint: string;
+  world: string;
+  state: 'cited' | 'confirmed' | 'unconfirmed';
+  status: 'passed' | 'failed' | 'needs-look' | 'error';
+  violations: { index: number; field: string; actual: unknown; expected: string }[];
+  error?: string;
+  /** The probe's answer, kept as evidence when the check did not pass. */
+  evidence?: string;
 }
 
 export interface ApprovalChangesRecord {

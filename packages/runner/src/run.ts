@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import {
   type Clock,
   CORE_VERSION,
@@ -28,8 +28,10 @@ import {
   type UiNode,
   type WebLaunch,
 } from '@shakedown-dev/drivers';
+import { checkInvariant, type ProbeDeps } from '@shakedown-dev/invariants';
 import {
   type ApprovalChangesRecord,
+  type InvariantCheckRecord,
   type RunOptionsRecord,
   type RunResult,
   type ShiftResult,
@@ -221,16 +223,28 @@ async function prepare(project: LoadedProject, options: RunnerOptions, mode: Run
   const allowUnapproved = options.allowUnapproved ?? false;
   let selected: Array<{ file: string; script: Script }>;
   if (options.scripts && options.scripts.length > 0) {
-    const unknown = options.scripts.filter((id) => !project.scripts.has(id));
+    // A Day id stands for all of its Scripts (a multi-user Day runs as one world).
+    const wanted = [
+      ...new Set(
+        options.scripts.flatMap((id) => {
+          if (project.scripts.has(id) || !project.days.has(id)) return [id];
+          const of = [...project.scripts.values()]
+            .filter((s) => s.script.day === id)
+            .map((s) => s.script.id)
+            .sort();
+          return of.length ? of : [id];
+        }),
+      ),
+    ];
+    options = { ...options, scripts: wanted };
+    const unknown = wanted.filter((id) => !project.scripts.has(id));
     if (unknown.length) {
       throw new RunSetupError(
         'selection',
         `Unknown Script${unknown.length > 1 ? 's' : ''}: ${unknown.join(', ')}. Known: ${[...project.scripts.keys()].join(', ')}`,
       );
     }
-    selected = options.scripts.map(
-      (id) => project.scripts.get(id) as { file: string; script: Script },
-    );
+    selected = wanted.map((id) => project.scripts.get(id) as { file: string; script: Script });
   } else {
     selected = [...project.scripts.values()]
       .filter((s) => selectedByDefault(s.script, project.days, mode, allowUnapproved))
@@ -323,9 +337,141 @@ export async function resetState(config: ProjectConfig, baseUrl: string, limiter
   }
 }
 
+interface World {
+  /** The multi-user Day's id, or the single Script's id. */
+  id: string;
+  day?: string;
+  shifts: PreparedShift[];
+}
+
+/**
+ * Groups Shifts into worlds (D25, D51): the Scripts of one Day with several Roles share one
+ * state; every other Script is a single-role world of its own. Within a world, Shifts are
+ * ordered by the Day's role order, then by Script id: the order the shift clock takes turns.
+ */
+export function worldsOf(shifts: PreparedShift[], project: Pick<LoadedProject, 'days'>): World[] {
+  const worlds: World[] = [];
+  const byDay = new Map<string, World>();
+  for (const shift of shifts) {
+    const day = shift.script.day ? project.days.get(shift.script.day) : undefined;
+    if (day && day.roles.length > 1) {
+      let w = byDay.get(day.id);
+      if (!w) {
+        w = { id: day.id, day: day.id, shifts: [] };
+        byDay.set(day.id, w);
+        worlds.push(w);
+      }
+      w.shifts.push(shift);
+    } else {
+      worlds.push({ id: shift.script.id, shifts: [shift] });
+    }
+  }
+  for (const w of worlds) {
+    const day = w.day ? project.days.get(w.day) : undefined;
+    const rank = (role: string) => day?.roles.indexOf(role) ?? 0;
+    w.shifts.sort(
+      (a, b) => rank(a.script.role) - rank(b.script.role) || a.script.id.localeCompare(b.script.id),
+    );
+  }
+  return worlds;
+}
+
+/**
+ * The shift clock (D26, D51): Shifts take turns, one step per turn, in a fixed order, so the
+ * interleaving is scheduled, never raced: same inputs, same order, every time, on every driver.
+ * A Shift waiting for a signal skips its turns until a partner reaches it. When nobody can move,
+ * the waits that can never end are released as failures.
+ */
+async function runWorld(
+  shifts: PreparedShift[],
+  argsFor: (shift: PreparedShift) => ShiftArgs,
+  onSignal: (name: string) => Promise<void>,
+): Promise<ShiftOutcome[]> {
+  const emitters = new Map<string, string[]>();
+  for (const s of shifts)
+    for (const step of s.script.steps)
+      if (step.action === 'signal') {
+        const ids = emitters.get(step.name) ?? [];
+        ids.push(`${s.script.role}/${s.script.id}`);
+        emitters.set(step.name, ids);
+      }
+  let ticks = 0;
+  const lanes = shifts.map((shift) => {
+    const id = `${shift.script.role}/${shift.script.id}`;
+    // Only signals another Shift reaches count as partners; one's own signal is not a sync.
+    const partners = new Set(
+      [...emitters].filter(([, by]) => by.some((x) => x !== id)).map(([name]) => name),
+    );
+    return {
+      id,
+      gen: runShift(
+        argsFor(shift),
+        shifts.length > 1 ? { partners, tick: () => ++ticks } : undefined,
+      ),
+      waiting: undefined as string | undefined,
+      outcome: undefined as ShiftOutcome | undefined,
+    };
+  });
+  const reached = new Map<string, { by: string; tick: number }>();
+  const done = (id: string) => lanes.find((l) => l.id === id)?.outcome !== undefined;
+  for (;;) {
+    let moved = false;
+    for (const lane of lanes) {
+      if (lane.outcome) continue;
+      let resume: ShiftResume;
+      if (lane.waiting) {
+        const hit = reached.get(lane.waiting);
+        if (hit) resume = { ok: true, by: hit.by, tick: hit.tick };
+        else {
+          const by = (emitters.get(lane.waiting) ?? []).filter((x) => x !== lane.id);
+          if (!by.every(done)) continue;
+          const failed = by.filter(
+            (x) => lanes.find((l) => l.id === x)?.outcome?.shift.status !== 'passed',
+          );
+          resume = {
+            ok: false,
+            partnerFailed: failed.length > 0,
+            reason: failed.length
+              ? `signal "${lane.waiting}" was never reached: ${failed.join(', ')} did not finish`
+              : `signal "${lane.waiting}" was never reached: ${by.join(', ')} ended without it`,
+          };
+        }
+        lane.waiting = undefined;
+      }
+      const r = await lane.gen.next(resume);
+      moved = true;
+      if (r.done) {
+        lane.outcome = r.value;
+        continue;
+      }
+      if (r.value.kind === 'wait') lane.waiting = r.value.signal;
+      else if (r.value.kind === 'signal') {
+        if (!reached.has(r.value.name)) reached.set(r.value.name, { by: lane.id, tick: ticks });
+        await onSignal(r.value.name);
+      }
+    }
+    if (lanes.every((l) => l.outcome)) break;
+    if (!moved) {
+      // Everyone left is waiting on someone who is also waiting: release them all.
+      for (const lane of lanes.filter((l) => l.waiting)) {
+        const signal = lane.waiting as string;
+        lane.waiting = undefined;
+        const r = await lane.gen.next({
+          ok: false,
+          partnerFailed: false,
+          reason: `signal "${signal}" can never be reached: every Shift left is waiting (deadlock)`,
+        });
+        if (r.done) lane.outcome = r.value;
+      }
+    }
+  }
+  return lanes.map((l) => l.outcome as ShiftOutcome);
+}
+
 /**
  * Runs Scripts as Shifts and writes evidence, run.json and junit.xml.
- * Phase 1: Shifts run one after another, each starting from a fresh state reset.
+ * Shifts are grouped into worlds (one state reset each); a multi-user world runs on the shift
+ * clock, and invariants are checked at its sync points and at its end.
  */
 export async function runScripts(
   options: RunnerOptions,
@@ -387,34 +533,105 @@ export async function runScripts(
   const results: ShiftResult[] = [];
   const findings: Finding[] = [];
   const needsLook: NeedsLook[] = [];
+  const invariants: InvariantCheckRecord[] = [];
+  const worlds = worldsOf(shifts, project);
+  const probeDeps: ProbeDeps = {
+    baseUrl,
+    beforeRequest: (host) => limiter.acquire(host),
+    userAgent: userAgent(),
+    specDir: project.root,
+    repoRoot: dirname(resolve(project.root)),
+  };
+  const checkpoint = async (world: string, name: string) => {
+    for (const inv of [...project.invariants.values()].sort((a, b) => a.id.localeCompare(b.id))) {
+      if (!inv.checkpoints.includes(name)) continue;
+      const c = await checkInvariant(inv, name, world, runId, probeDeps);
+      const record: InvariantCheckRecord = { ...c };
+      if (c.status !== 'passed') {
+        const file = join(runDir, 'invariants', safeName(`${world}--${inv.id}--${name}`) + '.json');
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, `${JSON.stringify(c, null, 2)}\n`);
+        record.evidence = relative(runDir, file).replaceAll('\\', '/');
+      }
+      invariants.push(record);
+      const message =
+        c.error ??
+        c.violations
+          .slice(0, 3)
+          .map(
+            (v) =>
+              `row ${v.index}: ${v.field} = ${JSON.stringify(v.actual)}, expected ${v.expected}`,
+          )
+          .join('; ');
+      events.emit('invariant', {
+        runId,
+        world,
+        id: inv.id,
+        checkpoint: name,
+        status: c.status,
+        state: c.state,
+        ...(message ? { message } : {}),
+      });
+      if (c.status === 'failed' || (c.status === 'error' && c.state !== 'unconfirmed')) {
+        const finding: Finding = {
+          id: `invariant:${inv.id}@${name}${worlds.length > 1 ? `#${world}` : ''}`,
+          kind: 'invariant',
+          severity: c.status === 'error' ? 'blocked-workflow' : 'data-corruption',
+          title:
+            c.status === 'error'
+              ? `Invariant "${inv.id}" could not be checked at ${name}`
+              : `Invariant "${inv.id}" broken at ${name}: ${inv.description}`,
+          message,
+          evidence: record.evidence ? [record.evidence] : [],
+        };
+        findings.push(finding);
+        events.emit('finding', { runId, finding });
+      }
+    }
+  };
+  const shiftArgs = (shift: PreparedShift): ShiftArgs => ({
+    shift,
+    project,
+    driver,
+    baseUrl,
+    runId,
+    runDir,
+    screenshots: run.screenshots,
+    evidence: run.evidence,
+    timeoutMs: run.actionTimeoutMs,
+    limiter,
+    events,
+    fixedTime: run.clock?.fixedTime,
+    ...(options.baselines ? { baselines: options.baselines } : {}),
+    isAllowedHost: async (host) => {
+      if (allowedHosts.has(host)) return { allowed: true };
+      const d = await checkTarget(`http://${host}/`, targetOptions);
+      if (d.allowed) allowedHosts.add(host);
+      return d.allowed ? { allowed: true } : { allowed: false, message: d.message };
+    },
+  });
   try {
-    for (const shift of shifts) {
+    // One reset per world (D25): a multi-user Day shares one state; every other Script is its
+    // own single-role world.
+    for (const world of worlds) {
       await resetState(config, baseUrl, limiter);
       await driver.resetApp();
-      const r = await runShift({
-        shift,
-        project,
-        driver,
-        baseUrl,
+      events.emit('world:start', {
         runId,
-        runDir,
-        screenshots: run.screenshots,
-        evidence: run.evidence,
-        timeoutMs: run.actionTimeoutMs,
-        limiter,
-        events,
-        fixedTime: run.clock?.fixedTime,
-        ...(options.baselines ? { baselines: options.baselines } : {}),
-        isAllowedHost: async (host) => {
-          if (allowedHosts.has(host)) return { allowed: true };
-          const d = await checkTarget(`http://${host}/`, targetOptions);
-          if (d.allowed) allowedHosts.add(host);
-          return d.allowed ? { allowed: true } : { allowed: false, message: d.message };
-        },
+        world: world.id,
+        ...(world.day ? { day: world.day } : {}),
+        shifts: world.shifts.map((x) => `${x.script.role}/${x.script.id}`),
       });
-      results.push(r.shift);
-      findings.push(...r.findings);
-      needsLook.push(...r.needsLook);
+      const outcomes = await runWorld(world.shifts, shiftArgs, (name) =>
+        checkpoint(world.id, name),
+      );
+      await checkpoint(world.id, 'end');
+      events.emit('world:end', { runId, world: world.id });
+      for (const r of outcomes) {
+        results.push(r.shift);
+        findings.push(...r.findings);
+        needsLook.push(...r.needsLook);
+      }
     }
   } finally {
     if (!options.driver) await driver.close();
@@ -429,12 +646,21 @@ export async function runScripts(
     target: { host: target.host, reason: target.reason },
     startedAt,
     finishedAt: now(),
-    status: results.every((s) => s.status === 'passed') ? 'passed' : 'failed',
+    status:
+      results.every((s) => s.status === 'passed') && !findings.some((f) => f.kind === 'invariant')
+        ? 'passed'
+        : 'failed',
     options: record,
     shifts: results,
     findings,
     needsLook,
     ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
+    invariants,
+    worlds: worlds.map((w) => ({
+      id: w.id,
+      ...(w.day ? { day: w.day } : {}),
+      shifts: w.shifts.map((x) => `${x.script.role}/${x.script.id}`),
+    })),
   };
   await writeRunOutputs(runDir, result);
   events.emit('run:end', { runId, status: result.status, finishedAt: result.finishedAt });
@@ -463,9 +689,38 @@ interface LogLine {
   line: Record<string, unknown>;
 }
 
-async function runShift(
+/** What a Shift hands back to the shift clock between steps (D26, D51). */
+export type ShiftYield =
+  | { kind: 'step' }
+  /** A signal step just passed: the clock records it and runs that checkpoint's invariants. */
+  | { kind: 'signal'; name: string }
+  /** The next step waits for a signal another Shift in this world will reach. */
+  | { kind: 'wait'; signal: string };
+
+/** The clock's answer to a wait: the signal was reached, or it never will be. */
+export type ShiftResume =
+  | { ok: true; by: string; tick: number }
+  | { ok: false; reason: string; partnerFailed: boolean }
+  | undefined;
+
+export interface ShiftOutcome {
+  shift: ShiftResult;
+  findings: Finding[];
+  needsLook: NeedsLook[];
+}
+
+/** The shared clock of one world (a multi-user Run). Absent in a single-role Run. */
+export interface WorldClock {
+  /** Signals some other Shift in this world reaches; only these are waited for. */
+  partners: ReadonlySet<string>;
+  /** Next tick: one per executed step across every Shift of the world. */
+  tick(): number;
+}
+
+async function* runShift(
   args: ShiftArgs,
-): Promise<{ shift: ShiftResult; findings: Finding[]; needsLook: NeedsLook[] }> {
+  clock?: WorldClock,
+): AsyncGenerator<ShiftYield, ShiftOutcome, ShiftResume> {
   const { shift, driver, runId, runDir, events } = args;
   const { script } = shift;
   const shiftId = `${script.role}/${script.id}`;
@@ -537,8 +792,93 @@ async function runShift(
       continue;
     }
 
-    // Sync points (D26). Runs are single-role until Phase 4, so no partner Shift shares this
-    // Run's world: a signal wait is skipped and noted, and a signal is simply recorded.
+    // Sync points (D26, D51). In a multi-user world the shift clock holds a waiting Shift until
+    // its partner reaches the signal. With no partner in the Run, a wait is skipped and noted.
+    if (step.action === 'waitFor' && step.signal && clock?.partners.has(step.signal)) {
+      const resume = yield { kind: 'wait', signal: step.signal };
+      const tick = clock.tick();
+      if (resume?.ok) {
+        steps.push({
+          ...base,
+          status: 'passed',
+          note: `waited for signal "${step.signal}" (reached by ${resume.by} at tick ${resume.tick})`,
+          tick,
+          durationMs: 0,
+          evidence: {},
+        });
+        events.emit('step:result', {
+          runId,
+          shift: shiftId,
+          stepId: step.id,
+          index,
+          status: 'passed',
+          tick,
+          evidence: [],
+        });
+      } else {
+        const reason = resume?.reason ?? 'the shift clock gave up';
+        shiftStatus = 'stopped';
+        steps.push({
+          ...base,
+          status: 'stopped',
+          error: reason,
+          tick,
+          durationMs: 0,
+          evidence: {},
+        });
+        events.emit('step:result', {
+          runId,
+          shift: shiftId,
+          stepId: step.id,
+          index,
+          status: 'stopped',
+          tick,
+          error: reason,
+          evidence: [],
+        });
+        // A partner that failed already has its Finding; a wait that can never end is one.
+        if (!resume || !resume.partnerFailed) {
+          const finding: Finding = {
+            id: `${shiftId}#${step.id}`,
+            kind: 'error',
+            severity: 'blocked-workflow',
+            title: `${shiftId}: step "${step.id}" waited for a signal that never came`,
+            message: reason,
+            shift: shiftId,
+            stepId: step.id,
+            evidence: [],
+          };
+          findings.push(finding);
+          events.emit('finding', { runId, finding });
+        }
+      }
+      yield { kind: 'step' };
+      continue;
+    }
+    if (step.action === 'signal' && clock) {
+      const tick = clock.tick();
+      const waited = clock.partners.has(step.name);
+      steps.push({
+        ...base,
+        status: 'passed',
+        note: `signal "${step.name}" reached${waited ? '' : '; no other Shift in this Run waits for it'}`,
+        tick,
+        durationMs: 0,
+        evidence: {},
+      });
+      events.emit('sync', { runId, shift: shiftId, signal: step.name, tick });
+      events.emit('step:result', {
+        runId,
+        shift: shiftId,
+        stepId: step.id,
+        index,
+        status: 'passed',
+        tick,
+        evidence: [],
+      });
+      yield { kind: 'signal', name: step.name };
+      continue;
+    }
     const syncNote =
       step.action === 'waitFor' && step.signal
         ? `skipped: waits for signal "${step.signal}", but no partner Shift is in this Run`
@@ -560,12 +900,14 @@ async function runShift(
     }
 
     current = index;
+    const tick = clock?.tick();
     events.emit('step:start', {
       runId,
       shift: shiftId,
       stepId: step.id,
       index,
       action: step.action,
+      ...(tick !== undefined ? { tick } : {}),
     });
     const started = performance.now();
 
@@ -680,6 +1022,7 @@ async function runShift(
     const result: StepResult = {
       ...base,
       status,
+      ...(tick !== undefined ? { tick } : {}),
       durationMs,
       evidence,
       ...(step.action === 'expect' && step.expectation ? { expectation: step.expectation } : {}),
@@ -701,6 +1044,7 @@ async function runShift(
       stepId: step.id,
       index,
       status,
+      ...(tick !== undefined ? { tick } : {}),
       ...(result.error ? { error: result.error } : {}),
       evidence: Object.values(evidence).filter((v): v is string => Boolean(v)),
     });
@@ -741,6 +1085,7 @@ async function runShift(
       findings.push(finding);
       events.emit('finding', { runId, finding });
     }
+    yield { kind: 'step' };
   }
 
   if (writeBaseline && baseDir && shiftStatus === 'passed' && pendingBaselines.size) {
