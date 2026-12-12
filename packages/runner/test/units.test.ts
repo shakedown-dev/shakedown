@@ -5,6 +5,7 @@ import {
   interpolate,
   reviewGate,
   secretVariants,
+  selectedByDefault,
   wantsScreenshot,
   wantsStepEvidence,
   wantsTrace,
@@ -43,22 +44,50 @@ describe('reviewGate', () => {
     ({ id: 's', status, ...(day ? { day } : {}) }) as Script;
   const days = new Map([['d', { id: 'd', status: 'draft' } as Day]]);
 
-  it('allows approved Scripts with no Day', () => {
-    expect(reviewGate([script('approved')], new Map(), false).refusals).toEqual([]);
+  const rejectedDay = new Map([['r', { id: 'r', status: 'rejected' } as Day]]);
+
+  it('allows approved Scripts with no Day in every mode', () => {
+    for (const mode of ['draft', 'ci', 'signoff'] as const)
+      expect(reviewGate([script('approved')], new Map(), mode, false).refusals).toEqual([]);
   });
 
-  it('refuses drafts, rejected Scripts and unapproved Days', () => {
-    expect(reviewGate([script('draft')], new Map(), false).refusals).toHaveLength(1);
-    expect(reviewGate([script('rejected')], new Map(), false).refusals).toHaveLength(1);
-    expect(reviewGate([script('approved', 'd')], days, false).refusals[0]).toContain(
+  it('ci refuses drafts, rejected Scripts and unapproved Days', () => {
+    expect(reviewGate([script('draft')], new Map(), 'ci', false).refusals).toHaveLength(1);
+    expect(reviewGate([script('rejected')], new Map(), 'ci', false).refusals).toHaveLength(1);
+    expect(reviewGate([script('approved', 'd')], days, 'ci', false).refusals[0]).toContain(
       'Day "d" is draft',
     );
   });
 
-  it('--allow-unapproved lets them run and lists them', () => {
-    const g = reviewGate([script('draft')], new Map(), true);
+  it('ci with --allow-unapproved lets them run and lists them', () => {
+    const g = reviewGate([script('draft')], new Map(), 'ci', true);
     expect(g.refusals).toEqual([]);
     expect(g.unapproved).toEqual(['s']);
+  });
+
+  it('draft runs drafts and lists them, but never anything rejected', () => {
+    const g = reviewGate([script('draft'), script('approved', 'd')], days, 'draft', false);
+    expect(g.refusals).toEqual([]);
+    expect(g.unapproved).toEqual(['s', 's']);
+    expect(reviewGate([script('rejected')], new Map(), 'draft', false).refusals).toHaveLength(1);
+    expect(reviewGate([script('approved', 'r')], rejectedDay, 'draft', true).refusals).toHaveLength(
+      1,
+    );
+  });
+
+  it('signoff refuses drafts and the override flag itself', () => {
+    expect(reviewGate([script('draft')], new Map(), 'signoff', false).refusals).toHaveLength(1);
+    expect(reviewGate([script('approved')], new Map(), 'signoff', true).refusals[0]).toContain(
+      'not allowed in signoff mode',
+    );
+  });
+
+  it('default selection follows the mode', () => {
+    expect(selectedByDefault(script('draft'), new Map(), 'draft', false)).toBe(true);
+    expect(selectedByDefault(script('rejected'), new Map(), 'draft', false)).toBe(false);
+    expect(selectedByDefault(script('draft'), new Map(), 'ci', false)).toBe(false);
+    expect(selectedByDefault(script('draft'), new Map(), 'ci', true)).toBe(true);
+    expect(selectedByDefault(script('draft'), new Map(), 'signoff', true)).toBe(false);
   });
 });
 

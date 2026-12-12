@@ -14,7 +14,7 @@ const run: RunResult = {
   options: {
     screenshots: 'issues',
     evidence: 'failures',
-    signoff: false,
+    mode: 'ci',
     allowUnapproved: true,
     unapprovedScripts: ['s'],
     rateLimit: { requestsPerSecond: 10, burst: 20 },
@@ -76,7 +76,16 @@ describe('toJUnit', () => {
     expect(out).toContain('expected &quot;225.00&quot; but got &quot;200.00&quot; &lt;&amp;&gt;');
   });
 
-  it('records the --allow-unapproved flag', () => {
+  it('records the --allow-unapproved flag and the mode', () => {
     expect(out).toContain('<property name="allowUnapproved" value="true"/>');
+    expect(out).toContain('<property name="mode" value="ci"/>');
+    expect(out).not.toContain('DRAFT');
+  });
+
+  it('labels a draft Run in the suite names', () => {
+    const draft = toJUnit({ ...run, options: { ...run.options, mode: 'draft' } });
+    expect(draft).toContain('<testsuites name="DRAFT shakedown r1"');
+    expect(draft).toContain('<testsuite name="[draft] cashier/s"');
+    expect(draft).toContain('<property name="mode" value="draft"/>');
   });
 });

@@ -39,7 +39,11 @@ export interface ShiftResult {
 export interface RunOptionsRecord {
   screenshots: 'all' | 'issues' | 'none';
   evidence: 'full' | 'failures' | 'none';
-  signoff: boolean;
+  /**
+   * Review-gate mode. A "draft" Run may include unapproved Scripts and must be labelled draft
+   * in every output; it is never evidence for CI or a sign-off.
+   */
+  mode: 'draft' | 'ci' | 'signoff';
   /** True when --allow-unapproved was passed. Always recorded, never hidden. */
   allowUnapproved: boolean;
   /** Scripts that ran without approval because of --allow-unapproved. */

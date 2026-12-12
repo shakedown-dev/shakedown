@@ -8,6 +8,7 @@ import { type Io, processIo } from './io.js';
 export interface RunOptions {
   screenshots?: 'all' | 'issues' | 'none';
   evidence?: 'full' | 'failures' | 'none';
+  mode?: 'draft' | 'ci' | 'signoff';
   allowUnapproved: boolean;
   verify?: number;
   headed: boolean;
@@ -69,9 +70,15 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
         'none',
       ]),
     )
+    .addOption(
+      new Option(
+        '--mode <mode>',
+        'review gate: draft runs unapproved files (default locally), ci (default when CI=true), signoff',
+      ).choices(['draft', 'ci', 'signoff']),
+    )
     .option(
       '--allow-unapproved',
-      'run Scripts that are not approved (recorded in the output)',
+      'ci mode: run Scripts that are not approved (recorded in the output)',
       false,
     )
     .option('--verify <n>', 'rerun N times and fail if any step result differs', (v) => {

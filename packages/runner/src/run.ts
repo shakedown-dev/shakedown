@@ -32,6 +32,8 @@ import {
   formatIssue,
   linksForStep,
   type ProjectConfig,
+  type RunMode,
+  resolveRunMode,
   type ScreenshotPolicy,
   type Script,
   type ScriptStep,
@@ -40,7 +42,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from 'playwrig
 import { RunSetupError } from './errors.js';
 import { safeName, wantsScreenshot, wantsStepEvidence, wantsTrace } from './evidence.js';
 import { interpolate } from './interpolate.js';
-import { reviewGate, reviewGateMessage } from './review-gate.js';
+import { reviewGate, reviewGateMessage, selectedByDefault } from './review-gate.js';
 import { executeStep, firstLine, locate } from './steps.js';
 import { redactTraceZip } from './trace-redact.js';
 
@@ -51,7 +53,8 @@ export interface RunnerOptions {
   scripts?: string[];
   screenshots?: ScreenshotPolicy;
   evidence?: EvidencePolicy;
-  signoff?: boolean;
+  /** Review-gate strictness. Default: ci when the CI environment variable is set, else draft. */
+  mode?: RunMode;
   allowUnapproved?: boolean;
   /** Where Run folders go. Default: <cwd>/.shakedown/runs */
   outDir?: string;
@@ -105,7 +108,7 @@ function severityFor(failedCheck: string | undefined, kind: Finding['kind']): Se
 }
 
 /** Validates files, applies the review gate and resolves data, all before any browser opens. */
-async function prepare(project: LoadedProject, options: RunnerOptions) {
+async function prepare(project: LoadedProject, options: RunnerOptions, mode: RunMode) {
   if (project.issues.length > 0) {
     throw new RunSetupError(
       'spec',
@@ -132,20 +135,24 @@ async function prepare(project: LoadedProject, options: RunnerOptions) {
     );
   } else {
     selected = [...project.scripts.values()]
-      .filter((s) => allowUnapproved || s.script.status === 'approved')
+      .filter((s) => selectedByDefault(s.script, project.days, mode, allowUnapproved))
       .sort((a, b) => a.script.id.localeCompare(b.script.id));
   }
   if (selected.length === 0) {
-    throw new RunSetupError('selection', 'No approved Scripts to run.');
+    throw new RunSetupError(
+      'selection',
+      mode === 'draft' ? 'No Scripts to run.' : `No approved Scripts to run in ${mode} mode.`,
+    );
   }
 
   const gate = reviewGate(
     selected.map((s) => s.script),
     project.days,
+    mode,
     allowUnapproved,
   );
   if (gate.refusals.length)
-    throw new RunSetupError('review-gate', reviewGateMessage(gate.refusals));
+    throw new RunSetupError('review-gate', reviewGateMessage(gate.refusals, mode));
 
   const shifts: PreparedShift[] = [];
   const missing: string[] = [];
@@ -217,15 +224,18 @@ export async function runScripts(
   options: RunnerOptions,
 ): Promise<{ result: RunResult; runDir: string }> {
   const project = await loadProject(resolve(options.projectDir));
-  const { config, shifts, unapproved } = await prepare(project, options);
+  const mode = resolveRunMode(options.mode);
+  const { config, shifts, unapproved } = await prepare(project, options, mode);
 
-  const run = effectiveRunConfig({
-    ...config.run,
-    ...(options.screenshots ? { screenshots: options.screenshots } : {}),
-    ...(options.evidence ? { evidence: options.evidence } : {}),
-    ...(options.signoff !== undefined ? { signoff: options.signoff } : {}),
-    ...(options.headless !== undefined ? { headless: options.headless } : {}),
-  });
+  const run = effectiveRunConfig(
+    {
+      ...config.run,
+      ...(options.screenshots ? { screenshots: options.screenshots } : {}),
+      ...(options.evidence ? { evidence: options.evidence } : {}),
+      ...(options.headless !== undefined ? { headless: options.headless } : {}),
+    },
+    mode,
+  );
   const baseUrl = options.baseUrl ?? config.baseUrl;
 
   // Guardrail: the target must be allowed before any browser opens.
@@ -251,7 +261,7 @@ export async function runScripts(
   const record: RunOptionsRecord = {
     screenshots: run.screenshots,
     evidence: run.evidence,
-    signoff: run.signoff,
+    mode,
     allowUnapproved: options.allowUnapproved ?? false,
     unapprovedScripts: unapproved,
     rateLimit: { ...config.rateLimit },

@@ -70,11 +70,13 @@ describe('other commands', () => {
       '--allow-unapproved',
       '--verify',
       '10',
+      '--mode',
+      'ci',
     ]);
     expect(seen).toMatchObject({
       dir: 'x',
       scripts: ['s1'],
-      options: { screenshots: 'all', allowUnapproved: true, verify: 10 },
+      options: { screenshots: 'all', allowUnapproved: true, verify: 10, mode: 'ci' },
     });
   });
 });

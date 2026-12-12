@@ -6,11 +6,32 @@ export type ScreenshotPolicy = z.infer<typeof ScreenshotPolicy>;
 export const EvidencePolicy = z.enum(['full', 'failures', 'none']);
 export type EvidencePolicy = z.infer<typeof EvidencePolicy>;
 
+/**
+ * How strict the review gate is (see docs/decisions.md, S3).
+ * - draft: local default and for coding agents; runs unapproved files, labels every result "draft".
+ * - ci: default when CI=true; runs approved files only unless --allow-unapproved.
+ * - signoff: never runs anything unapproved; forces screenshots "all" and evidence "full".
+ *
+ * Deliberately not a shakedown.yaml setting: a committed config must not be able to turn CI
+ * into draft mode. It comes from --mode or the environment.
+ */
+export const RunMode = z.enum(['draft', 'ci', 'signoff']);
+export type RunMode = z.infer<typeof RunMode>;
+
+/** --mode wins; otherwise ci when the CI environment variable is set, else draft. */
+export function resolveRunMode(
+  flag: RunMode | undefined,
+  env: Record<string, string | undefined> = process.env,
+): RunMode {
+  if (flag) return flag;
+  const ci = env.CI?.trim().toLowerCase();
+  return ci && ci !== '0' && ci !== 'false' ? 'ci' : 'draft';
+}
+
 /** Evidence settings for a Run. Sign-off mode forces screenshots "all" and evidence "full". */
 export const RunConfig = z.strictObject({
   screenshots: ScreenshotPolicy.default('issues'),
   evidence: EvidencePolicy.default('failures'),
-  signoff: z.boolean().default(false),
   headless: z.boolean().default(true),
   /** Per-action timeout in milliseconds. */
   actionTimeoutMs: z.number().int().positive().default(5000),
@@ -60,7 +81,6 @@ export const ProjectConfig = z.strictObject({
   run: RunConfig.default({
     screenshots: 'issues',
     evidence: 'failures',
-    signoff: false,
     headless: true,
     actionTimeoutMs: 5000,
   }),
@@ -70,6 +90,6 @@ export const ProjectConfig = z.strictObject({
 export type ProjectConfig = z.infer<typeof ProjectConfig>;
 
 /** Applies sign-off rules: a sign-off pack needs full evidence. */
-export function effectiveRunConfig(run: RunConfig): RunConfig {
-  return run.signoff ? { ...run, screenshots: 'all', evidence: 'full' } : run;
+export function effectiveRunConfig(run: RunConfig, mode: RunMode): RunConfig {
+  return mode === 'signoff' ? { ...run, screenshots: 'all', evidence: 'full' } : run;
 }

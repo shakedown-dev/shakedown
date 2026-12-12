@@ -32,7 +32,8 @@ export function toJUnit(run: RunResult): string {
       <failure message="${xml(step.error ?? step.status)}" type="${xml(step.failedCheck ?? step.status)}">${xml(step.error ?? '')}</failure>${evidence ? `\n      <system-out>${xml(`evidence:\n${evidence}`)}</system-out>` : ''}
     </testcase>`;
     });
-    return `  <testsuite name="${xml(shift.id)}" tests="${shift.steps.length}" failures="${failures.length}" skipped="${skipped.length}" time="${seconds(time)}">
+    const label = run.options.mode === 'draft' ? '[draft] ' : '';
+    return `  <testsuite name="${xml(label + shift.id)}" tests="${shift.steps.length}" failures="${failures.length}" skipped="${skipped.length}" time="${seconds(time)}">
     <properties>
       <property name="script" value="${xml(shift.script)}"/>
       <property name="scriptStatus" value="${xml(shift.scriptStatus)}"/>
@@ -42,8 +43,9 @@ ${cases.join('\n')}
   </testsuite>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="shakedown ${xml(run.runId)}" tests="${totals.tests}" failures="${totals.failures}" skipped="${totals.skipped}" time="${seconds(totals.time)}">
+<testsuites name="${run.options.mode === 'draft' ? 'DRAFT ' : ''}shakedown ${xml(run.runId)}" tests="${totals.tests}" failures="${totals.failures}" skipped="${totals.skipped}" time="${seconds(totals.time)}">
   <properties>
+    <property name="mode" value="${run.options.mode}"/>
     <property name="allowUnapproved" value="${run.options.allowUnapproved}"/>
     <property name="screenshots" value="${run.options.screenshots}"/>
     <property name="evidence" value="${run.options.evidence}"/>

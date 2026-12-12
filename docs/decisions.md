@@ -289,3 +289,19 @@ Shakedown fits any app with more than one kind of user: shops and marketplaces, 
 community apps, CRMs and SaaS, booking and delivery, fintech, learning, internal tools and
 ERPs. Nothing in the core assumes a domain. Role packs (data files per app type) give the
 Planner a head start, and the demos span e-commerce, social and ERP.
+
+## D30. How run modes are chosen and labelled (2026-12-12)
+
+Implements S3.
+
+- The mode comes from `--mode`, else `ci` when the `CI` environment variable is set (and not
+  `0`/`false`), else `draft`. It is deliberately **not** a `shakedown.yaml` setting: a
+  committed config must not be able to turn CI into draft mode. The old `run.signoff`
+  setting is replaced by `--mode signoff`.
+- `draft` runs draft Days and Scripts without a flag, but never anything a reviewer marked
+  `rejected`: a rejection is a human decision, and draft mode only skips the wait for one.
+- `ci` keeps the Phase 1 gate, including `--allow-unapproved` (recorded in the output).
+  `signoff` refuses unapproved files and refuses `--allow-unapproved` itself.
+- Labels: `run.json` records `options.mode` and the unapproved Scripts; JUnit adds a `mode`
+  property and prefixes suite names with `DRAFT` / `[draft]`; the console prints a draft
+  banner and "(draft)" on the verdict. Reports and Studio show the same label.

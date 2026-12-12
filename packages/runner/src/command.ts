@@ -13,6 +13,7 @@ export interface CommandIo {
 export interface CommandOptions {
   screenshots?: 'all' | 'issues' | 'none';
   evidence?: 'full' | 'failures' | 'none';
+  mode?: 'draft' | 'ci' | 'signoff';
   allowUnapproved: boolean;
   verify?: number;
   headed: boolean;
@@ -22,8 +23,18 @@ export interface CommandOptions {
 
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·' } as const;
 
+export const DRAFT_BANNER =
+  'DRAFT run: includes unapproved Days or Scripts. Results are for a first look, not for CI or sign-off.';
+
 export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
-  if (run.options.allowUnapproved) {
+  const draft = run.options.mode === 'draft';
+  io.out(`Mode: ${run.options.mode}`);
+  if (draft) {
+    io.out(`! ${DRAFT_BANNER}`);
+    if (run.options.unapprovedScripts.length)
+      io.out(`  unapproved: ${run.options.unapprovedScripts.join(', ')}`);
+  }
+  if (run.options.allowUnapproved && !draft) {
     io.out(
       `! --allow-unapproved: ran without approval: ${run.options.unapprovedScripts.join(', ') || '(none needed it)'}`,
     );
@@ -44,7 +55,8 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
       io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
   }
   io.out('');
-  io.out(`${run.status === 'passed' ? '✓ Run passed' : '✗ Run failed'}  ${run.runId}`);
+  const verdict = run.status === 'passed' ? '✓ Run passed' : '✗ Run failed';
+  io.out(`${verdict}${draft ? ' (draft)' : ''}  ${run.runId}`);
   io.out(`  output: ${relative(io.cwd, runDir) || '.'}  (run.json, junit.xml)`);
 }
 
@@ -59,6 +71,7 @@ export async function runCommand(
     projectDir: resolve(io.cwd, dir),
     scripts,
     allowUnapproved: options.allowUnapproved,
+    ...(options.mode ? { mode: options.mode } : {}),
     headless: !options.headed,
     outDir: resolve(io.cwd, options.out ?? '.shakedown/runs'),
     verificationCacheFile: resolve(io.cwd, '.shakedown/verification.json'),

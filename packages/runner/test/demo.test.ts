@@ -137,9 +137,9 @@ describe('secrets', () => {
 });
 
 describe('review gate', () => {
-  it('refuses a draft Script before any browser opens', async () => {
+  it('ci mode refuses a draft Script before any browser opens', async () => {
     const launch = vi.fn();
-    const err = await run(['stock-manager-receive'], { launch }).catch((e) => e);
+    const err = await run(['stock-manager-receive'], { launch, mode: 'ci' }).catch((e) => e);
     expect(err).toBeInstanceOf(RunSetupError);
     expect(err.kind).toBe('review-gate');
     expect(err.message).toContain('Script "stock-manager-receive" is draft');
@@ -147,7 +147,7 @@ describe('review gate', () => {
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it('refuses an approved Script whose Day is not approved', async () => {
+  it('ci mode refuses an approved Script whose Day is not approved', async () => {
     const dir = await copyDemoSpec();
     const dayFile = join(dir, 'days', 'normal-morning.yaml');
     const { writeFile } = await import('node:fs/promises');
@@ -161,13 +161,17 @@ describe('review gate', () => {
       scripts: ['cashier-small-sale'],
       baseUrl: demo.url,
       outDir: await tempDir(),
+      mode: 'ci',
     }).catch((e) => e);
     expect(err.kind).toBe('review-gate');
     expect(err.message).toContain('Day "normal-morning" is draft');
   });
 
-  it('runs with --allow-unapproved and records the flag in run.json and junit.xml', async () => {
-    const { result, runDir } = await run(['stock-manager-receive'], { allowUnapproved: true });
+  it('ci mode runs with --allow-unapproved and records the flag in run.json and junit.xml', async () => {
+    const { result, runDir } = await run(['stock-manager-receive'], {
+      allowUnapproved: true,
+      mode: 'ci',
+    });
     expect(result.status).toBe('passed');
     expect(result.options.allowUnapproved).toBe(true);
     expect(result.options.unapprovedScripts).toEqual(['stock-manager-receive']);
@@ -177,8 +181,38 @@ describe('review gate', () => {
   });
 
   it('records allowUnapproved: false on a normal Run', async () => {
-    const { result } = await run(['cashier-small-sale']);
+    const { result } = await run(['cashier-small-sale'], { mode: 'ci' });
     expect(result.options.allowUnapproved).toBe(false);
+    expect(result.options.mode).toBe('ci');
+  });
+
+  it('draft mode runs a draft Script without a flag and labels the Run draft', async () => {
+    const { result, runDir } = await run(['stock-manager-receive'], { mode: 'draft' });
+    expect(result.status).toBe('passed');
+    expect(result.options.mode).toBe('draft');
+    expect(result.options.allowUnapproved).toBe(false);
+    expect(result.options.unapprovedScripts).toEqual(['stock-manager-receive']);
+    const junit = await readFile(join(runDir, 'junit.xml'), 'utf8');
+    expect(junit).toContain('<testsuites name="DRAFT shakedown');
+    const json = JSON.parse(await readFile(join(runDir, 'run.json'), 'utf8'));
+    expect(json.options.mode).toBe('draft');
+  });
+
+  it('signoff mode refuses drafts and --allow-unapproved, and forces full evidence', async () => {
+    const launch = vi.fn();
+    const draft = await run(['stock-manager-receive'], { launch, mode: 'signoff' }).catch((e) => e);
+    expect(draft.kind).toBe('review-gate');
+    expect(draft.message).toContain('signoff mode');
+    const flag = await run(['cashier-small-sale'], {
+      launch,
+      mode: 'signoff',
+      allowUnapproved: true,
+    }).catch((e) => e);
+    expect(flag.message).toContain('--allow-unapproved is not allowed in signoff mode');
+    expect(launch).not.toHaveBeenCalled();
+    const { result } = await run(['cashier-small-sale'], { mode: 'signoff', screenshots: 'none' });
+    expect(result.options.screenshots).toBe('all');
+    expect(result.options.evidence).toBe('full');
   });
 });
 

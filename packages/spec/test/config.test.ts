@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_REQUESTS_PER_SECOND, effectiveRunConfig, parseSpec } from '../src/index.js';
+import {
+  DEFAULT_REQUESTS_PER_SECOND,
+  effectiveRunConfig,
+  parseSpec,
+  resolveRunMode,
+} from '../src/index.js';
 
 describe('Project config', () => {
   it('applies safe defaults', () => {
@@ -25,15 +30,34 @@ describe('Project config', () => {
     expect(r.issues[0]).toMatchObject({ field: 'run.screenshots', line: 5 });
   });
 
-  it('sign-off forces full evidence', () => {
-    const run = effectiveRunConfig({
+  it('sign-off forces full evidence; other modes keep the policy', () => {
+    const base = {
       screenshots: 'none',
       evidence: 'none',
-      signoff: true,
       headless: true,
       actionTimeoutMs: 1000,
-    });
+    } as const;
+    const run = effectiveRunConfig(base, 'signoff');
     expect(run.screenshots).toBe('all');
     expect(run.evidence).toBe('full');
+    expect(effectiveRunConfig(base, 'ci').screenshots).toBe('none');
+    expect(effectiveRunConfig(base, 'draft').evidence).toBe('none');
+  });
+
+  it('resolves the run mode: flag, then CI, then draft', () => {
+    expect(resolveRunMode(undefined, {})).toBe('draft');
+    expect(resolveRunMode(undefined, { CI: 'true' })).toBe('ci');
+    expect(resolveRunMode(undefined, { CI: '1' })).toBe('ci');
+    expect(resolveRunMode(undefined, { CI: 'false' })).toBe('draft');
+    expect(resolveRunMode('signoff', { CI: 'true' })).toBe('signoff');
+    expect(resolveRunMode('draft', { CI: 'true' })).toBe('draft');
+  });
+
+  it('mode is not a shakedown.yaml setting', () => {
+    const r = parseSpec(
+      'kind: Project\nversion: 1\nname: app\nbaseUrl: http://localhost\nrun: { mode: draft }\n',
+      'p.yaml',
+    );
+    expect(r.ok).toBe(false);
   });
 });
