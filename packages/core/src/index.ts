@@ -11,6 +11,7 @@ export * from './guardrails/verification.js';
 export * from './node-version.js';
 export * from './project.js';
 export * from './redact.js';
+export * from './tools/diff.js';
 export * from './tools/safe-files.js';
 export * from './tools/tool.js';
 export * from './version.js';

@@ -143,3 +143,17 @@ describe('createToolContext', () => {
     expect(ctx.specDir).toBe('/r/shakedown');
   });
 });
+
+describe('lineDiff', async () => {
+  const { lineDiff } = await import('../src/index.js');
+  it('shows changed lines with context and collapses the rest', () => {
+    const a = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].join('\n');
+    const b = ['a', 'b', 'c', 'X', 'e', 'f', 'g', 'h'].join('\n');
+    expect(lineDiff(a, b, 1)).toBe(
+      ['  ... 2 unchanged', '  c', '- d', '+ X', '  e', '  ... 1 unchanged', '  g', '+ h'].join(
+        '\n',
+      ),
+    );
+    expect(lineDiff(a, a)).toBe('(no changes)');
+  });
+});

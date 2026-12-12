@@ -5,6 +5,11 @@ export const DayStep = z.strictObject({
   id: Id,
   role: Id,
   description: z.string().min(1),
+  /**
+   * Routes the step uses, as "METHOD /path" or "/path" from the Product Map. Used for static
+   * test links now and for change-aware selection later.
+   */
+  routes: z.array(z.string().min(1)).default([]),
   /** Existing tests that already cover this step. Empty = coverage gap. */
   testLinks: TestLinks,
 });

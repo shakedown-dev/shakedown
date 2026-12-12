@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/testlinks",
   "version": "0.0.0",
   "private": true,
-  "description": "Links each step to existing unit, integration and E2E tests (static analysis, AI suggestion, measured coverage). Interface only for now.",
+  "description": "Test links: static candidates from route mentions and import graphs; AI links stay unconfirmed; coverage-backed links later. Deterministic.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -29,5 +29,8 @@
   },
   "dependencies": {
     "@shakedown-dev/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@shakedown-dev/discovery": "workspace:*"
   }
 }
