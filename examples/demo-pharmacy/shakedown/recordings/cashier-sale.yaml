@@ -1,0 +1,255 @@
+# Recording of real use (shakedown record). Marked checks are expectations;
+# observed values are context only. Review it like code.
+kind: Recording
+version: 1
+id: cashier-sale
+role: cashier
+title: Cashier sells 2 boxes of paracetamol and checks the stock
+driver: web
+recordedAt: 2026-12-12T12:00:00.000Z
+recordedBy: scripted session (apps/cli/test/record.test.ts)
+steps:
+  - id: open-login
+    action: goto
+    url: /login
+    at: /login
+    screen: |-
+      location: /login
+      title: "Log in · Demo Pharmacy"
+      e2 banner #app-header
+        e3 generic "Demo Pharmacy" #app-name
+        e4 link "العربية" #lang-toggle
+      e5 main #page
+        e6 heading "Log in"
+        e7 form #login-form
+          e9 textbox "Username" #login-username (required)
+          e11 textbox "Password" #login-password (required)
+          e12 button "Log in" #login-submit
+  - id: fill-username
+    action: fill
+    target:
+      testid: login-username
+    context:
+      role: textbox
+      name: Username
+      label: Username
+      landmark: form "login-form"
+      heading: Log in
+    value: ${data.users.cashier.username}
+    at: /login
+    screen: '~ e9 textbox "Username" #login-username = "cashier1" (required)  (was textbox "Username" #login-username (required))'
+  - id: fill-password
+    action: fill
+    target:
+      testid: login-password
+    context:
+      role: textbox
+      name: Password
+      label: Password
+      landmark: form "login-form"
+      heading: Log in
+    secret: true
+    value: ${data.users.cashier.password}
+    at: /login
+    screen: '~ e11 textbox "Password" #login-password = "••••" (required)  (was textbox "Password" #login-password (required))'
+  - id: click-log-in
+    action: click
+    target:
+      testid: login-submit
+    context:
+      role: button
+      name: Log in
+      landmark: form "login-form"
+    at: /sell
+    screen: |-
+      (page changed; full view)
+      location: /sell
+      title: "Sell · Demo Pharmacy"
+      e2 banner #app-header
+        e3 generic "Demo Pharmacy" #app-name
+        e4 link "Sell" #nav-sell
+        e5 link "Stock" #nav-stock
+        e6 generic "Mona (cashier)" #current-user
+        e7 link "العربية" #lang-toggle
+        e8 form
+          e9 button "Log out" #logout
+      e10 main #page
+        e11 heading "Sell"
+        e12 form #sell-form
+          e14 combobox "Product" #sell-product = "Paracetamol 500mg (20 tabs) · 25.00" options: AMOX-250="Amoxicillin 250mg (12 caps) (Rx)" | PARA-500="Paracetamol 500mg (20 tabs) · 25" | VITC-1000="Vitamin C 1000mg (10 tabs) · 15."
+          e1…
+  - id: select-product
+    action: select
+    target:
+      testid: sell-product
+    context:
+      role: combobox
+      name: Product
+      label: Product
+      landmark: form "sell-form"
+      heading: Sell
+    value: PARA-500
+    at: /sell
+  - id: fill-quantity
+    action: fill
+    target:
+      testid: sell-qty
+    context:
+      role: spinbutton
+      name: Quantity
+      label: Quantity
+      landmark: form "sell-form"
+      heading: Sell
+    value: "2"
+    at: /sell
+    screen: '~ e19 spinbutton "Quantity" #sell-qty = "2" (required)  (was spinbutton "Quantity" #sell-qty = "1" (required))'
+  - id: click-complete-sale
+    action: click
+    target:
+      testid: sell-submit
+    context:
+      role: button
+      name: Complete sale
+      landmark: form "sell-form"
+      heading: Sell
+    at: /sales/1
+    screen: |-
+      location: /sell -> /sales/1
+      title: "Sell · Demo Pharmacy" -> "Sale complete · Demo Pharmacy"
+      + e11 heading "Sale complete" #sale-heading
+      + e12 generic #sale-card
+      + e14 generic "Paracetamol 500mg (20 tabs)" #sale-product
+      + e16 generic "2" #sale-qty
+      + e18 generic "0.00" #sale-discount
+      + e21 generic "50.00" #sale-total
+      + e22 generic "EGP" #sale-currency
+      + e23 link "New sale" #sale-new
+      - gone: heading "Sell", #sell-form, #sell-product, #sell-qty, #sell-submit
+  - id: click-stock
+    action: click
+    target:
+      testid: nav-stock
+    context:
+      role: link
+      name: Stock
+      landmark: banner "app-header"
+    at: /stock
+    screen: |-
+      location: /sales/1 -> /stock
+      title: "Sale complete · Demo Pharmacy" -> "Stock · Demo Pharmacy"
+      + e11 heading "Stock"
+      + e12 table #stock-table
+      + e18 row #stock-row-AMOX-250
+      + e19 cell "AMOX-250" #stock-sku-AMOX-250
+      + e20 cell "Amoxicillin 250mg (12 caps)" #stock-name-AMOX-250
+      + e21 cell "60.00" #stock-price-AMOX-250
+      + e22 cell "20" #stock-qty-AMOX-250
+      + e23 row #stock-row-PARA-500
+      + e24 cell "PARA-500" #stock-sku-PARA-500
+      + e25 cell "Paracetamol 500mg (20 tabs)" #stock-name-PARA-500
+      + e26 cell "25.00" #stock-price-PARA-500
+      + e27 cell "48" #stock-qty-PARA-500
+      + e28 row #stock-row-VITC-1000
+      + e2…
+checks:
+  - id: check-sale-total
+    after: click-complete-sale
+    target:
+      testid: sale-total
+    property: text
+    value: "50.00"
+    context:
+      landmark: main "page"
+      heading: Sale complete
+  - id: check-stock-qty-para-500
+    after: click-stock
+    target:
+      testid: stock-qty-PARA-500
+    property: text
+    value: "48"
+    context:
+      role: cell
+      name: "48"
+      landmark: table "stock-table"
+      heading: Stock
+observed:
+  - after: open-login
+    target:
+      testid: app-name
+    value: Demo Pharmacy
+  - after: fill-username
+    target:
+      testid: login-username
+    value: cashier1
+  - after: click-log-in
+    target:
+      testid: current-user
+    value: Mona (cashier)
+  - after: click-log-in
+    target:
+      testid: sell-product
+    value: Paracetamol 500mg (20 tabs) · 25.00
+  - after: click-log-in
+    target:
+      testid: sell-qty
+    value: "1"
+  - after: fill-quantity
+    target:
+      testid: sell-qty
+    value: "2"
+  - after: click-complete-sale
+    target:
+      testid: sale-heading
+    value: Sale complete
+  - after: click-complete-sale
+    target:
+      testid: sale-product
+    value: Paracetamol 500mg (20 tabs)
+  - after: click-complete-sale
+    target:
+      testid: sale-qty
+    value: "2"
+  - after: click-complete-sale
+    target:
+      testid: sale-discount
+    value: "0.00"
+  - after: click-complete-sale
+    target:
+      testid: sale-total
+    value: "50.00"
+  - after: click-complete-sale
+    target:
+      testid: sale-currency
+    value: EGP
+  - after: click-stock
+    target:
+      testid: stock-sku-AMOX-250
+    value: AMOX-250
+  - after: click-stock
+    target:
+      testid: stock-name-AMOX-250
+    value: Amoxicillin 250mg (12 caps)
+  - after: click-stock
+    target:
+      testid: stock-price-AMOX-250
+    value: "60.00"
+  - after: click-stock
+    target:
+      testid: stock-qty-AMOX-250
+    value: "20"
+  - after: click-stock
+    target:
+      testid: stock-sku-PARA-500
+    value: PARA-500
+  - after: click-stock
+    target:
+      testid: stock-name-PARA-500
+    value: Paracetamol 500mg (20 tabs)
+  - after: click-stock
+    target:
+      testid: stock-price-PARA-500
+    value: "25.00"
+  - after: click-stock
+    target:
+      testid: stock-qty-PARA-500
+    value: "48"

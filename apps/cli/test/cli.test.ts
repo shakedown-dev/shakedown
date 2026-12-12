@@ -24,7 +24,9 @@ describe(`${PRODUCT.bin} validate`, () => {
     ]);
     expect(err).toEqual([]);
     expect(code).toBe(0);
-    expect(out[0]).toMatch(/is valid \(1 Project, 3 Roles, 2 Days, 3 Scripts, 1 Invariant\)/);
+    expect(out[0]).toMatch(
+      /is valid \(1 Project, 3 Roles, 2 Days, 3 Scripts, 1 Invariant, 1 Recording\)/,
+    );
     expect(out.join('\n')).toContain('receive-delivery');
   });
 

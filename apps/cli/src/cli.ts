@@ -11,6 +11,7 @@ import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { home } from './commands/home.js';
 import { init } from './commands/init.js';
+import { recordCommand, replayCommand } from './commands/record.js';
 import { approveCommand, confirmCommand, rejectCommand } from './commands/review.js';
 import { report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
@@ -196,6 +197,44 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
         else exitCode = await runCommand(dir, picked, rest, io);
       },
     );
+
+  program
+    .command('record')
+    .description('record yourself using the app as one Role: steps, marked checks, observed values')
+    .requiredOption('--role <role>', 'the Role you act as')
+    .option('--app <url>', 'where to start (default: baseUrl; the target check applies)')
+    .option('--id <id>', 'recording id (default: <role>-<n>)')
+    .option('--title <text>', 'what this recording shows')
+    .option('--dir <dir>', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
+    .option('--force', 'replace a recording with the same id', false)
+    .action(
+      async (options: {
+        role: string;
+        app?: string;
+        id?: string;
+        title?: string;
+        dir: string;
+        force: boolean;
+      }) => {
+        exitCode = await recordCommand(options, io);
+      },
+    );
+  const recording = program.command('recording').description('use a recording');
+  recording
+    .command('replay')
+    .description('turn a recording into a Day and a Script (drafts) and verify them 10 times')
+    .argument('<id>', 'recording id')
+    .option('--dir <dir>', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
+    .option('--force', 'replace an existing Day or Script with the same id', false)
+    .option(
+      '--verify <n>',
+      'runs to compare (0 to skip; needs the app running)',
+      (v) => Number.parseInt(v, 10),
+      10,
+    )
+    .action(async (id: string, options: { dir: string; force: boolean; verify: number }) => {
+      exitCode = await replayCommand(id, options, io);
+    });
 
   const baselines = program
     .command('baselines')
