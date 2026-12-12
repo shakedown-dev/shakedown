@@ -131,6 +131,11 @@ node apps/cli/dist/bin.js                    # in a repo: run Scripts (no AI) or
 node apps/cli/dist/bin.js build              # built-in mode (ANTHROPIC_API_KEY, API keys only)
 node apps/cli/dist/bin.js studio --open      # report + live view on 127.0.0.1:4400
 pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once, for runner tests
+node apps/cli/dist/bin.js run --affected [--base main]   # only what the git change can affect (D41)
+node apps/cli/dist/bin.js approve|reject|confirm ...     # human review, recorded with the git user
+pnpm bundle-cli && pnpm measure-cli          # publish-time single-package CLI, npx timing (D45)
+node bench/run.mjs --replay                  # benchmark, Shakedown's side without a model (D46)
+node scripts/prove-rename.mjs                # rename to a dummy name in a temp copy and test it
 ```
 
 ## Conventions

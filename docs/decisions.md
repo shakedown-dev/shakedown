@@ -634,7 +634,7 @@ MCP handshake, `claude mcp add` connected); Codex, Cursor and Antigravity have w
 ## D45. Speed and the publish-time CLI bundle (2026-12-12)
 
 - **Speed budget met** without parallel Shifts (option 3a): `run --affected` after a one-line
-  change takes 10.1 s on demo-marketplace (2 Scripts) and 8.5 s on demo-pharmacy (3 Scripts),
+  change takes 8.6 s on demo-marketplace (2 Scripts) and 8.4 s on demo-pharmacy (3 Scripts),
   end to end from a cold CLI. Change-aware selection is the main saving; "skip unchanged Shifts"
   is the same thing.
 - **Warm browser:** a Runner option `driver` reuses a running browser; `verifyRuns` launches one

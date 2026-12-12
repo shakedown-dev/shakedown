@@ -50,3 +50,6 @@ jobs:
 
       - name: Validate example
         run: pnpm shakedown validate examples/demo-pharmacy/shakedown
+
+      - name: Validate the marketplace example
+        run: pnpm shakedown validate examples/demo-marketplace/shakedown
