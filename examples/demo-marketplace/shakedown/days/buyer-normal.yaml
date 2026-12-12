@@ -1,0 +1,78 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: buyer-normal
+title: A buyer orders two items
+roles:
+  - buyer
+variant: normal
+steps:
+  - id: sign-in
+    role: buyer
+    description: Signs in with the seeded buyer account and lands on the shop.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the role home
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: fill-cart
+    role: buyer
+    description: Adds 1 Linen tote (18.50) and 2 Beeswax candles (7.25 each); subtotal 33.00, shipping 4.99 (below 50.00), total 37.99.
+    routes:
+      - POST /cart/add
+      - GET /cart
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#buyer adds one item and checks out
+        source: static
+        confidence: 0.8
+      - kind: unit
+        ref: test/pricing.test.ts#subtotal adds price times quantity for every line
+        source: static
+        confidence: 0.8
+      - kind: unit
+        ref: test/pricing.test.ts#shipping is 4.99 below 50.00
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: subtotal-33
+        says: Subtotal is 18.50 + 2 x 7.25 = 33.00
+        value: "33.00"
+        source:
+          kind: code
+          ref: src/pricing.ts:6-8
+      - id: shipping-499
+        says: Shipping is a flat 4.99 below 50.00
+        value: "4.99"
+        source:
+          kind: code
+          ref: src/pricing.ts:10-14
+      - id: total-3799
+        says: Total is subtotal plus shipping
+        value: "37.99"
+        source:
+          kind: code
+          ref: src/store.ts:74
+  - id: checkout
+    role: buyer
+    description: Checks out; the order shows a total of 37.99.
+    routes:
+      - POST /checkout
+      - GET /orders/:id
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#buyer adds one item and checks out
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: order-total-3799
+        says: The order keeps the cart total
+        value: "37.99"
+        source:
+          kind: code
+          ref: src/store.ts:88-90
+timeline: []
+status: draft

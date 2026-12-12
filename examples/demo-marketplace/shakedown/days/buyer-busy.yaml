@@ -1,0 +1,81 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: buyer-busy
+title: A buyer clears the last mugs during a sale
+roles:
+  - buyer
+variant: busy
+steps:
+  - id: sign-in
+    role: buyer
+    description: Signs in with the seeded buyer account.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the role home
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: free-shipping
+    role: buyer
+    description: Adds 2 Walnut boards (32.00 each); subtotal 64.00 is over 50.00, so shipping is 0.00.
+    routes:
+      - POST /cart/add
+    testLinks:
+      - kind: unit
+        ref: test/pricing.test.ts#shipping is free from 50.00
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: subtotal-64
+        says: Subtotal is 2 x 32.00 = 64.00
+        value: "64.00"
+        source:
+          kind: code
+          ref: src/pricing.ts:6-8
+      - id: free-shipping
+        says: Shipping is free from 50.00
+        value: "0.00"
+        source:
+          kind: test
+          ref: test/pricing.test.ts#shipping is free from 50.00
+  - id: buy-last-mugs
+    role: buyer
+    description: Adds all 3 remaining Clay mugs (12.00 each, 3 in stock); the cart holds 3 mugs and the subtotal is 100.00.
+    routes:
+      - POST /cart/add
+    testLinks: []
+    expectations:
+      - id: three-mugs
+        says: "All 3 mugs in stock can be added: the cart holds 3"
+        value: "3"
+        source:
+          kind: code
+          ref: src/db.ts:83
+      - id: subtotal-100
+        says: Subtotal is 64.00 + 3 x 12.00 = 100.00
+        value: "100.00"
+        source:
+          kind: code
+          ref: src/pricing.ts:6-8
+  - id: checkout
+    role: buyer
+    description: Checks out; the order total is 100.00 with free shipping.
+    routes:
+      - POST /checkout
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#buyer adds one item and checks out
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: order-total-100
+        says: The order total is 100.00 with free shipping
+        value: "100.00"
+        source:
+          kind: code
+          ref: src/store.ts:74
+timeline: []
+status: draft

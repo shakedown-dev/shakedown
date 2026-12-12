@@ -1,0 +1,107 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: seller-busy
+role: seller
+day: seller-busy
+driver: web
+seed: 1
+data: {}
+steps:
+  - id: open-login
+    dayStep: sign-in
+    testLinks: []
+    action: goto
+    url: /login
+  - id: username
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-username
+    value: ${data.users.seller.username}
+  - id: password
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-password
+    value: ${data.users.seller.password}
+  - id: submit-login
+    dayStep: sign-in
+    testLinks: []
+    action: click
+    target:
+      testid: login-submit
+  - id: sku
+    dayStep: new-listing
+    testLinks: []
+    action: fill
+    target:
+      testid: new-sku
+    value: SOAP-OLIVE
+  - id: title
+    dayStep: new-listing
+    testLinks: []
+    action: fill
+    target:
+      testid: new-title
+    value: Olive soap
+  - id: price
+    dayStep: new-listing
+    testLinks: []
+    action: fill
+    target:
+      testid: new-price
+    value: "5.50"
+  - id: stock
+    dayStep: new-listing
+    testLinks: []
+    action: fill
+    target:
+      testid: new-stock
+    value: "30"
+  - id: create
+    dayStep: new-listing
+    testLinks: []
+    action: click
+    target:
+      testid: new-submit
+  - id: soap-price
+    dayStep: new-listing
+    testLinks: []
+    action: expect
+    target:
+      testid: seller-price-SOAP-OLIVE
+    text: "5.50"
+    expectation: soap-price
+  - id: soap-stock
+    dayStep: new-listing
+    testLinks: []
+    action: expect
+    target:
+      testid: seller-stock-SOAP-OLIVE
+    text: "30"
+    expectation: soap-stock
+  - id: mug-stock
+    dayStep: restock
+    testLinks: []
+    action: fill
+    target:
+      testid: stock-MUG-CLAY
+    value: "12"
+  - id: save-mug
+    dayStep: restock
+    testLinks: []
+    action: click
+    target:
+      testid: save-stock-MUG-CLAY
+  - id: mug-12
+    dayStep: restock
+    testLinks: []
+    action: expect
+    target:
+      testid: seller-stock-MUG-CLAY
+    text: "12"
+    expectation: mug-stock-12
+status: draft

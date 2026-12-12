@@ -1,0 +1,39 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: admin-busy
+title: An admin suspends two listings
+roles:
+  - admin
+variant: busy
+steps:
+  - id: sign-in
+    role: admin
+    description: Signs in with the seeded admin account.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the role home
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: suspend-two
+    role: admin
+    description: Suspends the Clay mug and the Linen tote; both show suspended.
+    routes:
+      - POST /admin/listings/:id/suspend
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#admin suspends a listing
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: both-suspended
+        says: Both listings show suspended
+        value: suspended
+        source:
+          kind: code
+          ref: src/store.ts:160
+timeline: []
+status: draft

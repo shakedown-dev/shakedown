@@ -1,0 +1,39 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: admin-normal
+title: An admin suspends a listing
+roles:
+  - admin
+variant: normal
+steps:
+  - id: sign-in
+    role: admin
+    description: Signs in with the seeded admin account and lands on Listings.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the role home
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: suspend
+    role: admin
+    description: Suspends the Walnut board; its status shows suspended.
+    routes:
+      - POST /admin/listings/:id/suspend
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#admin suspends a listing
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: board-suspended
+        says: The listing shows suspended
+        value: suspended
+        source:
+          kind: test
+          ref: test/app.test.ts#admin suspends a listing
+timeline: []
+status: draft

@@ -1,0 +1,114 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: buyer-busy
+role: buyer
+day: buyer-busy
+driver: web
+seed: 1
+data: {}
+steps:
+  - id: open-login
+    dayStep: sign-in
+    testLinks: []
+    action: goto
+    url: /login
+  - id: username
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-username
+    value: ${data.users.buyer.username}
+  - id: password
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-password
+    value: ${data.users.buyer.password}
+  - id: submit-login
+    dayStep: sign-in
+    testLinks: []
+    action: click
+    target:
+      testid: login-submit
+  - id: qty-boards
+    dayStep: free-shipping
+    testLinks: []
+    action: fill
+    target:
+      testid: qty-BOARD-WALNUT
+    value: "2"
+  - id: add-boards
+    dayStep: free-shipping
+    testLinks: []
+    action: click
+    target:
+      testid: add-BOARD-WALNUT
+  - id: subtotal-64
+    dayStep: free-shipping
+    testLinks: []
+    action: expect
+    target:
+      testid: cart-subtotal
+    text: "64.00"
+    expectation: subtotal-64
+  - id: shipping-free
+    dayStep: free-shipping
+    testLinks: []
+    action: expect
+    target:
+      testid: cart-shipping
+    text: "0.00"
+    expectation: free-shipping
+  - id: back-to-shop
+    dayStep: buy-last-mugs
+    testLinks: []
+    action: click
+    target:
+      testid: continue-shopping
+  - id: qty-mugs
+    dayStep: buy-last-mugs
+    testLinks: []
+    action: fill
+    target:
+      testid: qty-MUG-CLAY
+    value: "3"
+  - id: add-mugs
+    dayStep: buy-last-mugs
+    testLinks: []
+    action: click
+    target:
+      testid: add-MUG-CLAY
+  - id: three-mugs
+    dayStep: buy-last-mugs
+    testLinks: []
+    action: expect
+    target:
+      testid: cart-qty-MUG-CLAY
+    text: "3"
+    expectation: three-mugs
+  - id: subtotal-100
+    dayStep: buy-last-mugs
+    testLinks: []
+    action: expect
+    target:
+      testid: cart-subtotal
+    text: "100.00"
+    expectation: subtotal-100
+  - id: checkout
+    dayStep: checkout
+    testLinks: []
+    action: click
+    target:
+      testid: checkout
+  - id: order-total
+    dayStep: checkout
+    testLinks: []
+    action: expect
+    target:
+      testid: order-total
+    text: "100.00"
+    expectation: order-total-100
+status: draft

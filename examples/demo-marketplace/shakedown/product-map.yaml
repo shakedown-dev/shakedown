@@ -1,0 +1,245 @@
+# Product Map, written by Shakedown Discovery. Review it like code.
+# provenance: static = found in the code by Shakedown (with a source); ai = inferred, unconfirmed.
+kind: ProductMap
+version: 1
+app:
+  name: demo-marketplace
+  description: A small makers' marketplace. Buyers add items to a cart and check out with free shipping from 50.00; sellers manage their listings' prices and stock; admins suspend listings.
+rolePacks:
+  - id: ecommerce-marketplace
+    confidence: 0.95
+    reason: cart, checkout, listings, buyer and seller roles
+    provenance: ai
+features:
+  - id: shop-and-checkout
+    name: Shop and check out
+    routes:
+      - /shop
+      - /cart
+      - /cart/add
+      - /cart/remove
+      - /checkout
+      - /orders/:id
+    roles:
+      - buyer
+    provenance: ai
+  - id: manage-listings
+    name: Manage my listings
+    routes:
+      - /seller/listings
+      - /seller/listings/:id/price
+      - /seller/listings/:id/stock
+    roles:
+      - seller
+    provenance: ai
+  - id: moderate-listings
+    name: Suspend listings
+    routes:
+      - /admin/listings
+      - /admin/listings/:id/suspend
+    roles:
+      - admin
+    provenance: ai
+roles:
+  - id: admin
+    name: Marketplace admin
+    permissions: []
+    provenance: static
+    source: src/app.ts:192
+  - id: buyer
+    name: Buyer
+    permissions: []
+    provenance: static
+    source: src/app.ts:88
+  - id: seller
+    name: Seller
+    permissions: []
+    provenance: static
+    source: src/app.ts:141
+routes:
+  - method: GET
+    path: /health
+    roles: []
+    provenance: static
+    source: src/app.ts:53
+  - method: POST
+    path: /__reset
+    roles: []
+    provenance: static
+    source: src/app.ts:55
+  - method: GET
+    path: /
+    roles: []
+    provenance: static
+    source: src/app.ts:62
+  - method: GET
+    path: /login
+    roles: []
+    provenance: static
+    source: src/app.ts:68
+  - method: POST
+    path: /login
+    roles: []
+    provenance: static
+    source: src/app.ts:70
+  - method: POST
+    path: /logout
+    roles: []
+    provenance: static
+    source: src/app.ts:80
+  - method: GET
+    path: /shop
+    roles:
+      - buyer
+    provenance: static
+    source: src/app.ts:87
+  - method: POST
+    path: /cart/add
+    roles:
+      - buyer
+    provenance: static
+    source: src/app.ts:93
+  - method: POST
+    path: /cart/remove
+    roles:
+      - buyer
+    provenance: static
+    source: src/app.ts:103
+  - method: GET
+    path: /cart
+    roles:
+      - buyer
+    provenance: static
+    source: src/app.ts:111
+  - method: POST
+    path: /checkout
+    roles:
+      - buyer
+    provenance: static
+    source: src/app.ts:123
+  - method: GET
+    path: /orders/:id
+    roles:
+      - buyer
+    provenance: static
+    source: src/app.ts:132
+  - method: GET
+    path: /seller/listings
+    roles:
+      - seller
+    provenance: static
+    source: src/app.ts:140
+  - method: POST
+    path: /seller/listings
+    roles:
+      - seller
+    provenance: static
+    source: src/app.ts:149
+  - method: POST
+    path: /seller/listings/:id/price
+    roles:
+      - seller
+    provenance: static
+    source: src/app.ts:167
+  - method: POST
+    path: /seller/listings/:id/stock
+    roles:
+      - seller
+    provenance: static
+    source: src/app.ts:181
+  - method: GET
+    path: /admin/listings
+    roles:
+      - admin
+    provenance: static
+    source: src/app.ts:191
+  - method: POST
+    path: /admin/listings/:id/suspend
+    roles:
+      - admin
+    provenance: static
+    source: src/app.ts:199
+  - method: GET
+    path: /api/listings
+    roles: []
+    provenance: static
+    source: src/app.ts:207
+dataModel:
+  - entity: users
+    fields:
+      - id
+      - username
+      - password
+      - role
+      - display_name
+    provenance: static
+    source: src/db.ts:43
+  - entity: listings
+    fields:
+      - id
+      - sku
+      - seller_id
+      - title
+      - price_cents
+      - stock
+      - status
+    provenance: static
+    source: src/db.ts:50
+  - entity: orders
+    fields:
+      - id
+      - buyer_id
+      - subtotal_cents
+      - shipping_cents
+      - total_cents
+    provenance: static
+    source: src/db.ts:59
+  - entity: order_lines
+    fields:
+      - id
+      - order_id
+      - listing_id
+      - qty
+      - unit_price_cents
+    provenance: static
+    source: src/db.ts:66
+tests:
+  - kind: integration
+    ref: test/app.test.ts#login with valid credentials redirects to the role home
+    provenance: static
+    source: test/app.test.ts:32
+  - kind: integration
+    ref: test/app.test.ts#buyer adds one item and checks out
+    provenance: static
+    source: test/app.test.ts:38
+  - kind: integration
+    ref: test/app.test.ts#seller changes a price
+    provenance: static
+    source: test/app.test.ts:47
+  - kind: integration
+    ref: test/app.test.ts#admin suspends a listing
+    provenance: static
+    source: test/app.test.ts:57
+  - kind: integration
+    ref: test/app.test.ts#pages require login
+    provenance: static
+    source: test/app.test.ts:63
+  - kind: unit
+    ref: test/pricing.test.ts#subtotal adds price times quantity for every line
+    provenance: static
+    source: test/pricing.test.ts:5
+  - kind: unit
+    ref: test/pricing.test.ts#shipping is 4.99 below 50.00
+    provenance: static
+    source: test/pricing.test.ts:14
+  - kind: unit
+    ref: test/pricing.test.ts#shipping is free from 50.00
+    provenance: static
+    source: test/pricing.test.ts:18
+  - kind: unit
+    ref: test/pricing.test.ts#formatMoney and parseMoney round-trip cents
+    provenance: static
+    source: test/pricing.test.ts:22
+docs:
+  - path: README.md
+    title: demo-marketplace

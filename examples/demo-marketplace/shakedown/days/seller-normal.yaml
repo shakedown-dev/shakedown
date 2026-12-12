@@ -1,0 +1,39 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: seller-normal
+title: A seller adjusts a price
+roles:
+  - seller
+variant: normal
+steps:
+  - id: sign-in
+    role: seller
+    description: Signs in with the seeded seller account and lands on My listings.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the role home
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: change-price
+    role: seller
+    description: Changes the Beeswax candle price to 7.50; the list shows 7.50.
+    routes:
+      - POST /seller/listings/:id/price
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#seller changes a price
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: price-750
+        says: The list shows the new price
+        value: "7.50"
+        source:
+          kind: test
+          ref: test/app.test.ts#seller changes a price
+timeline: []
+status: draft

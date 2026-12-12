@@ -1,0 +1,64 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: admin-busy
+role: admin
+day: admin-busy
+driver: web
+seed: 1
+data: {}
+steps:
+  - id: open-login
+    dayStep: sign-in
+    testLinks: []
+    action: goto
+    url: /login
+  - id: username
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-username
+    value: ${data.users.admin.username}
+  - id: password
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-password
+    value: ${data.users.admin.password}
+  - id: submit-login
+    dayStep: sign-in
+    testLinks: []
+    action: click
+    target:
+      testid: login-submit
+  - id: suspend-mug
+    dayStep: suspend-two
+    testLinks: []
+    action: click
+    target:
+      testid: suspend-MUG-CLAY
+  - id: suspend-tote
+    dayStep: suspend-two
+    testLinks: []
+    action: click
+    target:
+      testid: suspend-TOTE-LINEN
+  - id: mug-suspended
+    dayStep: suspend-two
+    testLinks: []
+    action: expect
+    target:
+      testid: admin-status-MUG-CLAY
+    text: suspended
+    expectation: both-suspended
+  - id: tote-suspended
+    dayStep: suspend-two
+    testLinks: []
+    action: expect
+    target:
+      testid: admin-status-TOTE-LINEN
+    text: suspended
+    expectation: both-suspended
+status: draft
