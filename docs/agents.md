@@ -33,6 +33,9 @@ codex mcp add shakedown -- npx -y @shakedown-dev/cli mcp
 
 The server works on the folder it is started in; pass `--repo <dir>` to point it elsewhere.
 
+Ready-made loop instructions for each agent (a Claude Code plugin with a skill, and `CLAUDE.md`,
+`AGENTS.md`, Cursor and Antigravity rules) are in [`integrations/`](../integrations/README.md).
+
 ## Then ask
 
 > Shake down this app.

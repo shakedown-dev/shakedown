@@ -1,0 +1,12 @@
+{
+  "name": "shakedown-local",
+  "owner": { "name": "Shakedown contributors" },
+  "description": "Local marketplace for trying the Shakedown plugin from a checkout (not published).",
+  "plugins": [
+    {
+      "name": "shakedown",
+      "source": "./claude-code",
+      "description": "Run the Shakedown checks a change affects from Claude Code, fix Findings, heal Scripts, request approval."
+    }
+  ]
+}

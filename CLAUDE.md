@@ -136,7 +136,7 @@ pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once,
 ## Conventions
 
 - TypeScript strict, ESM only (`module: nodenext`, `.js` in relative imports), no bundler
-  (one exception: the publish-time CLI bundle, D44).
+  (one exception: the publish-time CLI bundle, D45).
 - **Product names come from `PRODUCT`** (`packages/spec/src/product.ts`, D38). Never hard-code
   the name, binary, config file, folders, env prefix or URLs in code; `pnpm lint` and
   `packages/core/test/product-names.test.ts` fail on strays. `pnpm rename-product` renames

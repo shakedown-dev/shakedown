@@ -616,3 +616,17 @@ text tells the agent what to do: fix the app for a Finding, never edit the expec
 
 Considered: keeping the patch in a side file until approved (the loop would stay red) and
 healing on any failure (it would hide real bugs behind changed selectors).
+
+## D44. Integrations: a Claude Code plugin and rules snippets (2026-12-12)
+
+`integrations/claude-code/` is a plugin (MCP server plus a `shakedown-agent-loop` skill) with a
+local marketplace manifest in `integrations/.claude-plugin/`. Its MCP command is a small launcher
+that uses the repo's build when the plugin sits in a checkout and `npx` otherwise, so the same
+plugin works before and after publishing. `integrations/snippets/` holds the same loop as
+`CLAUDE.md`, `AGENTS.md` (Codex and others), Cursor (`.mdc`, always applied) and Antigravity
+(`.agent/rules`, always on) rules. The rules say what to do with each result kind, including the
+one judgement call: a Finding that is exactly the change the user asked for means the Day is out
+of date, so the agent updates it as a draft and requests approval instead of silently editing
+checks. Verified with Claude Code 2.1.346 (validate, local install, skill and server inventory,
+MCP handshake, `claude mcp add` connected); Codex, Cursor and Antigravity have written steps in
+`integrations/README.md`.

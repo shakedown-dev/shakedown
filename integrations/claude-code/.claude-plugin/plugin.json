@@ -1,0 +1,10 @@
+{
+  "name": "shakedown",
+  "version": "0.0.0",
+  "description": "Check that a change works for real users before you call it done: run the Days and Scripts your change affects, fix Findings, leave \"Needs a look\" to a human, heal Scripts after UI changes. No model calls of its own; your agent does the reasoning.",
+  "author": { "name": "Shakedown contributors" },
+  "homepage": "https://github.com/shakedown-dev/shakedown",
+  "repository": "https://github.com/shakedown-dev/shakedown",
+  "license": "Apache-2.0",
+  "keywords": ["testing", "e2e", "playwright", "mcp", "agent-loop"]
+}
