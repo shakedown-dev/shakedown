@@ -152,6 +152,9 @@ function hasLookalike(tree: UiNode, was: UiNode, target: Target): boolean {
   return false;
 }
 
+/** Added to a missing-element Finding when no baseline tree exists for the step (D48). */
+export const NO_BASELINE_NOTE = `no baseline: can't tell a renamed element from a missing one; rebuild baselines with \`${PRODUCT.bin} baselines rebuild --from <base ref>\``;
+
 /** Where a Script's baseline trees live. */
 export function baselineDir(dir: string, scriptId: string): string {
   return join(dir, safeName(scriptId));
@@ -637,12 +640,17 @@ async function runShift(
     // UI drift (D43): the step failed because its element is not on the screen at all, not
     // because a check disagreed. A Script patch (healing) fixes these, not the app.
     let drift = false;
+    // No baseline (e.g. a CI job without the base branch's cached trees, D48): a missing element
+    // can't be told apart from a rename, so it stays a Finding, with a note saying why.
+    let noBaseline = false;
     if (
       status === 'failed' &&
       target &&
       (step.action !== 'expect' || outcome.actual === undefined || step.visible === true)
     ) {
       const count = await session.read(target, 'count').catch(() => undefined);
+      if (count === 0 && !(baseDir && (await exists(join(baseDir, baselineFile(index, step.id))))))
+        noBaseline = true;
       if (count === 0 && baseDir) {
         // Drift needs evidence of a rename or move: the last passing run had the element, and
         // the screen now shows one that looks the same (same role and accessible name). An
@@ -676,6 +684,7 @@ async function runShift(
       evidence,
       ...(step.action === 'expect' && step.expectation ? { expectation: step.expectation } : {}),
       ...(drift ? { drift: true } : {}),
+      ...(noBaseline ? { note: NO_BASELINE_NOTE } : {}),
       ...(outcome.failedCheck && failed ? { failedCheck: outcome.failedCheck } : {}),
       ...(outcome.error && failed ? { error: redact(outcome.error, secrets) } : {}),
       ...(outcome.expected !== undefined && failed
@@ -722,7 +731,9 @@ async function runShift(
         title: drift
           ? `${shiftId}: step "${step.id}": the screen changed, its element is gone`
           : `${shiftId}: step "${step.id}" ${status === 'stopped' ? 'stopped the Shift' : 'failed'}`,
-        message: result.error ?? 'step failed',
+        message: noBaseline
+          ? `${result.error ?? 'step failed'} (${NO_BASELINE_NOTE})`
+          : (result.error ?? 'step failed'),
         shift: shiftId,
         stepId: step.id,
         evidence: Object.values(evidence).filter((v): v is string => Boolean(v)),

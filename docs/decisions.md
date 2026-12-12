@@ -701,3 +701,25 @@ visible to the human who reviews the PR.
 Considered: flagging approvals in commits whose author email matches a bot (agents use the
 human's identity, so it catches nothing that matters) and requiring signed approval commits
 (the agent can sign too).
+
+## D48. Healing baselines in CI come from the base branch (2026-12-12)
+
+Answers the Phase 3 question on healing baselines.
+
+- **Locally** baselines stay in `.<slug>/baselines/`, written by passing Shifts (D43).
+- **In CI** they are rebuilt from the base branch's last green run and cached as a CI artifact;
+  the Phase 5 Action does the caching. The logic is `rebuildBaselines` in `runner`, and
+  `<bin> baselines rebuild --from <ref> [--prepare "npm ci"]` runs it by hand: it checks out the
+  ref in a temporary git worktree, runs the optional prepare command (given by the person
+  running it, never read from a spec file), starts that commit's app with `app.start`, runs
+  every Script that isn't rejected in draft mode with no AI, keeps the trees of the Shifts that
+  passed, replaces the baselines folder as a whole and writes `manifest.json` (commit, ref,
+  time, which Scripts have a baseline). It refuses to start when something already answers at
+  the base URL, because the trees would come from the wrong app.
+- **No baseline:** when a step's element is missing and there is no baseline tree for that
+  step, the step stays a Finding (never drift) and both the step note and the Finding message
+  say "no baseline", with the rebuild command.
+
+Considered: committing baselines to the repo (noisy diffs on every UI change, and stale the
+moment the base branch moves) and treating every missing element as drift when there is no
+baseline (would hide real breakage behind a healing proposal).

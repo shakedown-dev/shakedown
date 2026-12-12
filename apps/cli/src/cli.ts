@@ -6,6 +6,7 @@ import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
 import { Command, CommanderError, Option } from 'commander';
 import { affectedRun } from './commands/affected.js';
 import { ciApprovalChanges } from './commands/approvals.js';
+import { baselinesRebuild } from './commands/baselines.js';
 import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { home } from './commands/home.js';
@@ -195,6 +196,25 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
         else exitCode = await runCommand(dir, picked, rest, io);
       },
     );
+
+  const baselines = program
+    .command('baselines')
+    .description('UI baselines that let healing tell a renamed element from a missing one');
+  baselines
+    .command('rebuild')
+    .description(
+      'rebuild them from another commit (runs its app and Scripts in a temporary worktree)',
+    )
+    .requiredOption('--from <ref>', 'commit or ref, e.g. origin/main (the last green run there)')
+    .option('--dir <dir>', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
+    .option(
+      '--prepare <command>',
+      'run in the checked-out commit before starting the app, e.g. "npm ci"',
+    )
+    .option('--out <dir>', `where to write them (default: ${PRODUCT.stateDir}/baselines)`)
+    .action(async (options: { from: string; dir: string; prepare?: string; out?: string }) => {
+      exitCode = await baselinesRebuild(options, io);
+    });
 
   program
     .command('export')

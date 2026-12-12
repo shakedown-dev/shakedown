@@ -1,3 +1,4 @@
+export * from './baselines.js';
 export * from './command.js';
 export * from './errors.js';
 export * from './evidence.js';
