@@ -13,6 +13,7 @@ import { home } from './commands/home.js';
 import { init } from './commands/init.js';
 import { recordCommand, replayCommand } from './commands/record.js';
 import { approveCommand, confirmCommand, rejectCommand } from './commands/review.js';
+import { withApp } from './commands/start-app.js';
 import { report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
@@ -32,6 +33,8 @@ export interface RunOptions {
   baseUrl?: string;
   approvalChanges?: ApprovalChangesRecord;
   bisect?: boolean;
+  clips?: boolean;
+  selection?: import('@shakedown-dev/report').SelectionRecord;
 }
 
 /** Pluggable `run` so the CLI stays thin; the runner wires in here. */
@@ -90,6 +93,17 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .option('--max-turns <n>', 'safety cap on model turns', (v) => Number.parseInt(v, 10))
     .action(async (options: { model?: string; maxTurns?: number }) => {
       exitCode = await triageCommand(options, io);
+    });
+
+  program
+    .command('heal')
+    .description(
+      'built-in mode: heal Scripts whose elements moved or were renamed (latest Run), with your Anthropic API key; patches are drafts that need approval',
+    )
+    .option('--model <id>', 'Claude model id (default claude-opus-5-5)')
+    .option('--max-turns <n>', 'safety cap on model turns', (v) => Number.parseInt(v, 10))
+    .action(async (options: { model?: string; maxTurns?: number }) => {
+      exitCode = await triageCommand({ ...options, task: 'heal' }, io);
     });
 
   program
@@ -200,6 +214,16 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .option('--live', "watch it in Studio's multi-window live view (same result as without)", false)
     .option('--open', 'with --live: open the live view in your browser', false)
     .option(
+      '--clips',
+      'keep a GIF of the last seconds of each failed Shift (default in ci and signoff modes)',
+    )
+    .option('--no-clips', 'no failure clips')
+    .option(
+      '--start-app',
+      `when nothing answers at baseUrl, start the app with app.start from ${PRODUCT.configFile} and stop it afterwards`,
+      false,
+    )
+    .option(
       '--bisect',
       'when a business rule breaks in a multi-user Day: replay it to find the exact step that broke it',
       false,
@@ -208,31 +232,36 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
       async (
         dir: string,
         scripts: string[],
-        options: RunOptions & { affected: boolean; base?: string },
+        options: RunOptions & { affected: boolean; base?: string; startApp: boolean },
       ) => {
-        const { affected, base, live, open, ...opts } = options;
-        // CI lists every approval change in the PR in its own section (D47).
-        const ci = resolveRunMode(opts.mode) !== 'draft';
-        const approvals = ci ? await ciApprovalChanges(dir, base, io) : undefined;
-        const rest: RunOptions = approvals ? { ...opts, approvalChanges: approvals } : opts;
-        // --live (D53): Studio watches the Run's read-only events; the Run itself is the same.
-        const studio = live ? await startLive(rest, open ?? false, io) : undefined;
-        try {
-          if (!affected) {
-            exitCode = await runCommand(dir, scripts, rest, io);
-            return;
+        const { affected, base, live, open, startApp, ...opts } = options;
+        const go = async (): Promise<number> => {
+          // CI lists every approval change in the PR in its own section (D47).
+          const ci = resolveRunMode(opts.mode) !== 'draft';
+          const approvals = ci ? await ciApprovalChanges(dir, base, io) : undefined;
+          const rest: RunOptions = approvals ? { ...opts, approvalChanges: approvals } : opts;
+          // --live (D53): Studio watches the Run's read-only events; the Run is the same.
+          const studio = live ? await startLive(rest, open ?? false, io) : undefined;
+          try {
+            if (!affected) return await runCommand(dir, scripts, rest, io);
+            const picked = await affectedRun(dir, base, io);
+            if (picked === undefined) return 2;
+            if (picked.scripts.length === 0) return 0;
+            return await runCommand(
+              dir,
+              picked.scripts,
+              { ...rest, selection: picked.selection },
+              io,
+            );
+          } finally {
+            if (studio) {
+              io.out(`Studio stays open at ${studio.url}/live (Ctrl+C to stop).`);
+              await new Promise<void>((r) => process.once('SIGINT', () => r()));
+              await studio.close();
+            }
           }
-          const picked = await affectedRun(dir, base, io);
-          if (picked === undefined) exitCode = 2;
-          else if (picked.length === 0) exitCode = 0;
-          else exitCode = await runCommand(dir, picked, rest, io);
-        } finally {
-          if (studio) {
-            io.out(`Studio stays open at ${studio.url}/live (Ctrl+C to stop).`);
-            await new Promise<void>((r) => process.once('SIGINT', () => r()));
-            await studio.close();
-          }
-        }
+        };
+        exitCode = startApp ? await withApp(dir, io, go) : await go();
       },
     );
 

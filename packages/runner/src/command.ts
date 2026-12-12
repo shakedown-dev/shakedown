@@ -4,10 +4,11 @@ import {
   type ApprovalChangesRecord,
   type BisectRecord,
   type RunResult,
+  type SelectionRecord,
   toAgentReport,
   writeBisect,
 } from '@shakedown-dev/report';
-import { PRODUCT } from '@shakedown-dev/spec';
+import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
 import { bisectInvariants } from './bisect.js';
 import { RunSetupError } from './errors.js';
 import { runScripts } from './run.js';
@@ -39,6 +40,13 @@ export interface CommandOptions {
    * every tick to find the first breaking step (D56). Saved as bisect.json; cached.
    */
   bisect?: boolean;
+  /**
+   * Failure clips (D58): a GIF of each failed Shift's last seconds. Default: on in ci and
+   * signoff modes, off in draft.
+   */
+  clips?: boolean;
+  /** What ran and why (run --affected), recorded in run.json for the PR comment. */
+  selection?: SelectionRecord;
 }
 
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
@@ -112,6 +120,7 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
     }
     for (const t of shift.traces)
       io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
+    if (shift.clip) io.out(`    clip: ${shift.clip}`);
   }
   const checks = run.invariants ?? [];
   const invariantIssues = checks.some((x) => x.status !== 'passed')
@@ -246,6 +255,8 @@ export async function runCommand(
     ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
     ...(options.events ? { events: options.events } : {}),
     ...(options.frames ? { frames: true } : {}),
+    ...((options.clips ?? resolveRunMode(options.mode) !== 'draft') ? { clips: true } : {}),
+    ...(options.selection ? { selection: options.selection } : {}),
   };
   try {
     if (options.verify) {

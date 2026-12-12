@@ -293,16 +293,17 @@ export class WebSession implements DriverSession {
         x: number;
         y: number;
       };
+      const png = options.format === 'png';
       const shot = (await cdp.send('Page.captureScreenshot', {
-        format: 'jpeg',
-        quality: options.quality ?? 60,
+        format: png ? 'png' : 'jpeg',
+        ...(png ? {} : { quality: options.quality ?? 60 }),
         captureBeyondViewport: false,
         clip: { x: region.x + scroll.x, y: region.y + scroll.y, width, height, scale },
       })) as { data: string };
       await cdp.detach();
       return {
         data: Buffer.from(shot.data, 'base64'),
-        mimeType: 'image/jpeg',
+        mimeType: png ? 'image/png' : 'image/jpeg',
         width: Math.round(width * scale),
         height: Math.round(height * scale),
       };
@@ -341,8 +342,9 @@ export class WebSession implements DriverSession {
 
   async screencast(
     onFrame: (frame: ScreencastFrame) => void,
-    options: { maxWidth?: number; quality?: number } = {},
+    options: { maxWidth?: number; quality?: number; format?: 'jpeg' | 'png' } = {},
   ): Promise<() => Promise<void>> {
+    const format = options.format ?? 'jpeg';
     const cdp = await this.#context.newCDPSession(this.#page);
     cdp.on(
       'Page.screencastFrame',
@@ -351,13 +353,18 @@ export class WebSession implements DriverSession {
         sessionId: number;
         metadata: { deviceWidth: number; deviceHeight: number };
       }) => {
-        onFrame({ data: f.data, width: f.metadata.deviceWidth, height: f.metadata.deviceHeight });
+        onFrame({
+          data: f.data,
+          format,
+          width: f.metadata.deviceWidth,
+          height: f.metadata.deviceHeight,
+        });
         cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
       },
     );
     await cdp.send('Page.startScreencast', {
-      format: 'jpeg',
-      quality: options.quality ?? 50,
+      format,
+      ...(format === 'jpeg' ? { quality: options.quality ?? 50 } : {}),
       maxWidth: options.maxWidth ?? 640,
       maxHeight: 480,
       everyNthFrame: 2,

@@ -49,6 +49,8 @@ export interface ShiftResult {
   steps: StepResult[];
   /** Playwright trace files for the Shift, relative to the Run directory. */
   traces: string[];
+  /** A GIF of the Shift's last seconds (D58), when it failed or its world's rule broke. */
+  clip?: string;
 }
 
 export interface RunOptionsRecord {
@@ -88,6 +90,8 @@ export interface RunResult {
    * or confirmed since the base ref. Listed in their own section of every CI output.
    */
   approvalChanges?: ApprovalChangesRecord;
+  /** What ran and why, when the Run was chosen by change-aware selection (D41, D58). */
+  selection?: SelectionRecord;
   /** Invariant checks at checkpoints and at the end of each world (D50). */
   invariants?: InvariantCheckRecord[];
   /** Bisect results (D56), only in a Run started with bisect. */
@@ -137,4 +141,15 @@ export interface ApprovalChangesRecord {
     by?: string;
     items?: string[];
   }[];
+}
+
+/** Change-aware selection as the Run recorded it: the base, and why each Day and Script ran. */
+export interface SelectionRecord {
+  base: string;
+  /** Something changed that could affect anything: everything ran. */
+  all: boolean;
+  days: { id: string; reasons: string[] }[];
+  scripts: { id: string; reasons: string[] }[];
+  unsure: { path: string; why: string }[];
+  ignored: { path: string; why: string }[];
 }

@@ -110,6 +110,8 @@ export interface CaptureOptions {
   maxWidth?: number;
   /** JPEG quality, 1-100. Default 60. */
   quality?: number;
+  /** Default jpeg; png for lossless frames (failure clips, D58). */
+  format?: 'jpeg' | 'png';
 }
 
 /** What the surface currently shows, for guardrails (challenge detection) and evidence. */
@@ -157,8 +159,9 @@ export interface DriverCapabilities {
 
 /** One live frame for a watcher: a small JPEG, never stored, never used for pass/fail. */
 export interface ScreencastFrame {
-  /** Base64 JPEG. */
+  /** Base64 image (JPEG unless the screencast asked for PNG). */
   data: string;
+  format: 'jpeg' | 'png';
   width: number;
   height: number;
 }
@@ -271,7 +274,7 @@ export interface DriverSession {
    */
   screencast?(
     onFrame: (frame: ScreencastFrame) => void,
-    options?: { maxWidth?: number; quality?: number },
+    options?: { maxWidth?: number; quality?: number; format?: 'jpeg' | 'png' },
   ): Promise<() => Promise<void>>;
   close(): Promise<void>;
 }

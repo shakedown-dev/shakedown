@@ -35,6 +35,7 @@ import {
   type InvariantCheckRecord,
   type RunOptionsRecord,
   type RunResult,
+  type SelectionRecord,
   type ShiftResult,
   type StepEvidence,
   type StepResult,
@@ -55,6 +56,7 @@ import {
   type ScriptStep,
   type Target,
 } from '@shakedown-dev/spec';
+import { ClipBuffer, type ClipFrame, writeClip } from './clip/index.js';
 import { RunSetupError } from './errors.js';
 import { safeName, wantsScreenshot, wantsStepEvidence, wantsTrace } from './evidence.js';
 import { interpolate } from './interpolate.js';
@@ -99,11 +101,19 @@ export interface RunnerOptions {
   driver?: Driver;
   /** Review changes since the base ref (D47), worked out by the caller; recorded in run.json. */
   approvalChanges?: ApprovalChangesRecord;
+  /** What ran and why, when the caller picked the Scripts by change-aware selection (D41). */
+  selection?: SelectionRecord;
   /**
    * Live frames for a watcher (Studio's live view, D53): screencast where the driver can,
    * otherwise a small capture after each step. Off by default; never changes a result.
    */
   frames?: boolean;
+  /**
+   * Failure clips (D58): keep the last few seconds of each Shift's screen in memory and write a
+   * GIF for Shifts that failed, or for every UI Shift of a world whose business rule broke.
+   * Watching only; never changes a result.
+   */
+  clips?: boolean;
   /**
    * Bisect (D56): in multi-user worlds, probe these invariants (default: all) after every tick
    * and record the first tick after which each one is broken. Probes only read; slower Runs.
@@ -711,6 +721,7 @@ export async function runScripts(
     fixedTime: run.clock?.fixedTime,
     ...(options.baselines ? { baselines: options.baselines } : {}),
     ...(options.frames ? { frames: true } : {}),
+    ...(options.clips ? { clips: true } : {}),
     isAllowedHost: async (host) => {
       if (allowedHosts.has(host)) return { allowed: true };
       const d = await checkTarget(`http://${host}/`, targetOptions);
@@ -791,6 +802,24 @@ export async function runScripts(
         });
       }
       events.emit('world:end', { runId, world: world.id });
+      // Failure clips (D58): each failed Shift, and every UI Shift of a world whose business
+      // rule broke (the rule broke between them, so each Role's last seconds matter).
+      const ruleBroke = invariants.some(
+        (c) =>
+          c.world === world.id &&
+          (c.status === 'failed' || (c.status === 'error' && c.state !== 'unconfirmed')),
+      );
+      for (const r of outcomes) {
+        if (!r.clip || !r.dir || (r.shift.status === 'passed' && !ruleBroke)) continue;
+        const file = join(r.dir, 'clip.gif');
+        if (!(await writeClip(r.clip, file).catch(() => false))) continue;
+        const rel = relative(runDir, file).replaceAll('\\', '/');
+        r.shift.clip = rel;
+        for (const f of r.findings) f.evidence.push(rel);
+        for (const f of findings)
+          if (f.kind === 'invariant' && (worlds.length === 1 || f.id.endsWith(`#${world.id}`)))
+            f.evidence.push(rel);
+      }
       for (const r of outcomes) {
         results.push(r.shift);
         findings.push(...r.findings);
@@ -819,6 +848,7 @@ export async function runScripts(
     findings,
     needsLook,
     ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
+    ...(options.selection ? { selection: options.selection } : {}),
     invariants,
     ...(options.bisect ? { bisect } : {}),
     worlds: worlds.map((w) => ({
@@ -848,6 +878,7 @@ interface ShiftArgs {
   isAllowedHost: (host: string) => Promise<{ allowed: boolean; message?: string }>;
   baselines?: RunnerOptions['baselines'];
   frames?: boolean;
+  clips?: boolean;
 }
 
 interface LogLine {
@@ -873,6 +904,10 @@ export interface ShiftOutcome {
   shift: ShiftResult;
   findings: Finding[];
   needsLook: NeedsLook[];
+  /** The last seconds of the screen, for a failure clip (D58); in memory only. */
+  clip?: ClipFrame[];
+  /** Where this Shift's evidence lives. */
+  dir?: string;
 }
 
 /** The shared clock of one world (a multi-user Run). Absent in a single-role Run. */
@@ -928,7 +963,9 @@ async function* runShift(
   // At most one frame per 150 ms per Shift; the latest one is never dropped (a screencast only
   // sends a frame when the screen changes, so a dropped last frame would leave a stale view).
   let lastFrame = 0;
-  let pendingFrame: { data: string; width: number; height: number } | undefined;
+  let pendingFrame:
+    | { data: string; width: number; height: number; format?: 'jpeg' | 'png' }
+    | undefined;
   let frameTimer: ReturnType<typeof setTimeout> | undefined;
   const sendFrame = () => {
     frameTimer = undefined;
@@ -939,20 +976,44 @@ async function* runShift(
     events.emit('frame', {
       runId,
       shift: shiftId,
-      image: `data:image/jpeg;base64,${f.data}`,
+      image: `data:image/${f.format ?? 'jpeg'};base64,${f.data}`,
       width: f.width,
       height: f.height,
     });
   };
-  const emitFrame = (data: string, width: number, height: number) => {
-    pendingFrame = { data, width, height };
+  const emitFrame = (
+    data: string,
+    width: number,
+    height: number,
+    format: 'jpeg' | 'png' = 'jpeg',
+  ) => {
+    pendingFrame = { data, width, height, format };
     const wait = 150 - (Date.now() - lastFrame);
     if (wait <= 0) sendFrame();
     else frameTimer ??= setTimeout(sendFrame, wait);
   };
+  // Failure clips (D58) share the screencast with live frames; PNG so the GIF stays sharp.
+  const clip = args.clips && session.screencast ? new ClipBuffer() : undefined;
+  let lastClipFrame = 0;
+  // A screencast only sends frames when the compositor paints, and fast steps can finish
+  // before it does: then the clip gets a capture of the step's result instead.
+  const clipStep = async (stepStarted: number) => {
+    if (!clip || lastClipFrame >= stepStarted) return;
+    const img = await session.capture({ maxWidth: 640, format: 'png' }).catch(() => undefined);
+    if (img) clip.push({ t: performance.now(), data: img.data.toString('base64') });
+  };
   const stopFrames =
-    args.frames && session.screencast
-      ? await session.screencast((f) => emitFrame(f.data, f.width, f.height)).catch(() => undefined)
+    (args.frames || clip) && session.screencast
+      ? await session
+          .screencast(
+            (f) => {
+              clip?.push({ t: performance.now(), data: f.data });
+              lastClipFrame = performance.now();
+              if (args.frames) emitFrame(f.data, f.width, f.height, f.format);
+            },
+            clip ? { format: 'png' } : {},
+          )
+          .catch(() => undefined)
       : undefined;
   const stillFrame = async () => {
     if (!args.frames || stopFrames) return;
@@ -976,6 +1037,7 @@ async function* runShift(
   let shiftStatus: ShiftResult['status'] = 'passed';
 
   for (const [index, step] of script.steps.entries()) {
+    const stepStarted = performance.now();
     const base = {
       index,
       id: step.id,
@@ -1296,6 +1358,7 @@ async function* runShift(
       events.emit('finding', { runId, finding });
     }
     await stillFrame();
+    await clipStep(stepStarted);
     yield { kind: 'step' };
   }
 
@@ -1320,6 +1383,11 @@ async function* runShift(
   }
   await stopFrames?.();
   if (frameTimer) clearTimeout(frameTimer);
+  // The final screen, held at the end of a clip: what the Shift really ended on.
+  if (clip) {
+    const img = await session.capture({ maxWidth: 640, format: 'png' }).catch(() => undefined);
+    if (img) clip.push({ t: performance.now(), data: img.data.toString('base64') });
+  }
   // The last screen, so a watcher's panel ends on what the Shift really ended on.
   if (args.frames) {
     const img = await session.capture({ maxWidth: 640, quality: 50 }).catch(() => undefined);
@@ -1346,6 +1414,8 @@ async function* runShift(
     },
     findings,
     needsLook,
+    ...(clip?.frames.length ? { clip: clip.frames } : {}),
+    dir: shiftDir,
   };
 }
 

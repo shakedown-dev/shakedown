@@ -64,7 +64,11 @@ export async function build(options: BuildOptions, io: Io): Promise<number> {
  * `shakedown triage`: built-in mode for one task. Explains the latest Run's Findings with the
  * triage brief and the user's API key; writes advisory notes (triage.json), never a result.
  */
-export async function triageCommand(options: BuildOptions, io: Io): Promise<number> {
+export async function triageCommand(
+  options: BuildOptions & { task?: 'triage' | 'heal' },
+  io: Io,
+): Promise<number> {
+  const task = options.task ?? 'triage';
   let provider: AnthropicProvider;
   try {
     provider = new AnthropicProvider();
@@ -79,12 +83,16 @@ export async function triageCommand(options: BuildOptions, io: Io): Promise<numb
     throw e;
   }
   const model = options.model ?? DEFAULT_MODEL;
-  io.out(`Triage with ${model} (advisory notes only; the Run's result does not change).`);
+  io.out(
+    task === 'triage'
+      ? `Triage with ${model} (advisory notes only; the Run's result does not change).`
+      : `Healing with ${model}: target-only Script patches, saved as drafts that need a human approval.`,
+  );
   const result = await runBuiltIn({
     repoRoot: io.cwd,
     provider,
     model,
-    task: 'triage',
+    task,
     maxTurns: options.maxTurns ?? 30,
     onTurn: (turn, _task, tools) =>
       io.out(`  ${String(turn).padStart(3)} ${tools.join(', ') || '(done)'}`),
