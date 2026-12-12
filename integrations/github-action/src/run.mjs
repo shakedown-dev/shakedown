@@ -88,6 +88,15 @@ if (!runDir) {
 }
 
 let run = await readRun(runDir);
+// The healing brief (no model): pasted into any coding agent, it heals the Script.
+let briefs = '';
+if (run.findings.some((f) => f.kind === 'drift')) {
+  const r = spawnSync(process.execPath, [cli, 'heal', '--brief', '--dir', specDir], {
+    cwd,
+    encoding: 'utf8',
+  });
+  briefs = (r.stdout ?? '').trim();
+}
 let suggested = [];
 let patch = '';
 if (hasKey) {
@@ -131,6 +140,11 @@ if (patch) {
   );
   await writeFile(join(out, 'healing.patch'), patch);
 }
+if (briefs)
+  body = body.replace(
+    /(<sub>[^\n]*<\/sub>\n)$/,
+    `<details><summary><b>Healing brief</b> (paste into your coding agent, or let it call heal_script)</summary>\n\n\`\`\`text\n${briefs.slice(0, 15_000).replaceAll('```', "'''")}\n\`\`\`\n\n</details>\n\n$1`,
+  );
 await writeFile(join(out, 'comment.md'), body);
 const uiOnly = onlyUiChanged(run);
 await writeFile(

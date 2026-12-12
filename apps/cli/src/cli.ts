@@ -9,6 +9,7 @@ import { ciApprovalChanges } from './commands/approvals.js';
 import { baselinesRebuild } from './commands/baselines.js';
 import { build, triageCommand } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
+import { healBriefs } from './commands/heal-brief.js';
 import { home } from './commands/home.js';
 import { init } from './commands/init.js';
 import { recordCommand, replayCommand } from './commands/record.js';
@@ -102,8 +103,13 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     )
     .option('--model <id>', 'Claude model id (default claude-opus-5-5)')
     .option('--max-turns <n>', 'safety cap on model turns', (v) => Number.parseInt(v, 10))
-    .action(async (options: { model?: string; maxTurns?: number }) => {
-      exitCode = await triageCommand({ ...options, task: 'heal' }, io);
+    .option('--brief', 'print the healing brief for each drifted Script (no model, no key)', false)
+    .option('--dir <dir>', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
+    .action(async (options: { model?: string; maxTurns?: number; brief: boolean; dir: string }) => {
+      const { brief, dir, ...rest } = options;
+      exitCode = brief
+        ? await healBriefs(dir, io)
+        : await triageCommand({ ...rest, task: 'heal' }, io);
     });
 
   program

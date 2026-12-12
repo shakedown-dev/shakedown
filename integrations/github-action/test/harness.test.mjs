@@ -170,6 +170,8 @@ describe('the Action on two pull requests (local harness)', () => {
     const body = gh.state.comments[0].body;
     expect(body).toContain('UI changed');
     expect(body).toContain('heal_script');
+    expect(body).toContain('Healing brief');
+    expect(body).toMatch(/place-order/);
     expect(body).not.toContain('#### Findings');
     console.log(`rename PR: job 1 + job 2 in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     await writeFile(join(tmpdir(), `${PRODUCT.slug}-harness-rename.md`), body);
