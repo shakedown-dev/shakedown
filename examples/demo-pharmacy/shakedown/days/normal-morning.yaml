@@ -7,6 +7,7 @@ roles: [cashier, stock_manager]
 status: approved
 approvedBy: demo-reviewer
 approvedAt: 2026-12-11T09:00:00Z
+approvedHash: 5bb77349bc9f2bf0
 steps:
   - id: cashier-login
     role: cashier

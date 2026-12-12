@@ -82,6 +82,64 @@ describe('Studio report', () => {
   });
 });
 
+describe('Studio review buttons', () => {
+  const form = async (html: string) => {
+    const token = /name="token" value="([0-9a-f]+)"/.exec(html)?.[1] ?? '';
+    return token;
+  };
+  const post = (body: Record<string, string>, headers: Record<string, string> = {}) =>
+    fetch(`${studio.url}/api/review`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+      body: new URLSearchParams(body).toString(),
+    });
+
+  it('shows approve and reject buttons as the git user', async () => {
+    const html = await (await fetch(studio.url)).text();
+    expect(html).toContain('Approve Script');
+    expect(html).toContain('title="as Studio Tester &lt;tester@example.test&gt;"');
+    expect(await form(html)).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it('refuses reviews without the page token or from another site', async () => {
+    const token = await form(await (await fetch(studio.url)).text());
+    const body = { kind: 'Script', id: 'stock-manager-receive', action: 'approve' };
+    expect((await post(body, { origin: studio.url })).status).toBe(403);
+    expect((await post({ ...body, token }, { origin: 'https://evil.example' })).status).toBe(403);
+    expect((await post({ ...body, token })).status).toBe(403);
+    const text = await readFile(
+      join(repo, PRODUCT.specDir, 'scripts', 'stock-manager-receive.yaml'),
+      'utf8',
+    );
+    expect(text).toContain('status: draft');
+  });
+
+  it('approves from the report page, recording the git user and the content hash', async () => {
+    const token = await form(await (await fetch(studio.url)).text());
+    const r = await post(
+      { token, kind: 'Script', id: 'stock-manager-receive', action: 'approve' },
+      { origin: studio.url },
+    );
+    expect(r.status).toBe(303);
+    const text = await readFile(
+      join(repo, PRODUCT.specDir, 'scripts', 'stock-manager-receive.yaml'),
+      'utf8',
+    );
+    expect(text).toMatch(
+      /status: approved\napprovedBy: Studio Tester <tester@example.test>\napprovedAt: \S+\napprovedHash: [0-9a-f]{16}\n/,
+    );
+    const rej = await post(
+      { token, kind: 'Day', id: 'busy-evening', action: 'reject', reason: 'too long' },
+      { origin: studio.url },
+    );
+    expect(rej.status).toBe(303);
+    expect(
+      await readFile(join(repo, PRODUCT.specDir, 'days', 'busy-evening.yaml'), 'utf8'),
+    ).toContain('rejectionReason: too long');
+  });
+});
+
 describe('Studio live view', () => {
   it('refuses Runs started from another site', async () => {
     const r = await fetch(`${studio.url}/api/run`, {

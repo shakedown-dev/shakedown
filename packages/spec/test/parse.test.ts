@@ -60,18 +60,37 @@ steps:
     expect(r.issues[0]?.message).toBe('unknown field "nickname"');
   });
 
-  it('requires approvedBy and approvedAt when approved', () => {
+  it('requires approvedBy, approvedAt and approvedHash when approved', () => {
     const r = parseSpec(script('status: approved\n'), 'x.yaml');
     expect(r.ok).toBe(false);
-    expect(r.issues.map((i) => i.field).sort()).toEqual(['approvedAt', 'approvedBy']);
+    expect(r.issues.map((i) => i.field).sort()).toEqual([
+      'approvedAt',
+      'approvedBy',
+      'approvedHash',
+    ]);
   });
 
-  it('accepts an approved Script with reviewer and timestamp', () => {
+  it('accepts an approved Script with reviewer, timestamp and content hash', () => {
     const r = parseSpec(
-      script('status: approved\napprovedBy: ana\napprovedAt: 2026-12-11T09:00:00Z\n'),
+      script(
+        'status: approved\napprovedBy: ana\napprovedAt: 2026-12-11T09:00:00Z\napprovedHash: 0123456789abcdef\n',
+      ),
       'x.yaml',
     );
     expect(r.ok).toBe(true);
+  });
+
+  it('hashes what a file says, not its review fields, comments or layout', () => {
+    const a = parseSpec(script('status: draft\n'), 'a.yaml');
+    const b = parseSpec(
+      `# a comment\n${script('status: approved\napprovedBy: ana\napprovedAt: 2026-12-11T09:00:00Z\napprovedHash: 0123456789abcdef\n')}`,
+      'b.yaml',
+    );
+    const c = parseSpec(script('status: draft\n').replace('/login', '/logout'), 'c.yaml');
+    if (!a.ok || !b.ok || !c.ok) throw new Error('fixtures must parse');
+    expect(a.document.hash).toMatch(/^[0-9a-f]{16}$/);
+    expect(b.document.hash).toBe(a.document.hash);
+    expect(c.document.hash).not.toBe(a.document.hash);
   });
 
   it('rejects a text-only target', () => {

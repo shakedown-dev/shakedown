@@ -20,7 +20,13 @@ export type DocumentKind = keyof typeof SCHEMAS;
 export const DOCUMENT_KINDS = Object.keys(SCHEMAS) as DocumentKind[];
 
 export type SpecDocument = {
-  [K in DocumentKind]: { kind: K; file: string; value: z.infer<(typeof SCHEMAS)[K]> };
+  [K in DocumentKind]: {
+    kind: K;
+    file: string;
+    value: z.infer<(typeof SCHEMAS)[K]>;
+    /** reviewHash of the file's data: what an approval is bound to (D39). */
+    hash: string;
+  };
 }[DocumentKind];
 
 export type DocumentOf<K extends DocumentKind> = Extract<SpecDocument, { kind: K }>;

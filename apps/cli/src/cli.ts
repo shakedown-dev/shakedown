@@ -6,6 +6,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { home } from './commands/home.js';
+import { approveCommand, confirmCommand, rejectCommand } from './commands/review.js';
 import { init, report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
@@ -81,6 +82,38 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .argument('[dir]', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
     .action(async (dir: string) => {
       exitCode = await validate(dir, io);
+    });
+
+  // Human review (D39, D40). Recorded with the git user; no MCP tool can do these.
+  const specDirOption = () =>
+    new Option('--dir <dir>', `folder with ${PRODUCT.name} files`).default(PRODUCT.specDir);
+  program
+    .command('approve')
+    .description('approve Days or Scripts as they are now (records your git user)')
+    .argument('<ids...>', 'Day or Script ids (prefix day: or script: if one id names both)')
+    .addOption(specDirOption())
+    .action(async (ids: string[], options: { dir: string }) => {
+      exitCode = await approveCommand(ids, options, io);
+    });
+  program
+    .command('reject')
+    .description('reject Days or Scripts so they never run (records your git user)')
+    .argument('<ids...>', 'Day or Script ids')
+    .addOption(specDirOption())
+    .option('--reason <text>', 'why, for whoever reads the file next')
+    .action(async (ids: string[], options: { dir: string; reason?: string }) => {
+      exitCode = await rejectCommand(ids, options, io);
+    });
+  program
+    .command('confirm')
+    .description(
+      'confirm expected values in a Day that cite no source, so a failing check is a Finding',
+    )
+    .argument('<day>', 'Day id')
+    .argument('[expectations...]', 'expectation ids (default: every unconfirmed one)')
+    .addOption(specDirOption())
+    .action(async (day: string, ids: string[], options: { dir: string }) => {
+      exitCode = await confirmCommand(day, ids, options, io);
     });
 
   program

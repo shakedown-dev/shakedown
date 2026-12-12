@@ -10,6 +10,7 @@ import {
   type ProductMap,
   parseSpec,
   Role,
+  stripReview,
 } from '@shakedown-dev/spec';
 import {
   buildTestIndex,
@@ -309,7 +310,8 @@ export const submitDayTool = defineTool({
       return fail(`Not valid YAML: ${(e as Error).message.split('\n')[0]}`);
     }
     const map = await loadProductMap(ctx);
-    const checked = await checkDaySubmission(raw, map, await testIndex(ctx, map));
+    // Drafts only: whatever the submission says, a human approves (and confirms) later.
+    const checked = await checkDaySubmission(stripReview(raw), map, await testIndex(ctx, map));
     if (!checked.ok)
       return fail(
         `Fix these and submit again:\n${checked.problems.map((p) => `  - ${p}`).join('\n')}`,

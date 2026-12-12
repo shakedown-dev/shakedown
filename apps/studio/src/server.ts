@@ -1,12 +1,24 @@
+import { randomBytes } from 'node:crypto';
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve, sep } from 'node:path';
-import { loadProject, RunEventBus, type RunEventMap, type RunEventType } from '@shakedown-dev/core';
+import {
+  approve,
+  findReviewTarget,
+  gitUser,
+  loadProject,
+  ReviewError,
+  RunEventBus,
+  type RunEventMap,
+  type RunEventType,
+  readApprovalRequests,
+  reject,
+} from '@shakedown-dev/core';
 import type { RunResult } from '@shakedown-dev/report';
 import { RunSetupError, runScripts } from '@shakedown-dev/runner';
 import { PRODUCT } from '@shakedown-dev/spec';
-import { livePage, page, reportPage } from './render.js';
+import { esc, livePage, page, type ReviewUi, reportPage } from './render.js';
 
 export interface StudioOptions {
   repoRoot: string;
@@ -40,6 +52,23 @@ const EVENTS: RunEventType[] = [
   'finding',
 ];
 
+/** Reads a small form body (review forms are a few hundred bytes). */
+function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
+  return new Promise((ok, fail) => {
+    let body = '';
+    req.setEncoding('utf8');
+    req.on('data', (c: string) => {
+      body += c;
+      if (body.length > limit) {
+        fail(new Error('request body too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => ok(body));
+    req.on('error', fail);
+  });
+}
+
 async function latestRun(stateDir: string): Promise<RunResult | undefined> {
   const base = join(stateDir, 'runs');
   const ids = (await readdir(base).catch(() => [] as string[])).sort().reverse();
@@ -64,6 +93,23 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
   const runsDir = join(stateDir, 'runs');
   const clients = new Set<ServerResponse>();
   let running = false;
+  // Review forms carry this token; another site open in the browser can't forge it.
+  const token = randomBytes(16).toString('hex');
+  const reviewer = (): ReviewUi['reviewer'] => {
+    try {
+      return { ok: true, name: gitUser(options.repoRoot) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error).message };
+    }
+  };
+  const sameOrigin = (req: IncomingMessage) => {
+    const origin = req.headers.origin;
+    const fetchSite = req.headers['sec-fetch-site'];
+    return !(
+      (origin && origin !== `http://${req.headers.host}`) ||
+      (fetchSite && fetchSite !== 'same-origin')
+    );
+  };
 
   const send = (type: RunEventType, payload: unknown) => {
     const frame = `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`;
@@ -83,7 +129,47 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
     };
     if (req.method === 'GET' && url.pathname === '/') {
       const project = await loadProject(specDir);
-      return html(200, reportPage(project, await latestRun(stateDir)));
+      return html(
+        200,
+        reportPage(
+          project,
+          await latestRun(stateDir),
+          { token, reviewer: reviewer() },
+          await readApprovalRequests(stateDir),
+        ),
+      );
+    }
+    if (req.method === 'POST' && url.pathname === '/api/review') {
+      // A human clicked Approve or Reject on the report page (D39). Same origin and the page's
+      // token only; recorded as the repo's git user, like the terminal command.
+      const form = new URLSearchParams(await readBody(req));
+      if (!sameOrigin(req) || !req.headers.origin || form.get('token') !== token) {
+        res.writeHead(403, { 'content-type': 'text/plain' });
+        return res.end('Reviews can only be made from Studio itself.');
+      }
+      const kind = form.get('kind');
+      const id = form.get('id') ?? '';
+      const action = form.get('action');
+      if ((kind !== 'Day' && kind !== 'Script') || (action !== 'approve' && action !== 'reject')) {
+        res.writeHead(400, { 'content-type': 'text/plain' });
+        return res.end('Bad review request.');
+      }
+      try {
+        const project = await loadProject(specDir);
+        const target = findReviewTarget(project, `${kind.toLowerCase()}:${id}`);
+        const by = gitUser(options.repoRoot);
+        if (action === 'approve') await approve(target, by);
+        else await reject(target, by, form.get('reason')?.trim() || undefined);
+        const day = kind === 'Day' ? id : project.scripts.get(id)?.script.day;
+        res.writeHead(303, { location: `/${day ? `#day-${encodeURIComponent(day)}` : ''}` });
+        return res.end();
+      } catch (e) {
+        if (!(e instanceof ReviewError)) throw e;
+        return html(
+          409,
+          page('Not reviewed', `<p>${esc(e.message)}</p><p><a href="/">Back</a></p>`),
+        );
+      }
     }
     if (req.method === 'GET' && url.pathname === '/live') return html(200, livePage());
     if (req.method === 'GET' && url.pathname.startsWith('/evidence/')) {
@@ -120,12 +206,7 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
     }
     if (req.method === 'POST' && url.pathname === '/api/run') {
       // Same-origin only: another site open in the browser must not be able to start a Run.
-      const origin = req.headers.origin;
-      const fetchSite = req.headers['sec-fetch-site'];
-      if (
-        (origin && origin !== `http://${req.headers.host}`) ||
-        (fetchSite && fetchSite !== 'same-origin')
-      ) {
+      if (!sameOrigin(req)) {
         res.writeHead(403, { 'content-type': 'text/plain' });
         return res.end('Runs can only be started from Studio itself.');
       }

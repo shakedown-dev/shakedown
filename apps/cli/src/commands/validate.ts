@@ -49,8 +49,15 @@ export async function validate(dir: string, io: Io): Promise<number> {
   }
   for (const { script } of project.scripts.values()) {
     if (script.status !== 'approved') {
-      io.out(`  Script ${script.id} is ${script.status}: it will not run until approved.`);
+      io.out(
+        `  Script ${script.id} is ${script.status}: runs in draft mode only until a human approves it.`,
+      );
     }
+  }
+  for (const s of project.staleApprovals) {
+    io.out(
+      `  ${s.kind} ${s.id} changed since ${s.approvedBy} approved it (${s.approvedAt}): it is a draft again. Re-approve: ${PRODUCT.bin} approve ${s.id}`,
+    );
   }
   return 0;
 }

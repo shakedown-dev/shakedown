@@ -52,7 +52,22 @@ batch of actions; images only when asked.
 
 The tools follow the same rules as a Run: only local, private or verified hosts; the Shakedown
 user-agent and rate limit; no CAPTCHA solving. `read_file` never returns secrets files, and
-every result is redacted. Agents can never approve a Day or Script: that is for humans.
+every result is redacted.
+
+## Approval stays human
+
+Agents can never approve a Day or Script. The agent calls `request_approval`, which records
+the ask and returns where you review: Studio's report page (`shakedown studio --open`, with
+Approve/Reject buttons) or the terminal:
+
+```sh
+shakedown approve <day-or-script ids...>     # records your git user and the content hash
+shakedown reject <ids...> --reason "..."
+shakedown confirm <day> [expectation ids...] # expected values that cite no source
+```
+
+Any later edit to an approved file turns it back into a draft, so `ci` refuses it until
+someone approves the new content.
 
 ## Checking a first run with a real agent
 

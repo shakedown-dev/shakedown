@@ -9,6 +9,7 @@ export * from './load.js';
 export * from './parse.js';
 export * from './product.js';
 export * from './product-map.js';
+export * from './review.js';
 export * from './role.js';
 export * from './script.js';
 export * from './testlinks.js';

@@ -1,4 +1,5 @@
-import type { Day, RunMode, Script } from '@shakedown-dev/spec';
+import type { StaleApproval } from '@shakedown-dev/core';
+import { type Day, PRODUCT, type RunMode, type Script } from '@shakedown-dev/spec';
 
 export interface GateDecision {
   /** Scripts that may run. */
@@ -9,11 +10,21 @@ export interface GateDecision {
   unapproved: string[];
 }
 
-function unapprovedReasons(script: Script, days: Map<string, Day>): string[] {
+function unapprovedReasons(
+  script: Script,
+  days: Map<string, Day>,
+  stale: StaleApproval[] = [],
+): string[] {
+  const why = (kind: 'Day' | 'Script', id: string, status: string) => {
+    const s = stale.find((x) => x.kind === kind && x.id === id);
+    return s ? `changed since ${s.approvedBy} approved it (${s.approvedAt})` : status;
+  };
   const reasons: string[] = [];
-  if (script.status !== 'approved') reasons.push(`Script "${script.id}" is ${script.status}`);
+  if (script.status !== 'approved')
+    reasons.push(`Script "${script.id}" is ${why('Script', script.id, script.status)}`);
   const day = script.day ? days.get(script.day) : undefined;
-  if (day && day.status !== 'approved') reasons.push(`its Day "${day.id}" is ${day.status}`);
+  if (day && day.status !== 'approved')
+    reasons.push(`its Day "${day.id}" is ${why('Day', day.id, day.status)}`);
   return reasons;
 }
 
@@ -35,6 +46,7 @@ export function reviewGate(
   days: Map<string, Day>,
   mode: RunMode,
   allowUnapproved: boolean,
+  stale: StaleApproval[] = [],
 ): GateDecision {
   const refusals: string[] = [];
   const unapproved: string[] = [];
@@ -46,7 +58,7 @@ export function reviewGate(
     };
   }
   for (const script of scripts) {
-    const reasons = unapprovedReasons(script, days);
+    const reasons = unapprovedReasons(script, days, stale);
     if (reasons.length === 0) continue;
     const overridable = mode === 'ci' && allowUnapproved;
     if (mode === 'draft' && !isRejected(script, days)) unapproved.push(script.id);
@@ -83,7 +95,7 @@ export function reviewGateMessage(refusals: string[], mode: RunMode): string {
     ...(mode === 'signoff'
       ? ['Sign-off runs only Scripts and Days a human has approved.']
       : [
-          'Approve them by setting status: approved, approvedBy and approvedAt,',
+          `Approve them with \`${PRODUCT.bin} approve <id>\` or in Studio (a human, recorded with the git user),`,
           'or pass --allow-unapproved to run anyway (this is recorded in the Run output).',
         ]),
   ].join('\n');

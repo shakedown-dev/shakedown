@@ -1,4 +1,4 @@
-import type { LoadedProject } from '@shakedown-dev/core';
+import type { ApprovalRequest, LoadedProject } from '@shakedown-dev/core';
 import type { RunResult, ShiftResult, StepResult } from '@shakedown-dev/report';
 import type { Day, TestLink } from '@shakedown-dev/spec';
 
@@ -31,14 +31,15 @@ img.shot{max-width:min(100%,40rem);border:1px solid var(--line);border-radius:.3
 .banner{background:#fff4e5;border:1px solid #f5d0a0;color:var(--warn);padding:.6rem .9rem;border-radius:.4rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6rem}.stat{font-size:1.5rem;font-weight:700}
 button{font:inherit;padding:.4rem .8rem;border-radius:.35rem;border:0;background:#111827;color:#fff;cursor:pointer}
-#log li{margin:.15rem 0}`;
+#log li{margin:.15rem 0}form.inline{display:inline-flex;gap:.3rem;margin:0 .3rem}form.inline input{font:inherit;font-size:.85rem;padding:.2rem .4rem;border:1px solid var(--line);border-radius:.3rem}
+button.approve{background:var(--ok)}button.reject{background:#fff;color:var(--bad);border:1px solid var(--bad)}.review{margin:.3rem 0}`;
 
 export function page(title: string, body: string, script = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · ${PRODUCT.studioTitle}</title>
 <style>${CSS}</style><link rel="icon" href="data:,"></head><body>
 <header><strong>${PRODUCT.studioTitle}</strong><a href="/">Report</a><a href="/live">Live</a><span class="spacer"></span>
-<span class="muted">local · read-only</span></header>
+<span class="muted">local</span></header>
 <main>${body}</main>${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
 
@@ -56,8 +57,12 @@ function evidenceLinks(runId: string, step: StepResult): string {
     .join(' · ');
 }
 
-function scriptResult(run: RunResult | undefined, shift: ShiftResult | undefined): string {
-  if (!run || !shift) return '<p class="muted">Not run yet.</p>';
+function scriptResult(
+  run: RunResult | undefined,
+  shift: ShiftResult | undefined,
+  scriptId: string,
+): string {
+  if (!run || !shift) return `<p class="muted">Script ${esc(scriptId)}: not run yet.</p>`;
   const rows = shift.steps
     .map((s) => {
       const shot = s.evidence.screenshot
@@ -70,22 +75,78 @@ function scriptResult(run: RunResult | undefined, shift: ShiftResult | undefined
 <details${shift.status === 'passed' ? '' : ' open'}><summary>${shift.steps.length} steps</summary><table><tr><th></th><th>Step</th><th>Evidence</th></tr>${rows}</table></details>`;
 }
 
-function dayCard(day: Day, run: RunResult | undefined, project: LoadedProject): string {
-  const script = [...project.scripts.values()].find((s) => s.script.day === day.id)?.script;
-  const shift = run?.shifts.find((s) => s.script === script?.id);
+/** Review state and the approve/reject buttons (D39). Forms post to Studio itself only. */
+export interface ReviewUi {
+  /** Per-Studio token: a form from another site can't approve anything. */
+  token: string;
+  /** The git user reviews are recorded as, or why there is none. */
+  reviewer: { ok: true; name: string } | { ok: false; reason: string };
+}
+
+function reviewControls(
+  kind: 'Day' | 'Script',
+  item: {
+    id: string;
+    status: string;
+    approvedBy?: string | undefined;
+    rejectionReason?: string | undefined;
+  },
+  project: LoadedProject,
+  ui: ReviewUi | undefined,
+): string {
+  const stale = project.staleApprovals.find((s) => s.kind === kind && s.id === item.id);
+  const state = stale
+    ? `<span class="chip draft" title="approved by ${esc(stale.approvedBy)} at ${esc(stale.approvedAt)}">changed since approval</span>`
+    : `<span class="chip ${item.status === 'approved' ? 'static' : item.status === 'rejected' ? 'gap' : 'draft'}" title="${esc(item.approvedBy ?? item.rejectionReason ?? '')}">${esc(item.status)}</span>`;
+  if (!ui) return state;
+  if (!ui.reviewer.ok)
+    return `${state} <span class="muted" title="${esc(ui.reviewer.reason)}">set a git user to review</span>`;
+  const reviewer = ui.reviewer.name;
+  const form = (action: 'approve' | 'reject', label: string) =>
+    `<form method="post" action="/api/review" class="inline"><input type="hidden" name="token" value="${esc(ui.token)}"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="id" value="${esc(item.id)}"><input type="hidden" name="action" value="${action}">${action === 'reject' ? '<input name="reason" placeholder="reason (optional)" aria-label="reason">' : ''}<button class="${action}" title="as ${esc(reviewer)}">${label}</button></form>`;
+  return `${state} ${item.status === 'approved' && !stale ? '' : form('approve', `Approve ${kind}`)}${item.status === 'rejected' ? '' : form('reject', 'Reject')}`;
+}
+
+function dayCard(
+  day: Day,
+  run: RunResult | undefined,
+  project: LoadedProject,
+  ui: ReviewUi | undefined,
+): string {
+  const scripts = [...project.scripts.values()]
+    .map((s) => s.script)
+    .filter((s) => s.day === day.id);
   const steps = day.steps
     .map(
       (s) =>
         `<tr><td>${esc(s.id)}</td><td>${esc(s.description)}${s.routes.length ? `<br><span class="muted">${s.routes.map(esc).join(', ')}</span>` : ''}</td><td>${s.testLinks.length ? s.testLinks.map(linkChip).join(' ') : '<span class="chip gap">gap: no tests</span>'}</td></tr>`,
     )
     .join('');
-  return `<div class="card" id="day-${esc(day.id)}"><h3>${esc(day.title)} <span class="chip">${esc(day.variant ?? 'day')}</span><span class="chip ${day.status === 'approved' ? 'static' : 'draft'}">${esc(day.status)}</span></h3>
+  return `<div class="card" id="day-${esc(day.id)}"><h3>${esc(day.title)} <span class="chip">${esc(day.variant ?? 'day')}</span></h3>
+<p class="review">Day: ${reviewControls('Day', day, project, ui)}${scripts.map((s) => `<br>Script ${esc(s.id)}: ${reviewControls('Script', s, project, ui)}`).join('')}</p>
 <p class="muted">${esc(day.id)}${day.description ? ` · ${esc(day.description)}` : ''}</p>
 <table><tr><th>Step</th><th>What happens</th><th>Test links</th></tr>${steps}</table>
-${script ? scriptResult(run, shift) : '<p class="muted">No Script compiled yet.</p>'}</div>`;
+${
+  scripts.length
+    ? scripts
+        .map((s) =>
+          scriptResult(
+            run,
+            run?.shifts.find((x) => x.script === s.id),
+            s.id,
+          ),
+        )
+        .join('')
+    : '<p class="muted">No Script compiled yet.</p>'
+}</div>`;
 }
 
-export function reportPage(project: LoadedProject, run: RunResult | undefined): string {
+export function reportPage(
+  project: LoadedProject,
+  run: RunResult | undefined,
+  ui?: ReviewUi,
+  requests: ApprovalRequest[] = [],
+): string {
   const days = [...project.days.values()];
   const allSteps = days.flatMap((d) => d.steps);
   const gaps = allSteps.filter((s) => s.testLinks.length === 0).length;
@@ -99,6 +160,26 @@ export function reportPage(project: LoadedProject, run: RunResult | undefined): 
   if (run?.options.mode === 'draft')
     parts.push(
       '<p class="banner"><strong>DRAFT</strong>: this Run may include Days and Scripts no human has approved yet. A first look, not CI or sign-off evidence.</p>',
+    );
+  const pending = requests.filter((r) =>
+    r.items.some((i) => {
+      const s =
+        i.kind === 'Day'
+          ? project.days.get(i.id)?.status
+          : project.scripts.get(i.id)?.script.status;
+      return s !== undefined && s !== 'approved';
+    }),
+  );
+  if (pending.length)
+    parts.push(
+      `<div class="card banner"><strong>Your coding agent asks for a review</strong><ul>${pending
+        .map(
+          (r) =>
+            `<li>${r.items.map((i) => `<a href="#day-${esc(i.day ?? i.id)}">${esc(i.kind)} ${esc(i.id)}</a>`).join(', ')}${r.note ? ` · ${esc(r.note)}` : ''} <span class="muted">${esc(r.at)}</span></li>`,
+        )
+        .join(
+          '',
+        )}</ul><p class="muted">Read each Day and Script below, then approve or reject it. Agents can ask; only you can approve.</p></div>`,
     );
   parts.push(`<div class="grid">
 <div class="card"><div class="stat ${run ? run.status : 'muted'}">${run ? esc(run.status) : '-'}</div><div class="muted">latest Run ${run ? esc(run.runId) : '(none yet)'}</div></div>
@@ -118,7 +199,7 @@ ${step && run ? evidenceLinks(run.runId, step) : ''}${step?.evidence.screenshot 
   for (const role of roles) {
     parts.push(`<h2>${esc(role)}</h2>`);
     for (const d of days.filter((x) => x.roles.includes(role)))
-      parts.push(dayCard(d, run, project));
+      parts.push(dayCard(d, run, project, ui));
   }
   if (!days.length)
     parts.push(

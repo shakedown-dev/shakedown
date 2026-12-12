@@ -168,6 +168,35 @@ describe('review gate', () => {
     expect(err.message).toContain('Day "normal-morning" is draft');
   });
 
+  it('an approved Day edited after approval is a draft again (ci refuses it)', async () => {
+    const dir = await copyDemoSpec();
+    const dayFile = join(dir, 'days', 'normal-morning.yaml');
+    const { writeFile } = await import('node:fs/promises');
+    const text = await readFile(dayFile, 'utf8');
+    // A comment changes nothing a reviewer approved; a changed description does.
+    await writeFile(dayFile, `# reviewed\n${text}`);
+    const ok = await runScripts({
+      projectDir: dir,
+      scripts: ['cashier-small-sale'],
+      baseUrl: demo.url,
+      outDir: await tempDir(),
+      mode: 'ci',
+    });
+    expect(ok.result.status).toBe('passed');
+    await writeFile(dayFile, text.replace('A quiet morning.', 'A busy morning.'));
+    const err = await runScripts({
+      projectDir: dir,
+      scripts: ['cashier-small-sale'],
+      baseUrl: demo.url,
+      outDir: await tempDir(),
+      mode: 'ci',
+    }).catch((e) => e);
+    expect(err.kind).toBe('review-gate');
+    expect(err.message).toContain(
+      'Day "normal-morning" is changed since demo-reviewer approved it',
+    );
+  });
+
   it('ci mode runs with --allow-unapproved and records the flag in run.json and junit.xml', async () => {
     const { result, runDir } = await run(['stock-manager-receive'], {
       allowUnapproved: true,

@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, fail, lineDiff, loadProject, ok } from '@shakedown-dev/core';
 import { RunSetupError, verifyRuns } from '@shakedown-dev/runner';
-import { type Brief, Id, PRODUCT, Script } from '@shakedown-dev/spec';
+import { type Brief, Id, PRODUCT, Script, stripReview } from '@shakedown-dev/spec';
 import { isMap, parse, parseDocument, stringify } from 'yaml';
 import { z } from 'zod';
 
@@ -141,7 +141,7 @@ export const submitScriptTool = defineTool({
     }
     if (!raw || typeof raw !== 'object') return fail('Expected a Script mapping.');
     // Drafts only: whatever the submission says, a human approves later.
-    const { status: _s, approvedBy: _b, approvedAt: _a, ...rest } = raw;
+    const rest = stripReview(raw);
     const parsed = Script.safeParse({ kind: 'Script', version: 1, ...rest, status: 'draft' });
     if (!parsed.success)
       return fail(

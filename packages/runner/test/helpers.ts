@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PRODUCT } from '@shakedown-dev/spec';
+import { PRODUCT, parseSpec } from '@shakedown-dev/spec';
 
 export const DEMO_SPEC = fileURLToPath(
   new URL(`../../../examples/demo-pharmacy/${PRODUCT.specDir}`, import.meta.url),
@@ -19,6 +19,13 @@ export async function copyDemoSpec(): Promise<string> {
   const dir = await tempDir();
   await cp(DEMO_SPEC, dir, { recursive: true });
   return dir;
+}
+
+/** The approval hash of a valid spec file (fixtures approve their own content). */
+export function hashOf(text: string): string {
+  const r = parseSpec(text, 'fixture.yaml');
+  if (!r.ok) throw new Error(`fixture does not parse: ${r.issues[0]?.message}`);
+  return r.document.hash;
 }
 
 /** Writes a minimal project: a Project file, one Role and the given Script YAML. */
@@ -38,16 +45,19 @@ baseUrl: ${options.baseUrl}
 ${options.project ?? ''}`,
   );
   await writeFile(join(dir, 'role.yaml'), 'kind: Role\nversion: 1\nid: visitor\nname: Visitor\n');
-  await writeFile(
-    join(dir, 'scripts', 'script.yaml'),
-    `kind: Script
+  const body = `kind: Script
 version: 1
 id: fixture-script
 role: visitor
+${options.script}`;
+  await writeFile(
+    join(dir, 'scripts', 'script.yaml'),
+    `${body}
 status: approved
 approvedBy: test
 approvedAt: 2026-12-11T00:00:00Z
-${options.script}`,
+approvedHash: ${hashOf(body)}
+`,
   );
   return dir;
 }

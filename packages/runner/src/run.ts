@@ -157,6 +157,7 @@ async function prepare(project: LoadedProject, options: RunnerOptions, mode: Run
     project.days,
     mode,
     allowUnapproved,
+    project.staleApprovals,
   );
   if (gate.refusals.length)
     throw new RunSetupError('review-gate', reviewGateMessage(gate.refusals, mode));

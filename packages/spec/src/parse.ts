@@ -2,6 +2,7 @@ import { isNode, LineCounter, parseDocument } from 'yaml';
 import type { z } from 'zod';
 import { DOCUMENT_KINDS, type DocumentKind, SCHEMAS, type SpecDocument } from './document.js';
 import { formatPath, type SpecIssue } from './errors.js';
+import { reviewHash } from './review.js';
 
 export type ParseResult =
   | { ok: true; document: SpecDocument; issues: [] }
@@ -85,7 +86,7 @@ export function parseSpec(text: string, file: string): ParseResult {
 
   return {
     ok: true,
-    document: { kind, file, value: result.data } as SpecDocument,
+    document: { kind, file, value: result.data, hash: reviewHash(data) } as SpecDocument,
     issues: [],
   };
 }

@@ -7,6 +7,7 @@ title: Cashier sells 10 boxes of paracetamol with the bulk discount
 status: approved
 approvedBy: demo-reviewer
 approvedAt: 2026-12-11T09:05:00Z
+approvedHash: 009cca93f5c63524
 seed: 1
 steps:
   - { id: open-login, dayStep: cashier-login, action: goto, url: /login }

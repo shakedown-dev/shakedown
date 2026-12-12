@@ -497,3 +497,33 @@ name is picked, nothing is published, and renaming must be one command.
 Considered: keeping identifiers like `createShakedownServer` and letting the script rewrite
 them (breaks with names that contain spaces, and hides real hard-coded strings among
 thousands of harmless ones).
+
+## D39. Approval stays human, and is bound to content (2026-12-12)
+
+Supersedes the manual "set status: approved, approvedBy, approvedAt" from D30.
+
+- **Who:** `<bin> approve <ids...>` and `<bin> reject <ids...> [--reason]` in the terminal, and
+  Approve/Reject buttons on Studio's report page. Both record the repo's git user
+  (`user.name <user.email>`); with no git user they refuse. Studio's buttons are forms that
+  only work from Studio itself (same origin plus a per-Studio token).
+- **What:** an approval writes `status`, `approvedBy`, `approvedAt` and `approvedHash`, the
+  `reviewHash` of the file's YAML data without review fields and expectation confirmations
+  (keys sorted; comments and layout don't count). `approvedHash` is now required when
+  `status: approved`.
+- **Edits undo approval:** when a file's hash no longer matches, the project loader treats it as
+  a draft and lists it in `staleApprovals`. `ci` and `signoff` refuse it ("changed since X
+  approved it"), `validate` and Studio say so, and draft mode still runs it.
+- **Agents only ask:** the MCP tool `request_approval` appends to
+  `.<slug>/approval-requests.jsonl` and returns the Studio link and the terminal command;
+  Studio shows open requests at the top. Submission tools strip every review field and
+  confirmation (`stripReview`) and save drafts. A test checks that no MCP tool besides
+  `request_approval` is review-like, that no AI-side package imports the review functions or
+  names a review field, and that a submitted "approved" Script is saved as a draft.
+- **Limit, stated plainly:** an agent with its own shell or file access can still run the CLI
+  or edit YAML. The content hash makes such an edit visible (the file turns draft and the diff
+  shows the review lines) and pull-request review catches it; Shakedown's own tools never
+  widen what an agent can do. A CI check that review lines were changed by a human commit is a
+  Phase 5 candidate.
+
+Considered: approvals in a separate signed file (more moving parts, same local limit) and no
+content binding (an approved Day could be changed silently).
