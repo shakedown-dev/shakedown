@@ -151,6 +151,13 @@ export function nonCodeLines(text: string): Set<number> {
       return;
     }
     if (/^(\/\/|#(?!!)|\*)/.test(s)) out.add(n);
+    // A one-line import or re-export only names things; their uses are what run.
+    if (
+      /^(import\s.+\sfrom\s|import\s+['"]|export\s+(\*|\{[^}]*\})\s+from\s|from\s+\S+\s+import\s)/.test(
+        s,
+      )
+    )
+      out.add(n);
     if (inImport) {
       out.add(n);
       if (/\bfrom\s*['"]/.test(s) || /^\}\s*;?$/.test(s)) inImport = false;
