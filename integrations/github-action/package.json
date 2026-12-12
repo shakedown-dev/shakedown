@@ -1,0 +1,19 @@
+{
+  "name": "@shakedown-dev/github-action",
+  "version": "0.0.0",
+  "private": true,
+  "description": "GitHub Action: runs the Days a pull request can affect in ci mode and keeps one PR comment up to date with Findings, clips, UI changes and approval changes. Split into its own repository at launch.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/report": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*"
+  }
+}

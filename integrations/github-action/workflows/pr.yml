@@ -1,0 +1,60 @@
+# Copy to .github/workflows/ in your app's repository.
+# Job 1 runs your pull request's code with a read-only token. Job 2 never runs it: it only
+# reads the bundle job 1 left and posts the comment. No secret reaches a fork's code.
+name: Shakedown
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shakedown-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # change-aware selection compares with the base branch
+      - uses: shakedown-dev/shakedown/integrations/github-action@main
+        with:
+          command: run
+          # prepare: npm ci        # how the base commit's app gets ready, if baselines must be rebuilt
+          # anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}   # optional: triage and healing
+
+  comment:
+    needs: run
+    # Fork PRs get a read-only token here; workflows/pr-comment.yml comments for them.
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write # the comment
+      contents: write # clips on the assets branch (public repositories)
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shakedown-pr
+          path: pr-bundle
+      - uses: shakedown-dev/shakedown/integrations/github-action@main
+        with:
+          command: publish
+          bundle: pr-bundle
+
+  baselines:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shakedown-dev/shakedown/integrations/github-action@main
+        with:
+          command: baselines

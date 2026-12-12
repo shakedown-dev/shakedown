@@ -143,6 +143,18 @@ importers:
         specifier: 4.23.15
         version: 4.23.15
 
+  integrations/github-action:
+    dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@shakedown-dev/report':
+        specifier: workspace:*
+        version: link:../../packages/report
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
+
   packages/compiler:
     dependencies:
       '@shakedown-dev/core':

@@ -959,3 +959,51 @@ every broken rule (slow Runs by default).
 Considered: a hash of the cited line plus neighbours (compact, but unreadable in review and
 useless once a formatter wraps the line) and re-resolving by a fuzzy diff (could match the
 wrong code silently).
+
+## D58. The PR bot: two jobs, one comment, failure clips (2026-12-12)
+
+Answers the Phase 4 questions on failure video (option a, Chromium screencast) and the Phase 5
+media question (approach approved 2026-12-12).
+
+- **Clips:** with `--clips` (default in `ci` and `signoff`), each Shift's screencast runs in
+  PNG and its last 8 seconds stay in memory; a step the compositor didn't paint gets a capture
+  instead. Failed Shifts, and every UI Shift of a world whose business rule broke, get
+  `clip.gif`: each distinct screen 0.4 to 1.5 s, the last held 2 s, at most 40 screens. A
+  small PNG decoder and GIF encoder in `runner` (median-cut palette, only changed pixels after
+  the first frame) keep it dependency-free; the marketplace collision's clips are 17 and 31 KB.
+  GIF because GitHub shows it inline in comments; MP4 only plays from user uploads. Clips are
+  evidence only: same result with and without (tested). Drivers without a screencast have no
+  clip yet; the Playwright-video fallback is for the other browsers, which the web driver
+  doesn't run today.
+- **Comment:** `prComment` (report) renders one Markdown comment from `run.json`: what ran and
+  why (`selection`, now recorded by `run --affected`), Findings with rubric severity, summary,
+  clip and details, UI changes with the healing path, Needs a look, approval changes. A hidden
+  marker finds it to update in place.
+- **Action** (`integrations/github-action`): job 1 (`command: run`, read-only token) restores
+  baselines from the base branch's cache (else rebuilds them), runs `run --affected --mode ci
+  --clips --start-app`, and writes a bundle (the comment with clip placeholders, the GIFs);
+  job 2 (`command: publish`, no PR code) validates the bundle, hosts clips on an orphan assets
+  branch for public repositories (one parentless commit per publish, retention 30 days) or
+  links the artifact for private ones, sanitizes the Markdown, and creates or updates the
+  comment. Fork PRs get comments only through the optional `workflow_run` companion; fork
+  clips are linked, not hosted, unless the user opts in. Never `pull_request_target`.
+- **API key** (optional secret, job 1 only): `heal` and `triage` in built-in mode. The healed
+  Scripts go in the comment as a diff, because GitHub's suggested changes can only touch lines
+  the PR already changes.
+- **Tested locally:** `integrations/github-action/test/harness.test.mjs` runs both jobs on two
+  PRs against a fake GitHub API.
+
+Considered: `pull_request_target` with a checkout of the PR (the classic way to leak a write
+token to a fork), a third-party image host (a new service and account for every user), and
+MP4 via a bundled ffmpeg (about 70 MB and GPL).
+
+## D59. A PR whose only failures are UI changes passes the check (2026-12-12)
+
+With a baseline, a missing element that has a lookalike is "UI changed" (D43). When every
+failure in a Run is that, the Action's run job exits 0 and the comment's headline says "the UI
+changed, N steps to heal", listing the steps not checked after each one. `fail-on-ui-change:
+true` makes it fail instead. `run` itself still exits 1 (the Run did not pass), so local and
+agent use are unchanged.
+
+Considered: always failing (a pure rename would block merging until someone heals) and passing
+silently (steps after the renamed element went unchecked).

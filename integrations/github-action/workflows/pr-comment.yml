@@ -1,0 +1,35 @@
+# Optional, for comments on pull requests from forks. A fork PR's own workflow gets a read-only
+# token, so it can't comment. This workflow runs in your repository's context after the
+# Shakedown workflow finishes, never checks out the fork's code, treats its bundle as data
+# (mentions neutralized, HTML stripped, only validated GIFs hosted, and fork clips linked, not
+# hosted, unless embed-fork-clips is true), and posts the comment.
+name: Shakedown comment
+
+on:
+  workflow_run:
+    workflows: [Shakedown]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  comment:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name != github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shakedown-pr
+          path: pr-bundle
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+      - uses: shakedown-dev/shakedown/integrations/github-action@main
+        with:
+          command: publish
+          bundle: pr-bundle
+          source-run-id: ${{ github.event.workflow_run.id }}

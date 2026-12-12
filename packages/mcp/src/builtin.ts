@@ -47,7 +47,7 @@ export interface BuiltInOptions {
    * One task instead of the whole first run: `triage` explains the latest Run's Findings with
    * the triage brief (advisory notes only, D55).
    */
-  task?: 'triage';
+  task?: 'triage' | 'heal';
 }
 
 export interface BuiltInResult {
@@ -92,7 +92,9 @@ export async function runBuiltIn(options: BuiltInOptions): Promise<BuiltInResult
           text:
             options.task === 'triage'
               ? 'Triage the latest Run: call get_brief with id triage and follow it, then finish with a two-line summary.'
-              : 'Shake down this app: call next_task and follow its briefs until every Day has a Script, then run them and report.',
+              : options.task === 'heal'
+                ? 'The latest Run says the UI changed (kind "drift"). For each drifted Script, follow the heal brief: heal_script, then submit_script_patch. Never change anything but targets. Finish with a two-line summary.'
+                : 'Shake down this app: call next_task and follow its briefs until every Day has a Script, then run them and report.',
         },
       ],
     },

@@ -1,0 +1,146 @@
+name: Shakedown
+description: Runs the Days a pull request can affect, deterministically, and keeps one PR comment up to date with Findings, failure clips and UI changes.
+author: shakedown-dev
+branding:
+  icon: users
+  color: purple
+
+inputs:
+  command:
+    description: >
+      run: job 1, in the pull request's code with a read-only token; writes the comment bundle
+      as an artifact. publish: job 2, never runs the PR's code; posts or updates the comment and
+      hosts clips. baselines: on pushes to the default branch; saves healing baselines from a
+      green run.
+    default: run
+  spec-dir:
+    description: The spec folder, relative to the repository root.
+    default: shakedown
+  base:
+    description: The git ref to compare with. Default origin/<the PR base branch>.
+    default: ""
+  prepare:
+    description: Command that prepares the base commit's app when baselines must be rebuilt (e.g. npm ci). Given here, never read from a spec file.
+    default: ""
+  fail-on-ui-change:
+    description: Fail the check when the only failures are UI changes (renamed or moved elements). Default false.
+    default: "false"
+  allow-unapproved:
+    description: Run Days and Scripts no human approved (recorded in the comment). Default false.
+    default: "false"
+  anthropic-api-key:
+    description: Optional. With a key, the run job triages Findings and heals Scripts in built-in mode. GitHub never passes secrets to fork PRs.
+    default: ""
+  github-token:
+    description: The job token.
+    default: ${{ github.token }}
+  assets-branch:
+    description: Orphan branch for clips on public repositories.
+    default: shakedown-assets
+  retention-days:
+    description: Days to keep clips on the assets branch.
+    default: "30"
+  embed-clips:
+    description: auto (embed on public repositories) or never (always link to the artifact).
+    default: auto
+  embed-fork-clips:
+    description: Also host clips from fork PRs on the assets branch (they come from untrusted code). Default false.
+    default: "false"
+  bundle:
+    description: Where the comment bundle is (publish) or goes (run).
+    default: .shakedown/pr-bundle
+  source-run-id:
+    description: For publish from workflow_run, the id of the run that made the bundle.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    # Until the first release the CLI is built from this checkout; after it, npx.
+    - name: Build the CLI
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../.."
+        corepack enable
+        pnpm install --frozen-lockfile
+        pnpm build
+
+    - name: Restore healing baselines from the base branch
+      if: inputs.command == 'run'
+      uses: actions/cache/restore@v4
+      with:
+        path: .shakedown/baselines
+        key: shakedown-baselines-${{ github.event.pull_request.base.sha }}
+        restore-keys: shakedown-baselines-
+
+    - name: Install the browser
+      if: inputs.command != 'publish'
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH/../.."
+        pnpm --filter @shakedown-dev/drivers exec playwright install --with-deps chromium
+
+    - name: Run the affected Days
+      id: run
+      if: inputs.command == 'run'
+      shell: bash
+      env:
+        SD_CLI: ${{ github.action_path }}/../../apps/cli/dist/bin.js
+        SD_SPEC_DIR: ${{ inputs.spec-dir }}
+        SD_BASE: ${{ inputs.base }}
+        SD_PREPARE: ${{ inputs.prepare }}
+        SD_FAIL_ON_UI_CHANGE: ${{ inputs.fail-on-ui-change }}
+        SD_ALLOW_UNAPPROVED: ${{ inputs.allow-unapproved }}
+        SD_BUNDLE: ${{ inputs.bundle }}
+        SD_SHA: ${{ github.event.pull_request.head.sha }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        CI: "true"
+      run: node "$GITHUB_ACTION_PATH/src/run.mjs"
+
+    - name: Keep the comment bundle
+      if: inputs.command == 'run' && !cancelled()
+      uses: actions/upload-artifact@v4
+      with:
+        name: shakedown-pr
+        path: ${{ inputs.bundle }}
+        retention-days: 7
+
+    - name: Keep the evidence
+      if: inputs.command == 'run' && !cancelled()
+      uses: actions/upload-artifact@v4
+      with:
+        name: shakedown-evidence
+        path: .shakedown/runs
+        retention-days: 14
+
+    - name: Run everything on the default branch
+      id: green
+      if: inputs.command == 'baselines'
+      shell: bash
+      env:
+        CI: "true"
+      run: node "$GITHUB_ACTION_PATH/../../apps/cli/dist/bin.js" run "${{ inputs.spec-dir }}" --mode ci --start-app --no-clips
+
+    - name: Save healing baselines from this green run
+      if: inputs.command == 'baselines' && steps.green.outcome == 'success'
+      uses: actions/cache/save@v4
+      with:
+        path: .shakedown/baselines
+        key: shakedown-baselines-${{ github.sha }}
+
+    - name: Post or update the PR comment
+      if: inputs.command == 'publish'
+      shell: bash
+      env:
+        SD_TOKEN: ${{ inputs.github-token }}
+        SD_BUNDLE: ${{ inputs.bundle }}
+        SD_ASSETS_BRANCH: ${{ inputs.assets-branch }}
+        SD_RETENTION_DAYS: ${{ inputs.retention-days }}
+        SD_EMBED: ${{ inputs.embed-clips }}
+        SD_EMBED_FORK_CLIPS: ${{ inputs.embed-fork-clips }}
+        SD_SOURCE_RUN_ID: ${{ inputs.source-run-id || github.run_id }}
+      run: node "$GITHUB_ACTION_PATH/src/publish-main.mjs"

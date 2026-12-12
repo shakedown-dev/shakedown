@@ -1,5 +1,15 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -146,8 +156,23 @@ export async function rebuildBaselines(options: RebuildOptions): Promise<{
     return { manifest, dir: target };
   } finally {
     await app.stop();
+    // A prepare command may link folders from elsewhere into the worktree (node_modules as a
+    // symlink or junction). Unlink those first: a recursive delete would follow them and empty
+    // the folder they point at.
+    await unlinkLinks(tree).catch(() => {});
     await git(top, ['worktree', 'remove', '--force', tree]).catch(() => {});
     await rm(work, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Removes every symbolic link and junction under `dir`, without following any of them. */
+export async function unlinkLinks(dir: string): Promise<void> {
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const p = join(dir, e.name);
+    const st = await lstat(p).catch(() => undefined);
+    if (!st) continue;
+    if (st.isSymbolicLink()) await unlink(p).catch(() => rm(p, { force: true }));
+    else if (st.isDirectory()) await unlinkLinks(p);
   }
 }
 
