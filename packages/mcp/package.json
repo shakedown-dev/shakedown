@@ -38,6 +38,7 @@
     "@shakedown-dev/models": "workspace:*",
     "@shakedown-dev/perception": "workspace:*",
     "@shakedown-dev/planner": "workspace:*",
+    "@shakedown-dev/recorder": "workspace:*",
     "@shakedown-dev/report": "workspace:*",
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/select": "workspace:*",

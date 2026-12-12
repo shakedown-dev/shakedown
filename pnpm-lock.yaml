@@ -38,6 +38,9 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@shakedown-dev/drivers':
+        specifier: workspace:*
+        version: link:../../packages/drivers
       '@shakedown-dev/export':
         specifier: workspace:*
         version: link:../../packages/export
@@ -47,6 +50,9 @@ importers:
       '@shakedown-dev/models':
         specifier: workspace:*
         version: link:../../packages/models
+      '@shakedown-dev/recorder':
+        specifier: workspace:*
+        version: link:../../packages/recorder
       '@shakedown-dev/report':
         specifier: workspace:*
         version: link:../../packages/report
@@ -269,6 +275,9 @@ importers:
       '@shakedown-dev/planner':
         specifier: workspace:*
         version: link:../planner
+      '@shakedown-dev/recorder':
+        specifier: workspace:*
+        version: link:../recorder
       '@shakedown-dev/report':
         specifier: workspace:*
         version: link:../report
@@ -344,9 +353,24 @@ importers:
 
   packages/recorder:
     dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../core
+      '@shakedown-dev/drivers':
+        specifier: workspace:*
+        version: link:../drivers
+      '@shakedown-dev/perception':
+        specifier: workspace:*
+        version: link:../perception
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/report:
     dependencies:
