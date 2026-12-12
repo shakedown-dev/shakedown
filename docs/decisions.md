@@ -223,13 +223,18 @@ Supported range is unchanged (`>=22.13`).
 
 These shape the product rather than the code. They are numbered separately (S1, S2, ...).
 
-### S1. Two tracks on one engine, developers first
+### S1. Three tracks on one engine, developers first
 
-Shakedown is built for developers first (zero config, agent-friendly, Playwright export, PR
-comments) and then grows enterprise features (review workflows, sign-off packs, recorded
-shifts, hosted runs) on the same engine. Developers drive adoption; teams rolling out
-business software drive revenue. Nothing planned for the enterprise side was dropped; it
-comes later.
+Shakedown is built in three tracks on the same deterministic engine, in this order:
+
+1. **Developer track (launch 1):** zero config, agent-friendly, Playwright export, PR
+   comments with bug videos.
+2. **Devices track (launch 2):** the same engine on Android emulators, iOS simulators and
+   native Windows and macOS apps, so one Run can mix devices.
+3. **Enterprise track:** review workflows, sign-off packs, recorded shifts and hosted runs.
+
+Developers drive adoption; teams rolling out business software drive revenue. Nothing planned
+for the enterprise side was dropped; it comes later.
 
 ### S2. The pitch: "Your coding agent ships the feature. Shakedown proves it works for real users, before you merge."
 
@@ -262,3 +267,25 @@ other developers.
 Before launch, Shakedown is run on self-hosted copies of well-known open-source apps. Every
 bug is reported privately to the maintainers first, and published only after a fix or with
 their go-ahead. Real bugs in real apps are better evidence than demos.
+
+### S7. Devices as a second launch, on the same engine
+
+Android emulators, iOS simulators and native Windows and macOS desktop apps come after the
+web launch, through one driver interface the Runner talks to. One Run can then mix a customer
+on a phone, a cashier in a browser and a manager on a desktop app. Cross-device multi-user
+Runs are unique, and keeping them for a second launch protects the first.
+
+### S8. Token efficiency is measured per verified change, over a project's life
+
+Shakedown's token claim is about the whole lifecycle, not one page: AI is paid once at
+compile time, runs are free, only affected Days run after a change, and when AI does look at
+a screen it uses the cheapest view that answers the question. Every AI call is recorded with
+real token counts, and an open benchmark in `bench/` compares tools on the same model and
+tasks, publishing losses as well as wins.
+
+### S9. Domain-neutral; ERP is where it started, not what it is
+
+Shakedown fits any app with more than one kind of user: shops and marketplaces, social and
+community apps, CRMs and SaaS, booking and delivery, fintech, learning, internal tools and
+ERPs. Nothing in the core assumes a domain. Role packs (data files per app type) give the
+Planner a head start, and the demos span e-commerce, social and ERP.
