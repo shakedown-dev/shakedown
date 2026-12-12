@@ -37,6 +37,7 @@ describe('Project config', () => {
       evidence: 'none',
       headless: true,
       actionTimeoutMs: 1000,
+      crowdMax: 100,
     } as const;
     const run = effectiveRunConfig(base, 'signoff');
     expect(run.screenshots).toBe('all');

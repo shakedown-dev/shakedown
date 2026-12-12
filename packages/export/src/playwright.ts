@@ -113,6 +113,9 @@ function stepBody(step: ScriptStep): string[] {
         return [`await expect(${loc}).toHaveValue(${valueExpr(step.value)});`];
       return [`await expect(${loc}).toHaveCount(${step.count});`];
     }
+    case 'request':
+      // Only http-driver Scripts have request steps, and those are not exported (see below).
+      return [`// request ${step.method} ${step.path}: needs the http driver`];
   }
 }
 

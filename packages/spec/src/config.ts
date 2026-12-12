@@ -35,6 +35,8 @@ export const RunConfig = z.strictObject({
   headless: z.boolean().default(true),
   /** Per-action timeout in milliseconds. */
   actionTimeoutMs: z.number().int().positive().default(5000),
+  /** Largest crowd a Run accepts (D52). Not load testing: at most 500. */
+  crowdMax: z.number().int().min(2).max(500).default(100),
   /**
    * Opt-in: pin the app's wall clock so time-dependent UI ("today", greetings, expiry dates)
    * renders the same on every run (D28). Timers keep running; only the current time is fixed.
@@ -105,6 +107,7 @@ export const ProjectConfig = z.strictObject({
     evidence: 'failures',
     headless: true,
     actionTimeoutMs: 5000,
+    crowdMax: 100,
   }),
   /** Shared values available as ${data.*} in every Script (e.g. seeded test accounts). */
   data: z.record(z.string(), z.unknown()).default({}),

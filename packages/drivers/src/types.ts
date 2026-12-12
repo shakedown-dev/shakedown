@@ -20,7 +20,7 @@
  *   continue; a driver only executes actions (docs/decisions.md D26).
  */
 
-export type DriverKind = 'web' | 'android' | 'ios' | 'windows' | 'macos';
+export type DriverKind = 'web' | 'http' | 'android' | 'ios' | 'windows' | 'macos';
 
 /**
  * How a step finds an element. Never text-only, so translated and right-to-left UIs stay stable.
@@ -45,6 +45,15 @@ export type DriverAction =
       kind: 'waitFor';
       target: ElementTarget;
       state: 'visible' | 'hidden' | 'attached' | 'detached';
+    }
+  /** The http driver only (D52): one HTTP call; `location` is a path on the base URL. */
+  | {
+      kind: 'request';
+      method: string;
+      location: string;
+      form?: Record<string, string>;
+      json?: unknown;
+      expectStatus?: number;
     };
 
 export type ActionOutcome = { ok: true } | { ok: false; error: string };

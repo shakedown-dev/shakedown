@@ -171,6 +171,25 @@ interface PreparedShift {
   script: Script;
   file: string;
   data: Record<string, unknown>;
+  /** A crowd member (D52): which one, of how many, and when it arrives (turns to wait). */
+  member?: { n: number; count: number; arrival: number };
+}
+
+/** "<role>/<script>", or "<role>#07/<script>" for crowd member 7. */
+export function shiftIdOf(shift: Pick<PreparedShift, 'script' | 'member'>): string {
+  const m = shift.member;
+  return m
+    ? `${shift.script.role}#${String(m.n).padStart(String(m.count).length, '0')}/${shift.script.id}`
+    : `${shift.script.role}/${shift.script.id}`;
+}
+
+/** Deterministic arrival turn for a crowd member: seeded, so every run gives the same crowd. */
+function arrivalOf(seed: number, n: number, spread: number): number {
+  let t = (seed * 2654435761 + n * 40503) >>> 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  const r = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  return Math.floor(r * (spread + 1));
 }
 
 const now = () => new Date().toISOString();
@@ -281,12 +300,37 @@ async function prepare(project: LoadedProject, options: RunnerOptions, mode: Run
       throw e;
     }
     const data = { ...config.data, ...script.data };
+    const role = project.roles.get(script.role);
+    const count = role?.count;
+    if (count !== undefined && count > config.run.crowdMax)
+      throw new RunSetupError(
+        'spec',
+        `Role "${script.role}" is a crowd of ${count}, above run.crowdMax (${config.run.crowdMax}). Crowds test concurrency logic at small scale; ${PRODUCT.name} is not a load-testing tool.`,
+      );
+    const memberData = (n: number) => ({
+      member: {
+        n: String(n),
+        id: `${script.role}-${n}`,
+        pad: String(n).padStart(String(count ?? 1).length, '0'),
+      },
+    });
     const before = missing.length;
     for (const step of script.steps) {
-      for (const v of stepStrings(step)) interpolate(v, data, missing);
+      for (const v of stepStrings(step))
+        interpolate(v, count ? { ...data, ...memberData(1) } : data, missing);
     }
     for (let i = before; i < missing.length; i++) missing[i] = `${script.id}: ${missing[i]}`;
-    shifts.push({ script, file, data });
+    if (!count) shifts.push({ script, file, data });
+    else {
+      const spread = role?.arrival?.spread ?? Math.floor(count / 2);
+      for (let n = 1; n <= count; n++)
+        shifts.push({
+          script,
+          file,
+          data: { ...data, ...memberData(n) },
+          member: { n, count, arrival: arrivalOf(script.seed, n, spread) },
+        });
+    }
   }
   if (missing.length) {
     throw new RunSetupError(
@@ -306,6 +350,12 @@ function stepStrings(step: ScriptStep): string[] {
       return [step.value];
     case 'expect':
       return [step.text, step.value, step.url].filter((v): v is string => v !== undefined);
+    case 'request':
+      return [
+        step.path,
+        ...Object.values(step.form ?? {}),
+        ...(step.json !== undefined ? [JSON.stringify(step.json)] : []),
+      ];
     default:
       return [];
   }
@@ -362,6 +412,15 @@ export function worldsOf(shifts: PreparedShift[], project: Pick<LoadedProject, '
         worlds.push(w);
       }
       w.shifts.push(shift);
+    } else if (shift.member) {
+      // A crowd's members share one world: they are one Script acting at once.
+      let w = byDay.get(`crowd:${shift.script.id}`);
+      if (!w) {
+        w = { id: shift.script.id, shifts: [] };
+        byDay.set(`crowd:${shift.script.id}`, w);
+        worlds.push(w);
+      }
+      w.shifts.push(shift);
     } else {
       worlds.push({ id: shift.script.id, shifts: [shift] });
     }
@@ -370,7 +429,10 @@ export function worldsOf(shifts: PreparedShift[], project: Pick<LoadedProject, '
     const day = w.day ? project.days.get(w.day) : undefined;
     const rank = (role: string) => day?.roles.indexOf(role) ?? 0;
     w.shifts.sort(
-      (a, b) => rank(a.script.role) - rank(b.script.role) || a.script.id.localeCompare(b.script.id),
+      (a, b) =>
+        rank(a.script.role) - rank(b.script.role) ||
+        a.script.id.localeCompare(b.script.id) ||
+        (a.member?.n ?? 0) - (b.member?.n ?? 0),
     );
   }
   return worlds;
@@ -392,12 +454,12 @@ async function runWorld(
     for (const step of s.script.steps)
       if (step.action === 'signal') {
         const ids = emitters.get(step.name) ?? [];
-        ids.push(`${s.script.role}/${s.script.id}`);
+        ids.push(shiftIdOf(s));
         emitters.set(step.name, ids);
       }
   let ticks = 0;
   const lanes = shifts.map((shift) => {
-    const id = `${shift.script.role}/${shift.script.id}`;
+    const id = shiftIdOf(shift);
     // Only signals another Shift reaches count as partners; one's own signal is not a sync.
     const partners = new Set(
       [...emitters].filter(([, by]) => by.some((x) => x !== id)).map(([name]) => name),
@@ -410,6 +472,8 @@ async function runWorld(
       ),
       waiting: undefined as string | undefined,
       outcome: undefined as ShiftOutcome | undefined,
+      /** Turns a crowd member waits before it arrives (seeded, D52). */
+      arrival: shift.member?.arrival ?? 0,
     };
   });
   const reached = new Map<string, { by: string; tick: number }>();
@@ -418,6 +482,11 @@ async function runWorld(
     let moved = false;
     for (const lane of lanes) {
       if (lane.outcome) continue;
+      if (lane.arrival > 0) {
+        lane.arrival--;
+        moved = true;
+        continue;
+      }
       let resume: ShiftResume;
       if (lane.waiting) {
         const hit = reached.get(lane.waiting);
@@ -523,13 +592,20 @@ export async function runScripts(
   const startedAt = now();
   events.emit('run:start', { runId, scripts: shifts.map((s) => s.script.id), startedAt });
 
-  // Every Script names a driver; only web exists today, so one driver serves the Run.
-  const driver =
-    options.driver ??
-    (await createDriver('web', {
-      headless: run.headless,
-      ...(options.launch ? { launch: options.launch } : {}),
-    }));
+  // One driver per kind the Run's Scripts name (web for screens, http for crowds, D52).
+  const drivers = new Map<string, Driver>();
+  const owned: Driver[] = [];
+  for (const kind of [...new Set(shifts.map((x) => x.script.driver))].sort()) {
+    if (kind === 'web' && options.driver) drivers.set(kind, options.driver);
+    else {
+      const d = await createDriver(kind, {
+        headless: run.headless,
+        ...(options.launch ? { launch: options.launch } : {}),
+      });
+      drivers.set(kind, d);
+      owned.push(d);
+    }
+  }
   const results: ShiftResult[] = [];
   const findings: Finding[] = [];
   const needsLook: NeedsLook[] = [];
@@ -592,7 +668,7 @@ export async function runScripts(
   const shiftArgs = (shift: PreparedShift): ShiftArgs => ({
     shift,
     project,
-    driver,
+    driver: drivers.get(shift.script.driver) as Driver,
     baseUrl,
     runId,
     runDir,
@@ -615,12 +691,12 @@ export async function runScripts(
     // own single-role world.
     for (const world of worlds) {
       await resetState(config, baseUrl, limiter);
-      await driver.resetApp();
+      for (const d of drivers.values()) await d.resetApp();
       events.emit('world:start', {
         runId,
         world: world.id,
         ...(world.day ? { day: world.day } : {}),
-        shifts: world.shifts.map((x) => `${x.script.role}/${x.script.id}`),
+        shifts: world.shifts.map(shiftIdOf),
       });
       const outcomes = await runWorld(world.shifts, shiftArgs, (name) =>
         checkpoint(world.id, name),
@@ -634,7 +710,7 @@ export async function runScripts(
       }
     }
   } finally {
-    if (!options.driver) await driver.close();
+    for (const d of owned) await d.close();
   }
 
   const result: RunResult = {
@@ -659,7 +735,7 @@ export async function runScripts(
     worlds: worlds.map((w) => ({
       id: w.id,
       ...(w.day ? { day: w.day } : {}),
-      shifts: w.shifts.map((x) => `${x.script.role}/${x.script.id}`),
+      shifts: w.shifts.map(shiftIdOf),
     })),
   };
   await writeRunOutputs(runDir, result);
@@ -723,8 +799,8 @@ async function* runShift(
 ): AsyncGenerator<ShiftYield, ShiftOutcome, ShiftResume> {
   const { shift, driver, runId, runDir, events } = args;
   const { script } = shift;
-  const shiftId = `${script.role}/${script.id}`;
-  const shiftDir = join(runDir, 'shifts', safeName(`${script.role}--${script.id}`));
+  const shiftId = shiftIdOf(shift);
+  const shiftDir = join(runDir, 'shifts', safeName(shiftId.replace('/', '--')));
   const rel = (p: string) => relative(runDir, p).replaceAll('\\', '/');
   const secrets = collectSecrets(shift.data);
   const day = script.day ? args.project.days.get(script.day) : undefined;
@@ -1119,6 +1195,7 @@ async function* runShift(
       scriptStatus: script.status,
       ...(script.day ? { day: script.day } : {}),
       seed: script.seed,
+      ...(shift.member ? { member: shift.member.n } : {}),
       status: shiftStatus,
       steps,
       traces,

@@ -1,3 +1,4 @@
+export * from './http/driver.js';
 export * from './registry.js';
 export * from './types.js';
 export * from './web/capture.js';

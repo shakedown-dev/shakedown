@@ -80,6 +80,19 @@ export function toDriverAction(
       return step.target
         ? { kind: 'waitFor', target: step.target, state: step.state ?? 'visible' }
         : undefined;
+    case 'request':
+      return {
+        kind: 'request',
+        method: step.method,
+        location: resolve(step.path),
+        ...(step.form
+          ? { form: Object.fromEntries(Object.entries(step.form).map(([k, v]) => [k, resolve(v)])) }
+          : {}),
+        ...(step.json !== undefined
+          ? { json: JSON.parse(resolve(JSON.stringify(step.json))) }
+          : {}),
+        ...(step.status !== undefined ? { expectStatus: step.status } : {}),
+      };
     default:
       return undefined;
   }

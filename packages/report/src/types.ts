@@ -43,6 +43,8 @@ export interface ShiftResult {
   scriptStatus: 'draft' | 'approved' | 'rejected';
   day?: string;
   seed: number;
+  /** A crowd member's number (D52); the Shift id is "<role>#<n>/<script>". */
+  member?: number;
   status: 'passed' | 'failed' | 'stopped';
   steps: StepResult[];
   /** Playwright trace files for the Shift, relative to the Run directory. */

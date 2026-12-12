@@ -65,6 +65,20 @@ const WaitFor = z
 
 /** Marks a sync point as reached, so Shifts waiting for it may continue (D26). */
 const Signal = z.strictObject({ ...stepBase, action: z.literal('signal'), name: Id });
+/**
+ * An HTTP call to the app, for the `http` driver (crowd members, D52). A plain path on the
+ * Project's base URL; cookies are kept per Shift. `status` is the expected response status
+ * (default: any 2xx or 3xx). Values may use `${data.*}` and `${member.*}`.
+ */
+const Request = z.strictObject({
+  ...stepBase,
+  action: z.literal('request'),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
+  path: z.string().startsWith('/'),
+  form: z.record(z.string(), z.string()).optional(),
+  json: z.unknown().optional(),
+  status: z.number().int().min(100).max(599).optional(),
+});
 const Expect = z
   .strictObject({
     ...stepBase,
@@ -108,6 +122,7 @@ export const ScriptStep = z.discriminatedUnion('action', [
   WaitFor,
   Signal,
   Expect,
+  Request,
 ]);
 export type ScriptStep = z.infer<typeof ScriptStep>;
 export const SCRIPT_ACTIONS = [
@@ -118,13 +133,15 @@ export const SCRIPT_ACTIONS = [
   'waitFor',
   'signal',
   'expect',
+  'request',
 ] as const;
 
 /**
- * Which driver performs a Script. One engine, many surfaces: only `web` exists today;
- * the others arrive with the devices track and plug into the same Runner.
+ * Which driver performs a Script. One engine, many surfaces: `web` (a browser) and `http`
+ * (plain HTTP calls, for crowd members) exist today; the others arrive with the devices track
+ * and plug into the same Runner.
  */
-export const DriverKind = z.enum(['web', 'android', 'ios', 'windows', 'macos']);
+export const DriverKind = z.enum(['web', 'http', 'android', 'ios', 'windows', 'macos']);
 export type DriverKind = z.infer<typeof DriverKind>;
 
 /** A Day compiled into exact, replayable steps for one Role. */

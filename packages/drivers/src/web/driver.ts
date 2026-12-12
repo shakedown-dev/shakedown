@@ -213,6 +213,8 @@ export class WebSession implements DriverSession {
         case 'waitFor':
           await locate(page, action.target).waitFor({ state: action.state, timeout });
           break;
+        case 'request':
+          return { ok: false, error: 'A request step needs driver: http.' };
       }
       return { ok: true };
     } catch (e) {
