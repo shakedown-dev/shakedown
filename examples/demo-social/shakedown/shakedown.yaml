@@ -13,4 +13,13 @@ reset:
 run:
   screenshots: issues
   evidence: failures
-data: { users: { follower: { username: "follower${member.n}", password: demo-follower }, moderator: { username: mod1, password: demo-mod }, page_admin: { username: admin1, password: demo-admin }, creator: { username: creator1, password: demo-creator } } }
+data:
+  {
+    users:
+      {
+        follower: { username: "follower${member.n}", password: demo-follower },
+        moderator: { username: mod1, password: demo-mod },
+        page_admin: { username: admin1, password: demo-admin },
+        creator: { username: creator1, password: demo-creator },
+      },
+  }
