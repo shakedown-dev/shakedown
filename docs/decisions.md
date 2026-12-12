@@ -723,3 +723,43 @@ Answers the Phase 3 question on healing baselines.
 Considered: committing baselines to the repo (noisy diffs on every UI change, and stale the
 moment the base branch moves) and treating every missing element as drift when there is no
 baseline (would hide real breakage behind a healing proposal).
+
+## D49. The Recorder, developer version (2026-12-12)
+
+Implements S11.
+
+- **Driver-neutral capture:** drivers gain an optional `captureHuman(options, listener)` and a
+  `humanCapture` capability. Events are neutral (`click`, `fill`, `select`, `check`, `open`,
+  `stop`) with an `ElementTarget`, the accessibility info around it (role, name, label,
+  landmark, heading) and the screen tree right before the event. The web adapter injects a
+  capture script and a toolbar (open shadow root, `aria-hidden`, so the structured tree and
+  Scripts never see it) into every main-frame document and reports through a page binding.
+  Targets follow the Runner's priority: `data-testid`, else a role + accessible name that is
+  unique on the page, else none (replay then refuses that step and says to add a test id).
+- **Order and attribution without timers:** a text field reports when the next thing happens
+  (not on blur), and each event carries the tree taken in the capture phase, before the app
+  handles it. Step k's screen diff is the tree before step k+1 minus the tree before step k,
+  so attribution is exact however fast the person acts. Focus changes are dropped from diffs.
+- **Secrets:** the page never sends a secret field's value (password, one-time code, card
+  fields, `data-secret`, names like "password" or "token"); the driver drops one if a page
+  script sent it anyway; the Recorder stores a `${data.*}` reference instead and scrubs known
+  secrets from every value and diff. A typed value equal to a string in the Project's `data`
+  is stored as its reference, so replays use seeded accounts.
+- **Format:** `kind: Recording` YAML in `<spec>/recordings/` (reviewable like every spec file):
+  `steps` (action, target, value, context, `at`, `screen`), `checks` (marked values) and
+  `observed` (values that appeared, context only, at most 8 per step). Citation kind
+  `recording` (`<recording id>#<check id>`); `validate` and `submit_day` check it exists.
+- **Replay** is deterministic (no AI): one Day step per recorded step, expectations cited to
+  the recording, a Script whose `expect` steps name them. Both drafts. `recording replay`
+  verifies 10 times. Measured on the pharmacy cashier sale: 10/10 identical in 5.1 s.
+- **Teach / extend:** `get_brief` takes `recordings: [ids]` for plan (1.2.0), compile (1.2.0)
+  and the new `extend` brief (1.0.0); `plan_context` and `compile_context` list a Role's
+  recordings. `get_recording` returns a compact form (pharmacy cashier sale: 2,793 characters,
+  ≈ 698 tokens, against 7,070 for the file).
+- The committed teaching example `examples/demo-pharmacy/<spec>/recordings/cashier-sale.yaml`
+  was produced by the Recorder driven by a scripted session (`apps/cli/test/record.test.ts`,
+  `WRITE_RECORDING_FIXTURE=1`), and says so in `recordedBy`.
+
+Considered: recording raw Playwright codegen output (coordinates and text selectors, no
+accessibility context, no marked checks) and reading the screen after a fixed settle delay
+(fast actions mix effects between steps; it failed in tests).

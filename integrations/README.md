@@ -23,7 +23,7 @@ Use `examples/demo-marketplace` (it has Days and Scripts) and its dev server
 (`pnpm --filter @shakedown-dev/demo-marketplace dev`, port 4320).
 
 1. Add the MCP server and the rules file as in the table, in `examples/demo-marketplace`.
-2. Start the agent there and ask: *"Which Shakedown tools do you have?"* Expect 32 tools,
+2. Start the agent there and ask: *"Which Shakedown tools do you have?"* Expect 35 tools,
    including `run_affected`, `heal_script` and `request_approval`.
 3. Ask: *"Raise the flat shipping fee to 5.99."* Expect the agent to call `run_affected`
    after the change without being told (the rules file), and the result to name

@@ -3,6 +3,7 @@ import type { ToolDefinition } from '@shakedown-dev/core';
 import { DISCOVERY_TOOLS } from '@shakedown-dev/discovery';
 import { HEALER_TOOLS } from '@shakedown-dev/healer';
 import { PLANNER_TOOLS } from '@shakedown-dev/planner';
+import { RECORDER_TOOLS } from '@shakedown-dev/recorder';
 import { PROJECT_TOOLS } from './tools/project.js';
 import { REVIEW_TOOLS } from './tools/review.js';
 import { SCREEN_TOOLS } from './tools/screen.js';
@@ -16,6 +17,7 @@ export function allTools(): ToolDefinition<never>[] {
     ...PROJECT_TOOLS,
     ...DISCOVERY_TOOLS,
     ...PLANNER_TOOLS,
+    ...RECORDER_TOOLS,
     ...SCREEN_TOOLS,
     ...COMPILER_TOOLS,
     ...HEALER_TOOLS,

@@ -60,6 +60,12 @@ export const compileContextTool = defineTool({
       lines.push(
         `No test account for ${role} yet. If the app needs a sign-in, find the seeded test account in the repo and call set_test_account.`,
       );
+    const recs = [...project.recordings.values()].filter((r) => r.recording.role === role);
+    if (recs.length)
+      lines.push(
+        '',
+        `recordings of ${role} (reuse their targets; get_recording): ${recs.map((r) => r.recording.id).join(', ')}`,
+      );
     lines.push(
       '',
       existing
@@ -233,12 +239,18 @@ export const COMPILER_TOOLS = [compileContextTool, setTestAccountTool, submitScr
 
 export const COMPILE_BRIEF: Brief = {
   id: 'compile',
-  version: '1.1.0',
+  version: '1.2.0',
   title: 'Compile a Day into a Script',
   goal: 'Walk the Day once in the running app and write a Script: exact, replayable typed steps with stable targets and checks of the outcomes the Day expects. The deterministic engine runs it from then on, with no AI.',
-  inputs: [],
+  inputs: [
+    {
+      name: 'recordings',
+      description: 'Recordings of this Role (worked examples): their targets are known to work.',
+    },
+  ],
   steps: [
     'Pick a Day without a Script (next_task names one) and call `compile_context`.',
+    "If `compile_context` lists recordings of the Role, read them with `get_recording`: reuse their steps and targets where the Day follows the same flow, and walk only what they don't cover.",
     'If the role signs in and has no test account in data, find the seeded test account in the repo (seed data, fixtures, README) and call `set_test_account`.',
     '`app_start` if needed and `app_reset` for a clean world, then `screen_open` with name = the role and the start path.',
     'Do the Day with `screen_act`, several actions per call. Each result lists the stable target of every action and one diff of what changed; use `screen_query` to find a value. Avoid repeated `screen_look`.',

@@ -14,6 +14,7 @@ import {
 } from '@shakedown-dev/core';
 import { PRODUCT_MAP_FILE } from '@shakedown-dev/discovery';
 import { writePlaywrightExport } from '@shakedown-dev/export';
+import { recordingsText } from '@shakedown-dev/recorder';
 import { formatAgentReport, type RunResult, toAgentReport } from '@shakedown-dev/report';
 import {
   RunSetupError,
@@ -134,13 +135,26 @@ export const getBriefTool = defineTool({
   name: 'get_brief',
   title: 'Get a task brief',
   description:
-    'Returns a task brief by id (discover, plan, compile) with its steps, rules and output format.',
+    'Returns a task brief by id (discover, plan, compile, extend) with its steps, rules and output format. Pass recording ids to plan, compile or extend from how a person really used the app.',
   phase: 'setup',
   readOnly: true,
-  input: z.strictObject({ id: z.enum(['discover', 'plan', 'compile']) }),
+  input: z.strictObject({
+    id: z.enum(['discover', 'plan', 'compile', 'extend']),
+    recordings: z.array(Id).optional().describe('recording ids to use as worked examples'),
+  }),
   async run(input, ctx) {
     currentTask(ctx).id = input.id;
-    return ok(renderTask(input.id));
+    if (!input.recordings?.length) {
+      if (input.id === 'extend')
+        return fail('The extend brief needs recordings: [ids] (see list_recordings).');
+      return ok(renderTask(input.id));
+    }
+    if (input.id === 'discover')
+      return fail('Recordings help plan, compile and extend, not discover.');
+    const { text, missing } = await recordingsText(ctx.specDir, { ids: input.recordings });
+    if (missing.length)
+      return fail(`Unknown recording(s): ${missing.join(', ')}. See list_recordings.`);
+    return ok(renderTask(input.id, { recordings: text }));
   },
 });
 

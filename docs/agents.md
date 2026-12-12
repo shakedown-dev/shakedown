@@ -72,6 +72,20 @@ compact record per issue:
 
 In the terminal: `shakedown run --affected [--base main]`.
 
+## Teach it with a recording
+
+Use the app once as a Role and let the agent learn from it:
+
+```sh
+shakedown record --role cashier          # a browser opens; "Check this" marks expected values
+shakedown recording replay cashier-1     # a Day + Script (drafts), verified 10 times
+```
+
+Then ask your agent to plan from it: it calls `get_recording` and `get_brief` with
+`recordings: [cashier-1]`, or the `extend` brief to grow it into busy days, edge cases and
+collisions. Values you marked are confirmed checks; everything else the screen showed is kept as
+context only. Nothing typed into a password or other secret field is stored.
+
 ## Approval stays human
 
 Agents can never approve a Day or Script. The agent calls `request_approval`, which records
