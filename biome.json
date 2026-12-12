@@ -60,9 +60,11 @@
       "includes": [
         "packages/spec/**",
         "packages/core/**",
+        "packages/drivers/**",
         "packages/runner/**",
         "packages/invariants/**",
-        "packages/report/**"
+        "packages/report/**",
+        "packages/export/**"
       ],
       "linter": {
         "rules": {
@@ -82,7 +84,8 @@
                   "openai": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
                   "@google/genai": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
                   "ai": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
-                  "langchain": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md)."
+                  "langchain": "No LLM in the run loop: deterministic packages must not import AI packages or LLM SDKs (see CLAUDE.md).",
+                  "@shakedown-dev/perception": "No AI perception in the run loop: the perception layer is for AI packages only (see CLAUDE.md)."
                 }
               }
             }

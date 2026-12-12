@@ -13,9 +13,24 @@ const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 export const DETERMINISTIC = [
   '@shakedown-dev/spec',
   '@shakedown-dev/core',
+  '@shakedown-dev/drivers',
   '@shakedown-dev/runner',
   '@shakedown-dev/invariants',
   '@shakedown-dev/report',
+  '@shakedown-dev/export',
+];
+
+/**
+ * The perception layer (token-efficient views of a screen) exists for AI packages only. The
+ * Runner and every other deterministic package must never use it, even though it holds no
+ * model calls itself. Only these packages may depend on it.
+ */
+export const PERCEPTION = '@shakedown-dev/perception';
+export const PERCEPTION_USERS = [
+  '@shakedown-dev/discovery',
+  '@shakedown-dev/compiler',
+  '@shakedown-dev/healer',
+  '@shakedown-dev/recorder',
 ];
 
 export const AI_PACKAGES = [
@@ -44,7 +59,8 @@ const LLM_SDK = [
   /^@aws-sdk\/client-bedrock/,
 ];
 
-const forbidden = (name: string) => AI_PACKAGES.includes(name) || LLM_SDK.some((r) => r.test(name));
+const forbidden = (name: string) =>
+  AI_PACKAGES.includes(name) || name === PERCEPTION || LLM_SDK.some((r) => r.test(name));
 
 interface Pkg {
   name: string;
@@ -149,9 +165,29 @@ describe('package boundaries: no LLM in the run loop', () => {
     });
   }
 
+  it('only AI packages that look at screens may depend on perception', () => {
+    const violations: string[] = [];
+    for (const pkg of pkgs.values()) {
+      if (pkg.name === PERCEPTION || PERCEPTION_USERS.includes(pkg.name)) continue;
+      if (pkg.deps.includes(PERCEPTION)) violations.push(`${pkg.name} depends on ${PERCEPTION}`);
+      for (const file of sourceFiles(pkg.dir)) {
+        if (file.endsWith('boundaries.test.ts')) continue;
+        for (const m of readFileSync(file, 'utf8').matchAll(IMPORT_RE)) {
+          if (bareName(m[1] ?? m[2] ?? m[3] ?? '') === PERCEPTION) violations.push(file);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   it('the checker catches a forbidden import', () => {
-    const sample = "import { x } from '@shakedown-dev/models';\nconst a = await import('openai');";
+    const sample =
+      "import { x } from '@shakedown-dev/models';\nconst a = await import('openai');\nimport { t } from '@shakedown-dev/perception/tree';";
     const found = [...sample.matchAll(IMPORT_RE)].map((m) => bareName(m[1] ?? m[2] ?? ''));
-    expect(found.filter(forbidden)).toEqual(['@shakedown-dev/models', 'openai']);
+    expect(found.filter(forbidden)).toEqual([
+      '@shakedown-dev/models',
+      'openai',
+      '@shakedown-dev/perception',
+    ]);
   });
 });
