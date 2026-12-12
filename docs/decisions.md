@@ -351,3 +351,24 @@ Run with `npx playwright test -c e2e/shakedown`. The base URL can be overridden 
 `SHAKEDOWN_BASE_URL`. Sync points become annotations (skipped waits are noted, D26). Rejected
 Scripts and Scripts for non-web drivers are skipped with a reason. Exported files don't carry
 the target check or rate limit; they only target the Project's own base URL.
+
+### S10. Agent-first AI: your coding agent does the reasoning
+
+Every AI step (Discovery, planning, compiling, later healing and triage) is split into
+deterministic **tools** (scan the repo, start the app, read the screen compactly, try actions,
+validate output against the schemas, save files) and a **task brief** (instructions plus the
+expected output schema).
+
+- **Agent-hosted (default, free):** the developer's own coding agent (Claude Code,
+  Antigravity, Cursor, Codex and others) reads the brief, calls the tools through MCP, reasons
+  with its own model and login, and submits the result, which Shakedown validates and saves.
+  In this mode Shakedown makes no model calls and never touches credentials.
+- **Built-in (optional, bring your own API key):** the same briefs and tools, run by
+  Shakedown's own loop with an API key, for headless use such as CI, schedules and the PR bot.
+  Subscription or OAuth tokens are never supported.
+- **Runs never need AI:** compiled Scripts run with zero tokens everywhere.
+
+Why: a free path for every developer who already pays for a coding agent, no routing through
+anyone's subscription credentials, and zero model cost for Shakedown itself. Token efficiency
+now protects the user's own quota, so Shakedown measures the size of everything it returns
+to the agent.
