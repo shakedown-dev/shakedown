@@ -83,19 +83,16 @@ describe('Studio report', () => {
   });
 });
 
-describe('Studio review buttons', () => {
-  const form = async (html: string) => {
-    const token = /name="token" value="([0-9a-f]+)"/.exec(html)?.[1] ?? '';
-    return token;
-  };
-  const post = (body: Record<string, string>, headers: Record<string, string> = {}) =>
-    fetch(`${studio.url}/api/review`, {
-      method: 'POST',
-      redirect: 'manual',
-      headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
-      body: new URLSearchParams(body).toString(),
-    });
+const form = async (html: string) => /name="token" value="([0-9a-f]+)"/.exec(html)?.[1] ?? '';
+const post = (body: Record<string, string>, headers: Record<string, string> = {}) =>
+  fetch(`${studio.url}/api/review`, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+    body: new URLSearchParams(body).toString(),
+  });
 
+describe('Studio review buttons', () => {
   it('shows approve and reject buttons as the git user', async () => {
     const html = await (await fetch(studio.url)).text();
     expect(html).toContain('Approve Script');
@@ -138,6 +135,49 @@ describe('Studio review buttons', () => {
     expect(
       await readFile(join(repo, PRODUCT.specDir, 'days', 'busy-evening.yaml'), 'utf8'),
     ).toContain('rejectionReason: too long');
+  });
+});
+
+describe('Studio business rules', () => {
+  it('lists invariants with their state, and confirms an unconfirmed one as the git user', async () => {
+    const file = join(repo, PRODUCT.specDir, 'invariants', 'prices-positive.yaml');
+    await writeFile(
+      file,
+      [
+        'kind: Invariant',
+        'version: 1',
+        'id: prices-positive',
+        'description: Every product has a positive price',
+        'probe: { type: http, method: GET, path: /api/stock, select: products }',
+        'assert:',
+        '  every: { field: priceCents, op: gt, value: 0 }',
+        'checkpoints: [end]',
+        '',
+      ].join('\n'),
+    );
+    const html = await (await fetch(studio.url)).text();
+    expect(html).toContain('id="invariants"');
+    expect(html).toContain('id="invariant-stock-non-negative"');
+    expect(html).toContain('Confirm rule');
+    const token = await form(html);
+    const r = await post(
+      { token, kind: 'Invariant', id: 'prices-positive', action: 'confirm' },
+      { origin: studio.url },
+    );
+    expect(r.status).toBe(303);
+    expect(r.headers.get('location')).toBe('/#invariants');
+    expect(await readFile(file, 'utf8')).toMatch(
+      /confirmedBy: Studio Tester <tester@example.test>\nconfirmedAt: \S+/,
+    );
+    // Without the token: refused, as for every review.
+    expect(
+      (
+        await post(
+          { kind: 'Invariant', id: 'prices-positive', action: 'confirm' },
+          { origin: studio.url },
+        )
+      ).status,
+    ).toBe(403);
   });
 });
 

@@ -1,6 +1,18 @@
 import type { ApprovalRequest, LoadedProject } from '@shakedown-dev/core';
-import type { RunResult, ShiftResult, StepResult } from '@shakedown-dev/report';
-import { type Day, expectationState, PRODUCT, type TestLink } from '@shakedown-dev/spec';
+import {
+  type AgentIssue,
+  type RunResult,
+  type ShiftResult,
+  type StepResult,
+  toAgentReport,
+} from '@shakedown-dev/report';
+import {
+  type Day,
+  expectationState,
+  invariantState,
+  PRODUCT,
+  type TestLink,
+} from '@shakedown-dev/spec';
 
 /** Server-rendered pages. Everything from files or the app is escaped. */
 
@@ -30,7 +42,7 @@ img.shot{max-width:min(100%,40rem);border:1px solid var(--line);border-radius:.3
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6rem}.stat{font-size:1.5rem;font-weight:700}
 button{font:inherit;padding:.4rem .8rem;border-radius:.35rem;border:0;background:#111827;color:#fff;cursor:pointer}
 #log li{margin:.15rem 0}form.inline{display:inline-flex;gap:.3rem;margin:0 .3rem}form.inline input{font:inherit;font-size:.85rem;padding:.2rem .4rem;border:1px solid var(--line);border-radius:.3rem}
-button.approve{background:var(--ok)}button.reject{background:#fff;color:var(--bad);border:1px solid var(--bad)}.review{margin:.3rem 0}`;
+ul.steps{margin:.2rem 0;padding-inline-start:1.2rem;font-size:.85rem}button.approve{background:var(--ok)}button.reject{background:#fff;color:var(--bad);border:1px solid var(--bad)}.review{margin:.3rem 0}`;
 
 export function page(title: string, body: string, script = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -52,6 +64,60 @@ const ICON: Record<string, string> = {
 function confirmButton(day: string, expectation: string, ui: ReviewUi | undefined): string {
   if (!ui?.reviewer.ok) return '';
   return `<form method="post" action="/api/review" class="inline"><input type="hidden" name="token" value="${esc(ui.token)}"><input type="hidden" name="kind" value="Day"><input type="hidden" name="id" value="${esc(day)}"><input type="hidden" name="expectation" value="${esc(expectation)}"><input type="hidden" name="action" value="confirm"><button class="approve" title="as ${esc(ui.reviewer.name)}: the expected value is right">Confirm</button></form>`;
+}
+
+function confirmInvariantButton(id: string, ui: ReviewUi | undefined): string {
+  if (!ui?.reviewer.ok) return '';
+  return `<form method="post" action="/api/review" class="inline"><input type="hidden" name="token" value="${esc(ui.token)}"><input type="hidden" name="kind" value="Invariant"><input type="hidden" name="id" value="${esc(id)}"><input type="hidden" name="action" value="confirm"><button class="approve" title="as ${esc(ui.reviewer.name)}: this rule is right; its failures become Findings">Confirm rule</button></form>`;
+}
+
+/**
+ * Business rules (D50) with their state, where they are checked, and the latest Run's result
+ * per check: the broken ones say what broke and the steps just before (or the bisect step).
+ */
+function invariantsSection(
+  project: LoadedProject,
+  run: RunResult | undefined,
+  issues: AgentIssue[],
+  ui: ReviewUi | undefined,
+): string {
+  const all = [...project.invariants.values()].sort((a, b) => a.id.localeCompare(b.id));
+  if (!all.length) return '';
+  const cards = all.map((inv) => {
+    const state = invariantState(inv);
+    const source =
+      state === 'cited'
+        ? `${inv.source?.kind}: ${inv.source?.ref}`
+        : state === 'confirmed'
+          ? `confirmed by ${inv.confirmedBy}`
+          : 'no source and nobody confirmed it: a failure is "Needs a look"';
+    const checks = (run?.invariants ?? []).filter((c) => c.id === inv.id);
+    const rows = checks
+      .map((c) => {
+        const issue = issues.find(
+          (i) =>
+            i.invariant?.id === c.id &&
+            i.invariant.checkpoint === c.checkpoint &&
+            i.invariant.world === c.world,
+        );
+        const status = c.status === 'error' ? 'failed' : c.status;
+        const detail = issue
+          ? `<br>${esc(issue.summary)}${
+              issue.invariant?.firstBroken
+                ? ''
+                : issue.invariant?.before?.length
+                  ? `<br><span class="muted">just before:</span><ul class="steps">${issue.invariant.before.map((b) => `<li>${esc(b)}</li>`).join('')}</ul><span class="muted">exact step: <code>${PRODUCT.bin} run ${PRODUCT.specDir} ${esc(c.world)} --bisect</code></span>`
+                  : ''
+            }${c.evidence && run ? ` · <a href="/evidence/${esc(run.runId)}/${esc(c.evidence)}">probe answer</a>` : ''}`
+          : '';
+        return `<tr><td class="${status}">${ICON[status] ?? ''} ${esc(c.status)}</td><td>${esc(c.checkpoint)}${c.tick !== undefined ? ` <span class="muted">tick ${c.tick}</span>` : ''}</td><td>${esc(c.world)}${detail}</td></tr>`;
+      })
+      .join('');
+    return `<div class="card${checks.some((c) => c.status === 'failed' || c.status === 'error') ? ' finding' : checks.some((c) => c.status === 'needs-look') ? ' look' : ''}" id="invariant-${esc(inv.id)}"><h3>${esc(inv.id)}</h3><p>${esc(inv.description)}</p>
+<p><span class="chip ${state === 'unconfirmed' ? 'draft' : 'static'}" title="${esc(source)}">${esc(state)}</span><span class="muted">${esc(source)} · checked at ${inv.checkpoints.map(esc).join(', ')}</span>${state === 'unconfirmed' ? confirmInvariantButton(inv.id, ui) : ''}</p>
+${rows ? `<table><tr><th>Result</th><th>Checkpoint</th><th>World</th></tr>${rows}</table>` : '<p class="muted">Not checked in the latest Run.</p>'}</div>`;
+  });
+  return `<h2 id="invariants">Business rules</h2><p class="muted">Invariants are checked after sync points and at the end of each Day. A cited or confirmed rule fails the Run when broken; an unconfirmed one is only "Needs a look".</p>${cards.join('')}`;
 }
 
 function expectationChips(day: Day, step: Day['steps'][number], ui: ReviewUi | undefined): string {
@@ -177,6 +243,7 @@ export function reportPage(
   const links = allSteps.flatMap((s) => s.testLinks);
   const roles = [...new Set(days.flatMap((d) => d.roles))].sort();
   const findings = run?.findings ?? [];
+  const issues = run ? toAgentReport(run, { project }).issues : [];
   const parts: string[] = [];
   parts.push(
     `<h1>${esc(project.config?.name ?? 'Project')}</h1><p class="muted">${esc(project.config?.baseUrl ?? '')}</p>`,
@@ -226,13 +293,15 @@ export function reportPage(
   }
   if (findings.length) {
     parts.push('<h2>Findings</h2>');
-    for (const f of findings) {
+    for (const [n, f] of findings.entries()) {
       const shift = run?.shifts.find((s) => s.id === f.shift);
       const step = shift?.steps.find((s) => s.id === f.stepId);
-      parts.push(`<div class="card finding"><h3>${esc(f.title)}</h3><p><span class="chip gap">${esc(f.severity)}</span><span class="chip">${esc(f.kind)}</span></p><p>${esc(f.message)}</p>
+      const summary = issues.find((i) => i.ref === `F${n + 1}`)?.summary;
+      parts.push(`<div class="card finding"><h3>${esc(f.title)}</h3><p><span class="chip gap">${esc(f.severity)}</span><span class="chip">${esc(f.kind)}</span></p>${summary ? `<p>${esc(summary)}</p>` : ''}<p class="muted">${esc(f.message)}</p>
 ${step && run ? evidenceLinks(run.runId, step) : ''}${step?.evidence.screenshot && run ? `<br><img class="shot" alt="screenshot of the failing step" src="/evidence/${esc(run.runId)}/${esc(step.evidence.screenshot)}">` : ''}</div>`);
     }
   }
+  parts.push(invariantsSection(project, run, issues, ui));
   for (const role of roles) {
     parts.push(`<h2>${esc(role)}</h2>`);
     for (const d of days.filter((x) => x.roles.includes(role)))

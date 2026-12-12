@@ -6,6 +6,7 @@ import { extname, join, relative, resolve, sep } from 'node:path';
 import {
   approve,
   confirmExpectations,
+  confirmInvariant,
   findReviewTarget,
   gitUser,
   loadProject,
@@ -194,6 +195,26 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
       const kind = form.get('kind');
       const id = form.get('id') ?? '';
       const action = form.get('action');
+      if (kind === 'Invariant' && action === 'confirm') {
+        // Confirming a rule that cites no source (D50): its failures become Findings.
+        const project = await loadProject(specDir);
+        const file = project.invariantFiles.get(id);
+        if (!file) {
+          res.writeHead(404, { 'content-type': 'text/plain' });
+          return res.end(`No Invariant "${id}".`);
+        }
+        try {
+          await confirmInvariant(resolve(file), gitUser(options.repoRoot));
+        } catch (e) {
+          if (!(e instanceof ReviewError)) throw e;
+          return html(
+            409,
+            page('Not confirmed', `<p>${esc(e.message)}</p><p><a href="/">Back</a></p>`),
+          );
+        }
+        res.writeHead(303, { location: '/#invariants' });
+        return res.end();
+      }
       if (
         (kind !== 'Day' && kind !== 'Script') ||
         (action !== 'approve' && action !== 'reject' && action !== 'confirm') ||
