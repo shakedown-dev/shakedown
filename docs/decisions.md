@@ -335,3 +335,19 @@ The Runner no longer calls Playwright. It talks to `@shakedown-dev/drivers`:
 Considered: putting `expect` polling in each driver (duplicated, and could drift between
 surfaces) and exposing Playwright's `Page` through the interface (would make every other
 driver a Playwright imitation).
+
+## D32. Playwright export layout (2026-12-12)
+
+Implements S4. `shakedown export --playwright [dir] [scripts...] [--out e2e/shakedown]` writes:
+
+- one `<script>.spec.ts` per Script (one Role each), one `test.step` per Script step, with the
+  Script's `${data.*}` values kept as readable references into a `data` object;
+- `shakedown.fixture.ts`: the same pinned browser settings as a Run, the Shakedown
+  user-agent, a state reset once before each spec (a spec is a single-role Run, D25), the
+  fixed clock when configured, and the action/expect timeout;
+- `playwright.config.ts` with one worker, because every spec shares the app and resets it.
+
+Run with `npx playwright test -c e2e/shakedown`. The base URL can be overridden with
+`SHAKEDOWN_BASE_URL`. Sync points become annotations (skipped waits are noted, D26). Rejected
+Scripts and Scripts for non-web drivers are skipped with a reason. Exported files don't carry
+the target check or rate limit; they only target the Project's own base URL.

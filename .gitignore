@@ -16,3 +16,4 @@ playwright-report/
 Thumbs.db
 *.log
 packages/spec/schema/
+packages/export/test/.out/

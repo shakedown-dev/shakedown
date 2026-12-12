@@ -1,6 +1,7 @@
 import { SHAKEDOWN_VERSION } from '@shakedown-dev/core';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { Command, CommanderError, Option } from 'commander';
+import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { init, report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
@@ -100,6 +101,19 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .action(async (dir: string, scripts: string[], options: RunOptions) => {
       exitCode = await runCommand(dir, scripts, options, io);
     });
+
+  program
+    .command('export')
+    .description('export single-role Scripts as plain Playwright tests')
+    .argument('[dir]', 'folder with Shakedown files', 'shakedown')
+    .argument('[scripts...]', 'Script ids to export (default: all that are not rejected)')
+    .option('--playwright', 'write .spec.ts files that run with npx playwright test', false)
+    .option('--out <dir>', 'where to write the files', DEFAULT_EXPORT_DIR)
+    .action(
+      async (dir: string, scripts: string[], options: { playwright: boolean; out: string }) => {
+        exitCode = await exportCommand(dir, scripts, options, io);
+      },
+    );
 
   program
     .command('report')

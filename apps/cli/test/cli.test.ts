@@ -80,3 +80,31 @@ describe('other commands', () => {
     });
   });
 });
+
+describe('shakedown export', () => {
+  it('writes Playwright specs with a regenerate header', async () => {
+    const out = await mkdtemp(join(tmpdir(), 'shakedown-export-'));
+    const { io, out: lines } = captureIo();
+    const code = await createProgram(io).run([
+      'export',
+      'examples/demo-pharmacy/shakedown',
+      '--playwright',
+      '--out',
+      out,
+    ]);
+    expect(code).toBe(0);
+    expect(lines.join('\n')).toContain('cashier-bulk-sale.spec.ts');
+    expect(lines.join('\n')).toContain('Exported 3 spec(s)');
+    const { readFile } = await import('node:fs/promises');
+    const spec = await readFile(join(out, 'cashier-small-sale.spec.ts'), 'utf8');
+    expect(spec).toContain(
+      `// Regenerate with: shakedown export --playwright examples/demo-pharmacy/shakedown --out ${out}`,
+    );
+  });
+
+  it('asks for a format', async () => {
+    const { io, err } = captureIo();
+    expect(await createProgram(io).run(['export', 'examples/demo-pharmacy/shakedown'])).toBe(2);
+    expect(err[0]).toContain('--playwright');
+  });
+});

@@ -1,0 +1,38 @@
+{
+  "name": "@shakedown-dev/export",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Exports single-role Scripts as plain Playwright .spec.ts files that run with npx playwright test and no Shakedown runtime. Never calls an LLM.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/export"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
+  }
+}
