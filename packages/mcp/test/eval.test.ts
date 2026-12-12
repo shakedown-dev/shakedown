@@ -34,7 +34,7 @@ interface AnswerKey {
 }
 
 /** First-run budget for everything Shakedown returns to the agent, in estimated tokens. */
-const FIRST_RUN_BUDGET = 12_000; // measured ~6.2k (pharmacy) and ~7.2k (marketplace)
+const FIRST_RUN_BUDGET = 12_000; // measured ~7.2k (pharmacy) and ~6.2k (marketplace)
 
 const APPS = [
   { name: 'demo-pharmacy', start: startPharmacy },

@@ -53,3 +53,21 @@ batch of actions; images only when asked.
 The tools follow the same rules as a Run: only local, private or verified hosts; the Shakedown
 user-agent and rate limit; no CAPTCHA solving. `read_file` never returns secrets files, and
 every result is redacted. Agents can never approve a Day or Script: that is for humans.
+
+## Checking a first run with a real agent
+
+The automated eval replays recorded agent sessions (no model). To time a real first run on a
+subscription, with no API key:
+
+```sh
+pnpm build
+pnpm --filter @shakedown-dev/demo-marketplace dev           # terminal 1: app on :4320
+cd examples/demo-marketplace
+claude mcp add shakedown -- node <path-to-repo>/apps/cli/dist/bin.js mcp
+claude                                                       # then: "Shake down this app."
+```
+
+Time it from the prompt to the report. Afterwards `.shakedown/agent-ledger.jsonl` holds the size
+of everything Shakedown returned, by task, and `shakedown studio --open` shows the report. Then
+`node <path-to-repo>/apps/cli/dist/bin.js` runs everything again with no AI. Delete
+`examples/demo-marketplace/shakedown/` and `.shakedown/` to start over.
