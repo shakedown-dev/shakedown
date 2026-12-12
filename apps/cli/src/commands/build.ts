@@ -59,3 +59,36 @@ export async function build(options: BuildOptions, io: Io): Promise<number> {
   io.out(`  total ≈ $${cost.toFixed(4)}`);
   return result.stopped === 'done' ? 0 : 1;
 }
+
+/**
+ * `shakedown triage`: built-in mode for one task. Explains the latest Run's Findings with the
+ * triage brief and the user's API key; writes advisory notes (triage.json), never a result.
+ */
+export async function triageCommand(options: BuildOptions, io: Io): Promise<number> {
+  let provider: AnthropicProvider;
+  try {
+    provider = new AnthropicProvider();
+  } catch (e) {
+    if (e instanceof MissingApiKeyError) {
+      io.err(e.message);
+      io.err(
+        'Without a key, ask your coding agent instead: it reads the triage brief over MCP (get_brief { id: triage }).',
+      );
+      return 2;
+    }
+    throw e;
+  }
+  const model = options.model ?? DEFAULT_MODEL;
+  io.out(`Triage with ${model} (advisory notes only; the Run's result does not change).`);
+  const result = await runBuiltIn({
+    repoRoot: io.cwd,
+    provider,
+    model,
+    task: 'triage',
+    maxTurns: options.maxTurns ?? 30,
+    onTurn: (turn, _task, tools) =>
+      io.out(`  ${String(turn).padStart(3)} ${tools.join(', ') || '(done)'}`),
+  });
+  if (result.summary) io.out(result.summary);
+  return result.stopped === 'done' ? 0 : 1;
+}

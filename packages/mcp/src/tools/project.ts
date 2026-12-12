@@ -16,7 +16,13 @@ import { PRODUCT_MAP_FILE } from '@shakedown-dev/discovery';
 import { writePlaywrightExport } from '@shakedown-dev/export';
 import { collisionHints } from '@shakedown-dev/planner';
 import { recordingsText } from '@shakedown-dev/recorder';
-import { formatAgentReport, type RunResult, toAgentReport } from '@shakedown-dev/report';
+import {
+  formatAgentReport,
+  type RunResult,
+  readRun,
+  readTriage,
+  toAgentReport,
+} from '@shakedown-dev/report';
 import {
   RunSetupError,
   resetState,
@@ -155,11 +161,11 @@ export const getBriefTool = defineTool({
   name: 'get_brief',
   title: 'Get a task brief',
   description:
-    'Returns a task brief by id (discover, plan, compile, extend) with its steps, rules and output format. Pass recording ids to plan, compile or extend from how a person really used the app.',
+    'Returns a task brief by id (discover, plan, compile, extend, triage) with its steps, rules and output format. Pass recording ids to plan, compile or extend from how a person really used the app.',
   phase: 'setup',
   readOnly: true,
   input: z.strictObject({
-    id: z.enum(['discover', 'plan', 'compile', 'extend']),
+    id: z.enum(['discover', 'plan', 'compile', 'extend', 'triage']),
     recordings: z.array(Id).optional().describe('recording ids to use as worked examples'),
   }),
   async run(input, ctx) {
@@ -169,8 +175,8 @@ export const getBriefTool = defineTool({
         return fail('The extend brief needs recordings: [ids] (see list_recordings).');
       return ok(renderTask(input.id));
     }
-    if (input.id === 'discover')
-      return fail('Recordings help plan, compile and extend, not discover.');
+    if (input.id === 'discover' || input.id === 'triage')
+      return fail(`Recordings help plan, compile and extend, not ${input.id}.`);
     const { text, missing } = await recordingsText(ctx.specDir, { ids: input.recordings });
     if (missing.length)
       return fail(`Unknown recording(s): ${missing.join(', ')}. See list_recordings.`);
@@ -366,10 +372,12 @@ async function agentSummary(
 ): Promise<string> {
   if (format === 'human') return captureSummary(result, runDir, ctx.repoRoot);
   const project = await loadProject(ctx.specDir);
+  const triage = await readTriage(runDir);
   return formatAgentReport(
     toAgentReport(result, {
       project,
       runDir,
+      ...(triage ? { triage } : {}),
       cwd: ctx.repoRoot,
       specDir: relative(ctx.repoRoot, ctx.specDir).replaceAll('\\', '/') || '.',
     }),
@@ -483,7 +491,7 @@ async function latestRun(
   const ids = (await readdir(base).catch(() => [] as string[])).sort();
   const id = ids.at(-1);
   if (!id) return undefined;
-  const result = JSON.parse(await readFile(join(base, id, 'run.json'), 'utf8')) as RunResult;
+  const result = await readRun(join(base, id));
   return { dir: join(base, id), result };
 }
 

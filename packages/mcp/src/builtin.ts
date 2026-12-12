@@ -43,6 +43,11 @@ export interface BuiltInOptions {
   /** Reuse identical responses from .shakedown/model-cache. Default true. */
   cache?: boolean;
   onTurn?: (turn: number, task: string, tools: string[]) => void;
+  /**
+   * One task instead of the whole first run: `triage` explains the latest Run's Findings with
+   * the triage brief (advisory notes only, D55).
+   */
+  task?: 'triage';
 }
 
 export interface BuiltInResult {
@@ -73,6 +78,9 @@ export async function runBuiltIn(options: BuiltInOptions): Promise<BuiltInResult
       ? {}
       : { cache: new FileResponseCache(join(stateDir, 'model-cache')) }),
   });
+  // Tools that record who wrote something (e.g. triage notes) see built-in mode.
+  ctx.service('host', () => 'built-in');
+  if (options.task) currentTask(ctx).id = options.task;
   const tools = allTools();
   const specs = toolSpecs();
   const messages: ModelMessage[] = [
@@ -81,7 +89,10 @@ export async function runBuiltIn(options: BuiltInOptions): Promise<BuiltInResult
       content: [
         {
           type: 'text',
-          text: 'Shake down this app: call next_task and follow its briefs until every Day has a Script, then run them and report.',
+          text:
+            options.task === 'triage'
+              ? 'Triage the latest Run: call get_brief with id triage and follow it, then finish with a two-line summary.'
+              : 'Shake down this app: call next_task and follow its briefs until every Day has a Script, then run them and report.',
         },
       ],
     },

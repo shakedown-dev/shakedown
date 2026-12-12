@@ -18,7 +18,7 @@ import {
   reject,
 } from '@shakedown-dev/core';
 import { attachLive } from '@shakedown-dev/live';
-import type { RunResult } from '@shakedown-dev/report';
+import { type RunResult, readRun } from '@shakedown-dev/report';
 import { RunSetupError, runScripts } from '@shakedown-dev/runner';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { type LiveTarget, multiLivePage } from './live-page.js';
@@ -90,7 +90,7 @@ async function latestRun(stateDir: string): Promise<RunResult | undefined> {
   const ids = (await readdir(base).catch(() => [] as string[])).sort().reverse();
   for (const id of ids) {
     try {
-      return JSON.parse(await readFile(join(base, id, 'run.json'), 'utf8')) as RunResult;
+      return await readRun(join(base, id));
     } catch {
       // incomplete run folder: try the previous one
     }

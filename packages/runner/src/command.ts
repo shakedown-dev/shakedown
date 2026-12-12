@@ -1,7 +1,14 @@
 import { relative, resolve } from 'node:path';
 import type { RunEventBus } from '@shakedown-dev/core';
-import type { ApprovalChangesRecord, RunResult } from '@shakedown-dev/report';
+import {
+  type ApprovalChangesRecord,
+  type BisectRecord,
+  type RunResult,
+  toAgentReport,
+  writeBisect,
+} from '@shakedown-dev/report';
 import { PRODUCT } from '@shakedown-dev/spec';
+import { bisectInvariants } from './bisect.js';
 import { RunSetupError } from './errors.js';
 import { runScripts } from './run.js';
 import { verifyRuns } from './verify.js';
@@ -27,6 +34,11 @@ export interface CommandOptions {
   events?: RunEventBus;
   /** Live frames for the watcher (D53). Never changes a result. */
   frames?: boolean;
+  /**
+   * After a Run with a broken invariant in a multi-user Day, replay that Day with a probe after
+   * every tick to find the first breaking step (D56). Saved as bisect.json; cached.
+   */
+  bisect?: boolean;
 }
 
 const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
@@ -102,6 +114,9 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
       io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
   }
   const checks = run.invariants ?? [];
+  const invariantIssues = checks.some((x) => x.status !== 'passed')
+    ? toAgentReport(run).issues.filter((i) => i.invariant)
+    : [];
   if (checks.length) {
     io.out('');
     const shown = checks.filter((x) => x.status !== 'passed');
@@ -132,6 +147,22 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
         io.out(
           `      unconfirmed rule (no source, no human confirmed it): Needs a look, not a Finding. ${PRODUCT.bin} confirm invariant:${x.id}`,
         );
+      const issue = invariantIssues.find(
+        (i) =>
+          i.invariant?.id === x.id &&
+          i.invariant.checkpoint === x.checkpoint &&
+          i.invariant.world === x.world,
+      );
+      if (issue?.invariant?.firstBroken)
+        io.out(`      first broke after: ${issue.invariant.firstBroken}`);
+      else if (issue?.invariant?.before?.length) {
+        io.out('      just before:');
+        for (const b of issue.invariant.before) io.out(`        ${b}`);
+        if (icon === '✗' && !run.bisect)
+          io.out(
+            `      find the exact step: ${PRODUCT.bin} run ${PRODUCT.specDir} ${x.world} --bisect`,
+          );
+      }
       if (x.evidence) io.out(`      evidence: ${x.evidence}`);
     }
   }
@@ -164,6 +195,33 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
     `${verdict}${draft ? ' (draft)' : ''}${lookCount ? `, ${lookCount} need${lookCount === 1 ? 's' : ''} a look` : ''}  ${run.runId}`,
   );
   io.out(`  output: ${relative(io.cwd, runDir) || '.'}  (run.json, junit.xml)`);
+}
+
+/** Bisects every broken invariant of every multi-user world in a Run (D56). */
+async function bisectBroken(
+  run: RunResult,
+  options: Parameters<typeof runScripts>[0],
+  io: CommandIo,
+): Promise<BisectRecord[]> {
+  const broken = new Map<string, Set<string>>();
+  for (const c of run.invariants ?? []) {
+    if (c.status !== 'failed') continue;
+    const world = run.worlds?.find((w) => w.id === c.world);
+    if (!world?.day || world.shifts.length < 2) continue;
+    broken.set(world.day, (broken.get(world.day) ?? new Set()).add(c.id));
+  }
+  const out: BisectRecord[] = [];
+  for (const [day, ids] of broken) {
+    const { scripts: _s, ...rest } = options;
+    const started = performance.now();
+    const b = await bisectInvariants({ ...rest, day, invariants: [...ids] });
+    io.out(
+      `Bisect ${day}: ${b.cached ? 'cached result' : `replayed with a probe after every tick (${((performance.now() - started) / 1000).toFixed(1)} s)`}`,
+    );
+    out.push(...b.records);
+  }
+  if (out.length) io.out('');
+  return out;
 }
 
 /** `shakedown run`: returns the exit code (0 passed, 1 failed or unstable, 2 refused/setup error). */
@@ -211,6 +269,13 @@ export async function runCommand(
       return v.baseline.status === 'passed' ? 0 : 1;
     }
     const { result, runDir } = await runScripts(runnerOptions);
+    if (options.bisect) {
+      const records = await bisectBroken(result, runnerOptions, io);
+      if (records.length) {
+        await writeBisect(runDir, records);
+        result.bisect = records;
+      }
+    }
     summarize(result, runDir, io);
     return result.status === 'passed' ? 0 : 1;
   } catch (error) {

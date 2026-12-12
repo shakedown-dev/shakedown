@@ -1,6 +1,7 @@
 import { relative } from 'node:path';
 import type { LoadedProject } from '@shakedown-dev/core';
 import { PRODUCT } from '@shakedown-dev/core';
+import type { TriageFile, TriageNote } from './advisory.js';
 import { plainSummary, roleOf } from './summary.js';
 import type { RunResult, ShiftResult, StepResult } from './types.js';
 
@@ -52,6 +53,8 @@ export interface AgentIssue {
   repro: string;
   /** Folder with screenshot, DOM, logs; trace file. */
   evidence?: string;
+  /** Advisory triage (D55): never changes the result or the rule-based severity above. */
+  triage?: TriageNote & { by: TriageFile['by'] };
 }
 
 export interface AgentReport {
@@ -86,6 +89,8 @@ export interface AgentReportOptions {
   specDir?: string;
   /** How many of each Role's steps to show before a broken invariant (D56). Default 3. */
   recentSteps?: number;
+  /** Triage notes saved for this Run (triage.json), shown as advisory. */
+  triage?: TriageFile;
 }
 
 /**
@@ -316,7 +321,14 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
       issues.push(invariantIssue(c, `L${(run.needsLook ?? []).length + i + 1}`, 'needs-look'));
     });
 
-  for (const i of issues) i.summary = plainSummary(i);
+  for (const i of issues) {
+    i.summary = plainSummary(i);
+    const note =
+      options.triage?.runId === run.runId
+        ? options.triage.notes.find((n) => n.ref === i.ref)
+        : undefined;
+    if (note && options.triage) i.triage = { ...note, by: options.triage.by };
+  }
   return {
     status: run.status,
     mode: run.options.mode,
@@ -325,6 +337,19 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
     passed: run.shifts.filter((s) => s.status === 'passed').length,
     issues,
   };
+}
+
+function triageLines(i: AgentIssue): string[] {
+  const t = i.triage;
+  if (!t) return [];
+  const out = [`  triage (advisory, ${t.by}): ${t.explanation}`];
+  if (t.likelyCause) out.push(`    likely cause: ${t.likelyCause}`);
+  if (t.severityAdjustment !== 0 && t.adjustedSeverity)
+    out.push(
+      `    severity: ${i.severity} → ${t.adjustedSeverity} suggested (${t.reason ?? 'no reason'})`,
+    );
+  if (t.duplicateOf) out.push(`    same bug as ${t.duplicateOf}`);
+  return out;
 }
 
 /** The agent report as compact text: a header line, then a few lines per issue. */
@@ -347,6 +372,7 @@ export function formatAgentReport(r: AgentReport): string {
       if (i.likely.length) lines.push(`  look at: ${i.likely.join('; ')}`);
       lines.push(`  repro: ${i.repro}`);
       if (i.evidence) lines.push(`  evidence: ${i.evidence}`);
+      lines.push(...triageLines(i));
       lines.push(
         i.kind === 'finding'
           ? '  next: Roles acting at the same time broke this rule (every Shift may have passed). Fix the app so the rule holds under this interleaving; never weaken the rule.'
@@ -367,6 +393,7 @@ export function formatAgentReport(r: AgentReport): string {
     if (i.likely.length) lines.push(`  look at: ${i.likely.join('; ')}`);
     lines.push(`  repro: ${i.repro}`);
     if (i.evidence) lines.push(`  evidence: ${i.evidence}`);
+    lines.push(...triageLines(i));
     if (i.drift)
       lines.push(
         `  next: if the element was renamed or moved, heal the Script: heal_script { script: ${i.script}, step: ${i.step} }. If it is really gone, the app broke: fix the app.`,

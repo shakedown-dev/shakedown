@@ -15,7 +15,6 @@ import {
   RunEventBus,
   redact,
   ruleSeverity,
-  type Severity,
   userAgent,
   VerificationCache,
   type VerificationDeps,

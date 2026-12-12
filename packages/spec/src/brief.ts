@@ -23,7 +23,7 @@ export const Brief = z.strictObject({
   /** Tools the brief expects to be used; every name must exist in the tool registry. */
   tools: z.array(z.string().min(1)).min(1),
   output: z.strictObject({
-    kind: z.enum(['ProductMap', 'Day', 'Script', 'Project']),
+    kind: z.enum(['ProductMap', 'Day', 'Script', 'Project', 'TriageNotes']),
     /** The tool that validates and saves the result. */
     submitWith: z.string().min(1),
     /** A small, valid example in YAML. Domain-neutral. */

@@ -7,7 +7,7 @@ import { Command, CommanderError, Option } from 'commander';
 import { affectedRun } from './commands/affected.js';
 import { ciApprovalChanges } from './commands/approvals.js';
 import { baselinesRebuild } from './commands/baselines.js';
-import { build } from './commands/build.js';
+import { build, triageCommand } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { home } from './commands/home.js';
 import { init } from './commands/init.js';
@@ -31,6 +31,7 @@ export interface RunOptions {
   out?: string;
   baseUrl?: string;
   approvalChanges?: ApprovalChangesRecord;
+  bisect?: boolean;
 }
 
 /** Pluggable `run` so the CLI stays thin; the runner wires in here. */
@@ -78,6 +79,17 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .option('--max-turns <n>', 'safety cap on model turns', (v) => Number.parseInt(v, 10))
     .action(async (options: { model?: string; maxTurns?: number }) => {
       exitCode = await build(options, io);
+    });
+
+  program
+    .command('triage')
+    .description(
+      "built-in mode: explain the latest Run's Findings with your Anthropic API key (advisory, never changes pass/fail)",
+    )
+    .option('--model <id>', 'Claude model id (default claude-opus-5-5)')
+    .option('--max-turns <n>', 'safety cap on model turns', (v) => Number.parseInt(v, 10))
+    .action(async (options: { model?: string; maxTurns?: number }) => {
+      exitCode = await triageCommand(options, io);
     });
 
   program
@@ -182,6 +194,11 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     )
     .option('--live', "watch it in Studio's multi-window live view (same result as without)", false)
     .option('--open', 'with --live: open the live view in your browser', false)
+    .option(
+      '--bisect',
+      'when a business rule breaks in a multi-user Day: replay it to find the exact step that broke it',
+      false,
+    )
     .action(
       async (
         dir: string,

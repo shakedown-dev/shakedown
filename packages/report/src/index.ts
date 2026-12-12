@@ -1,3 +1,4 @@
+export * from './advisory.js';
 export * from './agent.js';
 export * from './junit.js';
 export * from './summary.js';

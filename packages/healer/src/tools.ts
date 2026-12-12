@@ -1,7 +1,7 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { defineTool, fail, lineDiff, loadProject, ok, type ToolContext } from '@shakedown-dev/core';
-import type { RunResult } from '@shakedown-dev/report';
+import { type RunResult, readRun } from '@shakedown-dev/report';
 import { RunSetupError, verifyRuns, warmDriver } from '@shakedown-dev/runner';
 import { Id, PRODUCT, Script, stripReview } from '@shakedown-dev/spec';
 import { parse, stringify } from 'yaml';
@@ -17,7 +17,7 @@ async function latestRun(ctx: ToolContext): Promise<{ dir: string; run: RunResul
   const ids = (await readdir(base).catch(() => [] as string[])).sort().reverse();
   for (const id of ids) {
     try {
-      const run = JSON.parse(await readFile(join(base, id, 'run.json'), 'utf8')) as RunResult;
+      const run = await readRun(join(base, id));
       return { dir: join(base, id), run };
     } catch {
       // an unfinished Run folder: try the previous one

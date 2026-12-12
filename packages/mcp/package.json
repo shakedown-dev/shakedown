@@ -43,6 +43,7 @@
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/select": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
+    "@shakedown-dev/triage": "workspace:*",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },

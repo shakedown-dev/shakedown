@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/triage",
   "version": "0.0.0",
   "private": true,
-  "description": "AI: explains Findings, adjusts severity within bounds, merges duplicates. Advisory only; never changes pass/fail. Interface only for now.",
+  "description": "Triage: a brief and tools for the user's agent (or built-in mode) to explain Findings, merge duplicates and adjust severity by at most one level, plus bisect for broken business rules. Advisory only; never changes pass/fail.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -29,6 +29,9 @@
   },
   "dependencies": {
     "@shakedown-dev/core": "workspace:*",
-    "@shakedown-dev/models": "workspace:*"
+    "@shakedown-dev/report": "workspace:*",
+    "@shakedown-dev/runner": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*",
+    "zod": "4.6.7"
   }
 }
