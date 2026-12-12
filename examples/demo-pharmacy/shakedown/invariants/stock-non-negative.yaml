@@ -9,4 +9,6 @@ probe:
   select: products
 assert:
   every: { field: onHand, op: gte, value: 0 }
-checkpoints: [end]
+# After the cashier's sale in a busy evening, and at the end of every Run.
+checkpoints: [sale-done, end]
+source: { kind: rolepack, ref: erp-backoffice/stock-non-negative }
