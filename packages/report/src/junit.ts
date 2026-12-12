@@ -26,7 +26,8 @@ export function toJUnit(run: RunResult): string {
       const name = `${String(step.index + 1).padStart(2, '0')} ${step.id}`;
       const open = `    <testcase classname="${xml(shift.id)}" name="${xml(name)}" time="${seconds(step.durationMs)}"`;
       if (step.status === 'passed') return `${open}/>`;
-      if (step.status === 'skipped') return `${open}>\n      <skipped/>\n    </testcase>`;
+      if (step.status === 'skipped')
+        return `${open}>\n      <skipped${step.note ? ` message="${xml(step.note)}"` : ''}/>\n    </testcase>`;
       const evidence = Object.values(step.evidence).filter(Boolean).join('\n');
       return `${open}>
       <failure message="${xml(step.error ?? step.status)}" type="${xml(step.failedCheck ?? step.status)}">${xml(step.error ?? '')}</failure>${evidence ? `\n      <system-out>${xml(`evidence:\n${evidence}`)}</system-out>` : ''}

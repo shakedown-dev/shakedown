@@ -456,6 +456,28 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
       continue;
     }
 
+    // Sync points (D26). Runs are single-role until Phase 4, so no partner Shift shares this
+    // Run's world: a signal wait is skipped and noted, and a signal is simply recorded.
+    const syncNote =
+      step.action === 'waitFor' && step.signal
+        ? `skipped: waits for signal "${step.signal}", but no partner Shift is in this Run`
+        : step.action === 'signal'
+          ? `signal "${step.name}" reached; no other Shift in this Run waits for it`
+          : undefined;
+    if (syncNote) {
+      const status = step.action === 'signal' ? 'passed' : 'skipped';
+      steps.push({ ...base, status, note: syncNote, durationMs: 0, evidence: {} });
+      events.emit('step:result', {
+        runId,
+        shift: shiftId,
+        stepId: step.id,
+        index,
+        status,
+        evidence: [],
+      });
+      continue;
+    }
+
     current = index;
     events.emit('step:start', {
       runId,

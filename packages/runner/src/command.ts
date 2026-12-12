@@ -43,6 +43,7 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
     const passed = shift.steps.filter((s) => s.status === 'passed').length;
     io.out(`${ICON[shift.status]} ${shift.id}  ${passed}/${shift.steps.length} steps passed`);
     for (const step of shift.steps) {
+      if (step.note) io.out(`    · step ${step.index + 1} "${step.id}": ${step.note}`);
       if (step.status !== 'failed' && step.status !== 'stopped') continue;
       io.out(
         `    ${ICON[step.status]} step ${step.index + 1} "${step.id}": ${step.error ?? step.status}`,

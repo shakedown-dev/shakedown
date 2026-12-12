@@ -84,6 +84,26 @@ export function checkReferences(documents: SpecDocument[]): SpecIssue[] {
         at(day.file, `steps[${i}].role`, `Role "${step.role}" is not listed in this Day's roles`);
       }
     });
+    const stepRole = new Map(day.value.steps.map((s) => [s.id, s.role]));
+    const names = new Set<string>();
+    day.value.timeline.forEach((entry, i) => {
+      const where = `timeline[${i}]`;
+      if (names.has(entry.name))
+        at(day.file, `${where}.name`, `duplicate sync point "${entry.name}"`);
+      names.add(entry.name);
+      if (!day.value.roles.includes(entry.by))
+        at(day.file, `${where}.by`, `Role "${entry.by}" is not listed in this Day's roles`);
+      if (stepRole.get(entry.after) !== entry.by)
+        at(day.file, `${where}.after`, `"${entry.after}" is not a step of Role "${entry.by}"`);
+      entry.unblocks.forEach((u, j) => {
+        if (stepRole.get(u.before) !== u.role)
+          at(
+            day.file,
+            `${where}.unblocks[${j}].before`,
+            `"${u.before}" is not a step of Role "${u.role}"`,
+          );
+      });
+    });
   }
 
   for (const script of byKind('Script')) {

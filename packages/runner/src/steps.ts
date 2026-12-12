@@ -86,7 +86,14 @@ export async function executeStep(step: ScriptStep, ctx: StepContext): Promise<S
         });
         return { ok: true };
       case 'waitFor':
-        await locate(page, step.target).waitFor({ state: step.state, timeout: timeoutMs });
+        // Signal waits are handled by the shift clock in the Runner, never here.
+        if (!step.target) return { ok: true };
+        await locate(page, step.target).waitFor({
+          state: step.state ?? 'visible',
+          timeout: timeoutMs,
+        });
+        return { ok: true };
+      case 'signal':
         return { ok: true };
       case 'expect':
         return await expectStep(step, ctx);

@@ -20,7 +20,12 @@ export const InvariantProbe = z.discriminatedUnion('type', [
     /** Dot path to the array inside the JSON response. Empty = the response itself. */
     select: z.string().default(''),
   }),
-  z.strictObject({ type: z.literal('sql'), query: z.string().min(1) }),
+  /**
+   * A TypeScript/JavaScript module in your repo, path relative to the Shakedown folder. Its
+   * export receives a context object and returns the rows to check. It may use your app's own
+   * code, ORM and credentials; Shakedown core never handles database credentials (D27).
+   * Native SQL probes come later as optional add-on packages.
+   */
   z.strictObject({ type: z.literal('fn'), module: z.string().min(1), export: z.string().min(1) }),
 ]);
 

@@ -16,6 +16,8 @@ export interface StepResult {
   /** Which check failed, e.g. 'expect text'. Part of the --verify comparison. */
   failedCheck?: string;
   error?: string;
+  /** Why a step was skipped or what it did beyond pass/fail, e.g. a signal wait with no partner. */
+  note?: string;
   durationMs: number;
   testLinks: number;
   evidence: StepEvidence;

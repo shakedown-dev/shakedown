@@ -34,12 +34,37 @@ const Select = z.strictObject({
   target: Target,
   value: z.string(),
 });
-const WaitFor = z.strictObject({
-  ...stepBase,
-  action: z.literal('waitFor'),
-  target: Target,
-  state: z.enum(['visible', 'hidden', 'attached', 'detached']).default('visible'),
-});
+/**
+ * Waits for an element (`target`) or for a sync point another Shift reaches (`signal`).
+ * Exactly one of the two. A signal wait whose partner Script isn't in the Run is skipped and
+ * noted in the output (docs/decisions.md D26), so every Script still runs on its own.
+ */
+const WaitFor = z
+  .strictObject({
+    ...stepBase,
+    action: z.literal('waitFor'),
+    target: Target.optional(),
+    state: z.enum(['visible', 'hidden', 'attached', 'detached']).optional(),
+    signal: Id.optional(),
+  })
+  .superRefine((step, ctx) => {
+    if ((step.target === undefined) === (step.signal === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [],
+        message: 'a waitFor step needs exactly one of target or signal',
+      });
+    } else if (step.signal !== undefined && step.state !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['state'],
+        message: 'only applies when waiting for a target',
+      });
+    }
+  });
+
+/** Marks a sync point as reached, so Shifts waiting for it may continue (D26). */
+const Signal = z.strictObject({ ...stepBase, action: z.literal('signal'), name: Id });
 const Expect = z
   .strictObject({
     ...stepBase,
@@ -76,10 +101,26 @@ export const ScriptStep = z.discriminatedUnion('action', [
   Fill,
   Select,
   WaitFor,
+  Signal,
   Expect,
 ]);
 export type ScriptStep = z.infer<typeof ScriptStep>;
-export const SCRIPT_ACTIONS = ['goto', 'click', 'fill', 'select', 'waitFor', 'expect'] as const;
+export const SCRIPT_ACTIONS = [
+  'goto',
+  'click',
+  'fill',
+  'select',
+  'waitFor',
+  'signal',
+  'expect',
+] as const;
+
+/**
+ * Which driver performs a Script. One engine, many surfaces: only `web` exists today;
+ * the others arrive with the devices track and plug into the same Runner.
+ */
+export const DriverKind = z.enum(['web', 'android', 'ios', 'windows', 'macos']);
+export type DriverKind = z.infer<typeof DriverKind>;
 
 /** A Day compiled into exact, replayable steps for one Role. */
 export const Script = z
@@ -90,6 +131,8 @@ export const Script = z
     role: Id,
     day: Id.optional(),
     title: z.string().optional(),
+    /** The surface this Role uses. Default: web. */
+    driver: DriverKind.default('web'),
     /** Seed for any generated data. Same Script + same seed + same build = same result. */
     seed: z.number().int().default(1),
     /** Values available as ${data.*} in step fields. */
