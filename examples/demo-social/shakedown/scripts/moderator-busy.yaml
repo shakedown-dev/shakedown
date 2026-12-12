@@ -1,0 +1,64 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: moderator-busy
+role: moderator
+day: moderator-busy
+driver: web
+seed: 1
+data: {}
+steps:
+  - id: open-login
+    dayStep: sign-in
+    testLinks: []
+    action: goto
+    url: /login
+  - id: username
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-username
+    value: ${data.users.moderator.username}
+  - id: password
+    dayStep: sign-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-password
+    value: ${data.users.moderator.password}
+  - id: submit-login
+    dayStep: sign-in
+    testLinks: []
+    action: click
+    target:
+      testid: login-submit
+  - id: remove-1
+    dayStep: remove-both
+    testLinks: []
+    action: click
+    target:
+      testid: remove-reply-1
+  - id: gone-1
+    dayStep: remove-both
+    testLinks: []
+    action: expect
+    target:
+      testid: reply-1
+    count: 0
+    expectation: first-gone
+  - id: remove-2
+    dayStep: remove-both
+    testLinks: []
+    action: click
+    target:
+      testid: remove-reply-2
+  - id: gone-2
+    dayStep: remove-both
+    testLinks: []
+    action: expect
+    target:
+      testid: reply-2
+    count: 0
+    expectation: second-gone
+status: draft

@@ -1,0 +1,197 @@
+# Product Map, written by Shakedown Discovery. Review it like code.
+# provenance: static = found in the code by Shakedown (with a source); ai = inferred, unconfirmed.
+kind: ProductMap
+version: 1
+app:
+  name: demo-social
+  description: A small social page for a pottery studio. Followers like posts and replies and reply; moderators and the page admin remove replies; the page admin pins posts; the creator gets notifications.
+rolePacks:
+  - id: social-community
+    confidence: 0.9
+    reason: posts, replies, likes, notifications, follower and moderator roles
+    provenance: ai
+features:
+  - id: like-and-reply
+    name: Like and reply
+    routes:
+      - /feed
+      - /posts/:id/like
+      - /replies/:id/like
+      - /posts/:id/replies
+    roles:
+      - follower
+    provenance: ai
+  - id: moderate-replies
+    name: Remove replies
+    routes:
+      - /feed
+      - /replies/:id/remove
+    roles:
+      - moderator
+    provenance: ai
+roles:
+  - id: creator
+    name: Creator
+    permissions: []
+    provenance: static
+    source: src/db.ts:3
+  - id: follower
+    name: Follower
+    permissions: []
+    provenance: static
+    source: src/db.ts:3
+  - id: moderator
+    name: Moderator
+    permissions: []
+    provenance: static
+    source: src/app.ts:99
+  - id: page_admin
+    name: Page admin
+    permissions: []
+    provenance: static
+    source: src/app.ts:99
+routes:
+  - method: GET
+    path: /health
+    roles: []
+    provenance: static
+    source: src/app.ts:35
+  - method: POST
+    path: /__reset
+    roles: []
+    provenance: static
+    source: src/app.ts:37
+  - method: GET
+    path: /
+    roles: []
+    provenance: static
+    source: src/app.ts:44
+  - method: GET
+    path: /login
+    roles: []
+    provenance: static
+    source: src/app.ts:45
+  - method: POST
+    path: /login
+    roles: []
+    provenance: static
+    source: src/app.ts:47
+  - method: POST
+    path: /logout
+    roles: []
+    provenance: static
+    source: src/app.ts:57
+  - method: GET
+    path: /feed
+    roles: []
+    provenance: static
+    source: src/app.ts:64
+  - method: POST
+    path: /posts/:id/like
+    roles: []
+    provenance: static
+    source: src/app.ts:75
+  - method: POST
+    path: /replies/:id/like
+    roles: []
+    provenance: static
+    source: src/app.ts:82
+  - method: POST
+    path: /posts/:id/replies
+    roles: []
+    provenance: static
+    source: src/app.ts:89
+  - method: POST
+    path: /replies/:id/remove
+    roles:
+      - moderator
+      - page_admin
+    provenance: static
+    source: src/app.ts:98
+  - method: POST
+    path: /posts/:id/pin
+    roles:
+      - page_admin
+    provenance: static
+    source: src/app.ts:105
+  - method: GET
+    path: /notifications
+    roles: []
+    provenance: static
+    source: src/app.ts:111
+  - method: GET
+    path: /api/threads
+    roles: []
+    provenance: static
+    source: src/app.ts:118
+  - method: GET
+    path: /api/replies
+    roles: []
+    provenance: static
+    source: src/app.ts:119
+dataModel:
+  - entity: users
+    fields:
+      - id
+      - username
+      - password
+      - role
+      - display_name
+    provenance: static
+    source: src/db.ts:44
+  - entity: posts
+    fields:
+      - id
+      - author_id
+      - body
+      - like_count
+      - pinned
+    provenance: static
+    source: src/db.ts:51
+  - entity: replies
+    fields:
+      - id
+      - post_id
+      - author_id
+      - body
+      - removed
+      - like_count
+    provenance: static
+    source: src/db.ts:58
+  - entity: likes
+    fields:
+      - id
+      - user_id
+      - post_id
+      - reply_id
+    provenance: static
+    source: src/db.ts:66
+  - entity: notifications
+    fields:
+      - id
+      - user_id
+      - text
+      - post_id
+      - reply_id
+    provenance: static
+    source: src/db.ts:73
+tests:
+  - kind: integration
+    ref: test/app.test.ts#login with valid credentials redirects to the feed
+    provenance: static
+    source: test/app.test.ts:15
+  - kind: integration
+    ref: test/app.test.ts#a like on a reply counts in the thread and notifies its author
+    provenance: static
+    source: test/app.test.ts:25
+  - kind: integration
+    ref: test/app.test.ts#removing a reply takes its likes out of the thread
+    provenance: static
+    source: test/app.test.ts:33
+  - kind: integration
+    ref: test/app.test.ts#a follower may not remove replies
+    provenance: static
+    source: test/app.test.ts:47
+docs:
+  - path: README.md
+    title: demo-social

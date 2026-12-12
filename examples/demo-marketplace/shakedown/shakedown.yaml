@@ -13,12 +13,4 @@ reset:
 run:
   screenshots: issues
   evidence: failures
-data:
-  {
-    users:
-      {
-        admin: { username: admin1, password: demo-admin },
-        buyer: { username: buyer1, password: demo-buyer },
-        seller: { username: seller1, password: demo-seller },
-      },
-  }
+data: { users: { admin: { username: admin1, password: demo-admin }, buyer: { username: buyer1, password: demo-buyer }, seller: { username: seller1, password: demo-seller } } }

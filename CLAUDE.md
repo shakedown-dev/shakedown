@@ -100,6 +100,7 @@ packages/testlinks  static test-link candidates (deterministic)
 examples/demo-pharmacy     ERP-style demo with planted bugs (PLANTED_BUGS.md + eval/answer-key.yaml)
 examples/demo-marketplace  buyer/seller/admin demo; its spec folder is what the recorded session
                            produces (the eval copies the app without it: the zero-files case)
+examples/demo-social       creator / crowd of followers / page admin / moderator; collision demo
 packages/mcp/test/eval     recorded agent sessions replayed by the eval (no model, no key)
 docs/decisions.md   architecture decision log
 ```
@@ -126,7 +127,7 @@ pnpm lint                  # biome check . + stray product names   (pnpm lint:fi
 pnpm rename-product --name "X" --slug x --scope @x   # rename the product (D38)
 pnpm shakedown validate examples/demo-pharmacy/shakedown
 pnpm shakedown run examples/demo-pharmacy/shakedown cashier-bulk-sale   # needs the demo app running
-pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310
+pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310 (marketplace :4320, social :4330)
 pnpm shakedown mcp --repo examples/demo-pharmacy                         # MCP server (stdio)
 node apps/cli/dist/bin.js                    # in a repo: run Scripts (no AI) or explain options
 node apps/cli/dist/bin.js build              # built-in mode (ANTHROPIC_API_KEY, API keys only)

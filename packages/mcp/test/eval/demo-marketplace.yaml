@@ -53,7 +53,7 @@ calls:
             routes: [POST /checkout, GET /orders/:id]
             testLinks: [{ ref: "test/app.test.ts#buyer adds one item and checks out" }]
             expectations:
-              - { id: order-total-3799, says: "The order keeps the cart total", value: "37.99", source: { kind: code, ref: "src/store.ts:98-100" } }
+              - { id: order-total-3799, says: "The order keeps the cart total", value: "37.99", source: { kind: code, ref: "src/store.ts:101-103" } }
   - tool: submit_day
     args:
       yaml: |
@@ -120,13 +120,13 @@ calls:
             description: Creates listing SOAP-OLIVE "Olive soap" at 5.50 with 30 in stock; it appears with 5.50 and 30.
             routes: [POST /seller/listings]
             expectations:
-              - { id: soap-price, says: "The new listing shows its price", value: "5.50", source: { kind: code, ref: "src/store.ts:150" } }
-              - { id: soap-stock, says: "The new listing shows its stock", value: "30", source: { kind: code, ref: "src/store.ts:150" } }
+              - { id: soap-price, says: "The new listing shows its price", value: "5.50", source: { kind: code, ref: "src/store.ts:153" } }
+              - { id: soap-stock, says: "The new listing shows its stock", value: "30", source: { kind: code, ref: "src/store.ts:153" } }
           - id: restock
             description: Sets Clay mug stock to 12; the list shows 12.
             routes: [POST /seller/listings/:id/stock]
             expectations:
-              - { id: mug-stock-12, says: "The list shows the new stock", value: "12", source: { kind: code, ref: "src/store.ts:168" } }
+              - { id: mug-stock-12, says: "The list shows the new stock", value: "12", source: { kind: code, ref: "src/store.ts:171" } }
   - { tool: plan_context, args: { role: admin } }
   - tool: submit_day
     args:
@@ -163,7 +163,7 @@ calls:
             routes: [POST /admin/listings/:id/suspend]
             testLinks: [{ ref: "test/app.test.ts#admin suspends a listing" }]
             expectations:
-              - { id: both-suspended, says: "Both listings show suspended", value: "suspended", source: { kind: code, ref: "src/store.ts:174" } }
+              - { id: both-suspended, says: "Both listings show suspended", value: "suspended", source: { kind: code, ref: "src/store.ts:177" } }
   - { tool: next_task }
   # ---- compile ----
   - { tool: compile_context, args: { day: admin-busy } }

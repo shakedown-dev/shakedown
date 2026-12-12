@@ -127,6 +127,19 @@ importers:
         specifier: 4.23.15
         version: 4.23.15
 
+  examples/demo-social:
+    dependencies:
+      '@hono/node-server':
+        specifier: 2.1.11
+        version: 2.1.11(hono@5.0.1)
+      hono:
+        specifier: 5.0.1
+        version: 5.0.1
+    devDependencies:
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+
   packages/compiler:
     dependencies:
       '@shakedown-dev/core':
@@ -303,6 +316,9 @@ importers:
       '@shakedown-dev/demo-pharmacy':
         specifier: workspace:*
         version: link:../../examples/demo-pharmacy
+      '@shakedown-dev/demo-social':
+        specifier: workspace:*
+        version: link:../../examples/demo-social
 
   packages/models:
     dependencies:
@@ -411,6 +427,9 @@ importers:
       '@shakedown-dev/demo-pharmacy':
         specifier: workspace:*
         version: link:../../examples/demo-pharmacy
+      '@shakedown-dev/demo-social':
+        specifier: workspace:*
+        version: link:../../examples/demo-social
 
   packages/select:
     dependencies:

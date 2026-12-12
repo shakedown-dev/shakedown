@@ -1,0 +1,16 @@
+# Shakedown project file. Written by init_project; review it like code.
+kind: Project
+version: 1
+name: demo-social
+baseUrl: http://127.0.0.1:4330
+app:
+  start: pnpm dev
+  cwd: .
+reset:
+  type: http
+  method: POST
+  path: /__reset
+run:
+  screenshots: issues
+  evidence: failures
+data: { users: { follower: { username: "follower${member.n}", password: demo-follower }, moderator: { username: mod1, password: demo-mod }, page_admin: { username: admin1, password: demo-admin }, creator: { username: creator1, password: demo-creator } } }

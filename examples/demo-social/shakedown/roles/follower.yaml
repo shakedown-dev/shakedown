@@ -1,0 +1,9 @@
+# Role, written from the Product Map. Review it like code.
+kind: Role
+version: 1
+id: follower
+name: Follower
+permissions: []
+goals: []
+habits: []
+count: 50

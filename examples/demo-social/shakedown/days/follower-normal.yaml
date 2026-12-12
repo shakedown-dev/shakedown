@@ -1,0 +1,34 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: follower-normal
+title: Followers like the new glaze post
+roles:
+  - follower
+variant: normal
+steps:
+  - id: sign-in
+    role: follower
+    description: Each follower signs in with their seeded account and lands on the feed.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the feed
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: like-post
+    role: follower
+    description: Each follower likes the glaze post once.
+    routes:
+      - POST /posts/:id/like
+    testLinks: []
+    expectations:
+      - id: one-like-each
+        says: Each follower's like counts once in the thread
+        source:
+          kind: code
+          ref: src/store.ts:63-65
+timeline: []
+status: draft

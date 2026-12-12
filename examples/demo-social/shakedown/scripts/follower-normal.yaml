@@ -1,0 +1,28 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: follower-normal
+role: follower
+day: follower-normal
+driver: http
+seed: 1
+data: {}
+steps:
+  - id: login
+    dayStep: sign-in
+    testLinks: []
+    action: request
+    method: POST
+    path: /login
+    form:
+      username: ${data.users.follower.username}
+      password: ${data.users.follower.password}
+    status: 302
+  - id: like
+    dayStep: like-post
+    testLinks: []
+    action: request
+    method: POST
+    path: /posts/1/like
+    status: 302
+status: draft

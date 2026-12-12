@@ -1,0 +1,61 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: like-wave
+title: Spam removed from a pinned post during a like wave
+roles:
+  - page_admin
+  - follower
+  - moderator
+  - creator
+variant: busy
+steps:
+  - id: pin
+    role: page_admin
+    description: The page admin signs in and pins the glaze post.
+    routes:
+      - POST /posts/:id/pin
+    testLinks: []
+    expectations: []
+  - id: like-reply
+    role: follower
+    description: Each follower signs in and likes the cobalt reply as they arrive.
+    routes:
+      - POST /login
+      - POST /replies/:id/like
+    testLinks: []
+    expectations: []
+  - id: remove-spam
+    role: moderator
+    description: Once the likes start the moderator removes the cobalt reply (it links a spam shop).
+    routes:
+      - POST /replies/:id/remove
+    testLinks: []
+    expectations: []
+  - id: check-notifications
+    role: creator
+    description: After the removal the creator opens their notifications.
+    routes:
+      - GET /notifications
+    testLinks: []
+    expectations: []
+timeline:
+  - name: post-pinned
+    by: page_admin
+    after: pin
+    unblocks:
+      - role: follower
+        before: like-reply
+  - name: first-like
+    by: follower
+    after: like-reply
+    unblocks:
+      - role: moderator
+        before: remove-spam
+  - name: reply-removed
+    by: moderator
+    after: remove-spam
+    unblocks:
+      - role: creator
+        before: check-notifications
+status: draft

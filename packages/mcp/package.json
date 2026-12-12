@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "@shakedown-dev/demo-marketplace": "workspace:*",
-    "@shakedown-dev/demo-pharmacy": "workspace:*"
+    "@shakedown-dev/demo-pharmacy": "workspace:*",
+    "@shakedown-dev/demo-social": "workspace:*"
   }
 }

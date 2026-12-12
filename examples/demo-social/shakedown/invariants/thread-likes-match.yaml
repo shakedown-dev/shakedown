@@ -1,0 +1,22 @@
+# Invariant, written by the Planner. Uncited rules are "Needs a look" until a human confirms them.
+kind: Invariant
+version: 1
+id: thread-likes-match
+description: A thread's like counter equals the likes on the post and on its visible replies.
+probe:
+  type: http
+  method: GET
+  path: /api/threads
+  select: threads
+assert:
+  every:
+    field: likeCount
+    op: eq
+    value:
+      field: countedLikes
+checkpoints:
+  - reply-removed
+  - end
+source:
+  kind: rolepack
+  ref: social-community/counters-match-rows

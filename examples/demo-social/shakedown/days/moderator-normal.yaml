@@ -1,0 +1,45 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: moderator-normal
+title: A moderator removes a spam reply
+roles:
+  - moderator
+variant: normal
+steps:
+  - id: sign-in
+    role: moderator
+    description: Signs in with the seeded moderator account.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the feed
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: remove-spam
+    role: moderator
+    description: Removes the cobalt reply that links a spam shop; it disappears and the thread still counts 0 likes.
+    routes:
+      - POST /replies/:id/remove
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#removing a reply takes its likes out of the thread
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: spam-hidden
+        says: A removed reply is no longer shown
+        value: 0
+        source:
+          kind: code
+          ref: src/store.ts:37
+      - id: thread-still-0
+        says: Removing a reply with no likes leaves the thread at 0
+        value: "0"
+        source:
+          kind: code
+          ref: src/store.ts:102-105
+timeline: []
+status: draft

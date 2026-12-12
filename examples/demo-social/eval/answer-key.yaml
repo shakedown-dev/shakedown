@@ -1,0 +1,25 @@
+# Machine-readable answer key for the Shakedown eval. Human version: ../PLANTED_BUGS.md.
+# Links are keyed by "<day>/<step>" for the Days in the recorded eval session.
+rolePack: social-community
+tests: 4
+links:
+  follower-normal/sign-in: ["test/app.test.ts#login with valid credentials redirects to the feed"]
+  follower-busy/sign-in: ["test/app.test.ts#login with valid credentials redirects to the feed"]
+  follower-busy/like-sage-reply:
+    ["test/app.test.ts#a like on a reply counts in the thread and notifies its author"]
+  moderator-normal/remove-spam:
+    ["test/app.test.ts#removing a reply takes its likes out of the thread"]
+  moderator-busy/remove-both:
+    ["test/app.test.ts#removing a reply takes its likes out of the thread"]
+gaps:
+  - follower-normal/like-post
+  - follower-busy/like-twice
+  - like-wave/pin
+  - like-wave/like-reply
+  - like-wave/remove-spam
+  - like-wave/check-notifications
+# The planted collision: only a multi-user Run with a crowd reaches it.
+collision:
+  day: like-wave
+  invariant: thread-likes-match
+  checkpoint: reply-removed

@@ -1,0 +1,8 @@
+# Role, written from the Product Map. Review it like code.
+kind: Role
+version: 1
+id: page_admin
+name: Page admin
+permissions: []
+goals: []
+habits: []

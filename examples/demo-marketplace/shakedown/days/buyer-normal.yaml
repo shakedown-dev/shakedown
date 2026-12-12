@@ -73,6 +73,6 @@ steps:
         value: "37.99"
         source:
           kind: code
-          ref: src/store.ts:98-100
+          ref: src/store.ts:101-103
 timeline: []
 status: draft

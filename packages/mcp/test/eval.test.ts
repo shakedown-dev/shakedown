@@ -14,6 +14,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { loadProject } from '@shakedown-dev/core';
 import { startServer as startMarketplace } from '@shakedown-dev/demo-marketplace';
 import { startServer as startPharmacy } from '@shakedown-dev/demo-pharmacy';
+import { startServer as startSocial } from '@shakedown-dev/demo-social';
 import type { RunResult } from '@shakedown-dev/report';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
@@ -49,6 +50,7 @@ const FIRST_RUN_BUDGET = 15_000;
 const APPS = [
   { name: 'demo-pharmacy', start: startPharmacy, keep: ['recordings'] },
   { name: 'demo-marketplace', start: startMarketplace, keep: [] as string[] },
+  { name: 'demo-social', start: startSocial, keep: [] as string[] },
 ];
 
 for (const app of APPS) {
@@ -85,7 +87,14 @@ for (const app of APPS) {
 
         // 1. Replay: every recorded call must succeed.
         for (const [i, call] of recording.calls.entries()) {
-          const r = await client.callTool({ name: call.tool, arguments: call.args ?? {} });
+          // Crowd replays at the default rate limit take minutes; agents set their own timeouts.
+          const r = await client.callTool(
+            { name: call.tool, arguments: call.args ?? {} },
+            undefined,
+            {
+              timeout: 600_000,
+            },
+          );
           const out =
             (r.content as Array<{ type: string; text?: string }>).find((c) => c.type === 'text')
               ?.text ?? '';
@@ -147,7 +156,12 @@ for (const app of APPS) {
           await readFile(join(repo, PRODUCT.stateDir, 'runs', last, 'run.json'), 'utf8'),
         ) as RunResult;
         expect(run.options.mode).toBe('draft');
-        expect(run.shifts).toHaveLength(project.scripts.size);
+        // A crowd Role's Script runs once per member (D52).
+        const expectedShifts = [...project.scripts.values()].reduce(
+          (n, s) => n + (project.roles.get(s.script.role)?.count ?? 1),
+          0,
+        );
+        expect(run.shifts).toHaveLength(expectedShifts);
         // Every expectation the recorded agent wrote cites a real source, so the planted bug is
         // a Finding and nothing is left for a human to look at (D40).
         const exps = [...project.days.values()].flatMap((d) =>

@@ -1,0 +1,64 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: like-wave-moderator
+role: moderator
+day: like-wave
+driver: web
+seed: 1
+data: {}
+steps:
+  - id: open-login
+    dayStep: remove-spam
+    testLinks: []
+    action: goto
+    url: /login
+  - id: username
+    dayStep: remove-spam
+    testLinks: []
+    action: fill
+    target:
+      testid: login-username
+    value: ${data.users.moderator.username}
+  - id: password
+    dayStep: remove-spam
+    testLinks: []
+    action: fill
+    target:
+      testid: login-password
+    value: ${data.users.moderator.password}
+  - id: submit-login
+    dayStep: remove-spam
+    testLinks: []
+    action: click
+    target:
+      testid: login-submit
+  - id: wait-like
+    dayStep: remove-spam
+    testLinks: []
+    action: waitFor
+    signal: first-like
+  - id: reload
+    dayStep: remove-spam
+    testLinks: []
+    action: goto
+    url: /feed
+  - id: remove
+    dayStep: remove-spam
+    testLinks: []
+    action: click
+    target:
+      testid: remove-reply-1
+  - id: gone
+    dayStep: remove-spam
+    testLinks: []
+    action: expect
+    target:
+      testid: reply-1
+    visible: false
+  - id: reply-removed
+    dayStep: remove-spam
+    testLinks: []
+    action: signal
+    name: reply-removed
+status: draft

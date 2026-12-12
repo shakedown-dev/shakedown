@@ -808,3 +808,38 @@ Implements D25 and D26 for Phase 4 (option B1a, chosen 2026-12-12).
 Considered: run-to-block (B1b: a Shift runs until it waits; fewer interleavings, misses
 collisions the Planner didn't place in the timeline) and real concurrency between sync points
 (raced: different results on different machines).
+
+## D52. Crowd Roles, the http driver, and the Planner for multi-user Days (2026-12-12)
+
+Option C2a, chosen 2026-12-12.
+
+- **Crowd Roles:** `Role.count` (2 to `run.crowdMax`, default 100, never above 500) and an
+  optional `arrival.spread`. Each member is a Shift of the Role's Script (`<role>#07/<script>`)
+  with `${member.n|id|pad}`, also resolved inside data values. Members arrive after a seeded
+  number of turns (default spread count / 2), so the crowd interleaves with the other Roles the
+  same way every run. A crowd's members share one world even when run alone. Documented as
+  "not load testing" in `docs/multi-user.md`.
+- **http driver:** a cookie jar on the base URL with one typed action, `request` (method,
+  path, `form` or `json`, expected `status`; default any 2xx/3xx). Redirects are not followed.
+  The target check, rate limit and user-agent apply to every request. This adds one action to
+  the closed set of D18; `request` steps are refused by the web driver and not exported to
+  Playwright. Runs create one driver per kind their Scripts name.
+- **Measured** (demo-social, 50 followers over http + 3 UI Roles): 10.7 s per Run, 10/10
+  identical (`--verify 10` 95 s), almost all of it the default 10 requests/second rate limit.
+- **Planner:** `submit_day` takes several Roles with a timeline (each step names its Role; every
+  sync point names steps of the right Roles); `plan_context` lists role-pack collisions whose
+  Roles the app has, and rule ids to cite; `submit_invariant` saves rules that probe a GET route
+  in the Product Map; `set_crowd` turns a Role into a crowd. `compile_context` works per Role
+  and lists the signal/waitFor steps the timeline needs; `submit_script` checks them and replays
+  the whole world once every Role has a Script. `next_task` asks for at least one multi-user Day
+  when a chosen role pack lists collisions. Role packs gained the demos' collisions and rules
+  (`ecommerce-marketplace/charged-equals-recorded`, a `page_admin` Role and a like-wave
+  collision in `social-community`, `removed-content-has-no-leftovers`). Pack roles map to app
+  Roles by exact id first, then by name or alias.
+- **Eval:** recorded sessions for all three demos now end in a multi-user Day that reaches the
+  planted collision, graded by its invariant and only in its multi-user world. The first-run
+  token budget is 15k (pharmacy 13.3k with the recording, marketplace 11.9k).
+
+Considered: headless browser sessions per crowd member (C2b: no new action, but 50 browser
+contexts are slow and heavy) and following redirects in the http driver (hides what the app
+answered and doubles requests against the rate limit).

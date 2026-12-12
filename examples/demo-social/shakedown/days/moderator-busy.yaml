@@ -1,0 +1,45 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: moderator-busy
+title: A moderator clears a thread
+roles:
+  - moderator
+variant: busy
+steps:
+  - id: sign-in
+    role: moderator
+    description: Signs in.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the feed
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: remove-both
+    role: moderator
+    description: Removes both replies on the glaze post; none are left.
+    routes:
+      - POST /replies/:id/remove
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#removing a reply takes its likes out of the thread
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: first-gone
+        says: The first removed reply is not shown
+        value: 0
+        source:
+          kind: code
+          ref: src/store.ts:37
+      - id: second-gone
+        says: The second removed reply is not shown
+        value: 0
+        source:
+          kind: code
+          ref: src/store.ts:37
+timeline: []
+status: draft

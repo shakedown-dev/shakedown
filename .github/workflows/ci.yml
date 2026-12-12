@@ -53,3 +53,6 @@ jobs:
 
       - name: Validate the marketplace example
         run: pnpm shakedown validate examples/demo-marketplace/shakedown
+
+      - name: Validate the social example
+        run: pnpm shakedown validate examples/demo-social/shakedown

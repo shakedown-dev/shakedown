@@ -1,0 +1,279 @@
+# Recorded agent session for demo-social (no Shakedown files in the repo to start with).
+# Replayed by eval.test.ts with no model. ${BASE_URL} is replaced with the running app's URL.
+# Written by answering the exact briefs; followers are a crowd of 50 on the http driver (D52).
+app: demo-social
+calls:
+  - { tool: next_task }
+  - { tool: init_project, args: { baseUrl: "${BASE_URL}", resetPath: /__reset } }
+  - { tool: next_task }
+  - { tool: scan_repo }
+  - { tool: list_role_packs }
+  - tool: submit_product_map
+    args:
+      yaml: |
+        app:
+          description: A small social page for a pottery studio. Followers like posts and replies and reply; moderators and the page admin remove replies; the page admin pins posts; the creator gets notifications.
+        features:
+          - { id: like-and-reply, name: Like and reply, routes: [/feed, /posts/:id/like, /replies/:id/like, /posts/:id/replies], roles: [follower] }
+          - { id: moderate-replies, name: Remove replies, routes: [/feed, /replies/:id/remove], roles: [moderator] }
+        roles:
+          - { id: creator, name: Creator }
+          - { id: follower, name: Follower }
+          - { id: page_admin, name: Page admin }
+          - { id: moderator, name: Moderator }
+        rolePacks:
+          - { id: social-community, confidence: 0.9, reason: "posts, replies, likes, notifications, follower and moderator roles" }
+  - { tool: next_task }
+  - { tool: plan_context, args: { role: follower } }
+  - { tool: set_crowd, args: { role: follower, count: 50 } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: follower-normal
+        title: Followers like the new glaze post
+        variant: normal
+        roles: [follower]
+        steps:
+          - id: sign-in
+            description: Each follower signs in with their seeded account and lands on the feed.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the feed" }]
+          - id: like-post
+            description: Each follower likes the glaze post once.
+            routes: [POST /posts/:id/like]
+            expectations:
+              - { id: one-like-each, says: "Each follower's like counts once in the thread", source: { kind: code, ref: "src/store.ts:63-65" } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: follower-busy
+        title: A busy evening for followers
+        variant: busy
+        roles: [follower]
+        steps:
+          - id: sign-in
+            description: Each follower signs in.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the feed" }]
+          - id: like-twice
+            description: Each follower likes the post, then taps like again; the second like changes nothing.
+            routes: [POST /posts/:id/like]
+            expectations:
+              - { id: double-like-once, says: "Liking twice counts once", source: { kind: code, ref: "src/store.ts:63" } }
+          - id: like-sage-reply
+            description: Each follower likes the sage-green reply.
+            routes: [POST /replies/:id/like]
+            testLinks: [{ ref: "test/app.test.ts#a like on a reply counts in the thread and notifies its author" }]
+            expectations:
+              - { id: reply-like-counts, says: "A like on a reply counts on the reply and in its thread", source: { kind: test, ref: "test/app.test.ts#a like on a reply counts in the thread and notifies its author" } }
+  - { tool: plan_context, args: { role: moderator } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: moderator-normal
+        title: A moderator removes a spam reply
+        variant: normal
+        roles: [moderator]
+        steps:
+          - id: sign-in
+            description: Signs in with the seeded moderator account.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the feed" }]
+          - id: remove-spam
+            description: Removes the cobalt reply that links a spam shop; it disappears and the thread still counts 0 likes.
+            routes: [POST /replies/:id/remove]
+            testLinks: [{ ref: "test/app.test.ts#removing a reply takes its likes out of the thread" }]
+            expectations:
+              - { id: spam-hidden, says: "A removed reply is no longer shown", value: 0, source: { kind: code, ref: "src/store.ts:37" } }
+              - { id: thread-still-0, says: "Removing a reply with no likes leaves the thread at 0", value: "0", source: { kind: code, ref: "src/store.ts:102-105" } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: moderator-busy
+        title: A moderator clears a thread
+        variant: busy
+        roles: [moderator]
+        steps:
+          - id: sign-in
+            description: Signs in.
+            routes: [POST /login]
+            testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the feed" }]
+          - id: remove-both
+            description: Removes both replies on the glaze post; none are left.
+            routes: [POST /replies/:id/remove]
+            testLinks: [{ ref: "test/app.test.ts#removing a reply takes its likes out of the thread" }]
+            expectations:
+              - { id: first-gone, says: "The first removed reply is not shown", value: 0, source: { kind: code, ref: "src/store.ts:37" } }
+              - { id: second-gone, says: "The second removed reply is not shown", value: 0, source: { kind: code, ref: "src/store.ts:37" } }
+  # Multi-user: the pack's "spam removed from a pinned post during a like wave" (D52).
+  - { tool: next_task }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: like-wave
+        title: Spam removed from a pinned post during a like wave
+        variant: busy
+        roles: [page_admin, follower, moderator, creator]
+        steps:
+          - { id: pin, role: page_admin, description: The page admin signs in and pins the glaze post., routes: [POST /posts/:id/pin] }
+          - { id: like-reply, role: follower, description: Each follower signs in and likes the cobalt reply as they arrive., routes: [POST /login, POST /replies/:id/like] }
+          - { id: remove-spam, role: moderator, description: Once the likes start the moderator removes the cobalt reply (it links a spam shop)., routes: [POST /replies/:id/remove] }
+          - { id: check-notifications, role: creator, description: After the removal the creator opens their notifications., routes: [GET /notifications] }
+        timeline:
+          - { name: post-pinned, by: page_admin, after: pin, unblocks: [{ role: follower, before: like-reply }] }
+          - { name: first-like, by: follower, after: like-reply, unblocks: [{ role: moderator, before: remove-spam }] }
+          - { name: reply-removed, by: moderator, after: remove-spam, unblocks: [{ role: creator, before: check-notifications }] }
+  - tool: submit_invariant
+    args:
+      yaml: |
+        id: thread-likes-match
+        description: A thread's like counter equals the likes on the post and on its visible replies.
+        probe: { type: http, method: GET, path: /api/threads, select: threads }
+        assert:
+          every: { field: likeCount, op: eq, value: { field: countedLikes } }
+        checkpoints: [reply-removed, end]
+        source: { kind: rolepack, ref: social-community/counters-match-rows }
+  - tool: submit_invariant
+    args:
+      yaml: |
+        id: removed-reply-leftovers
+        description: A removed reply keeps no likes and no notifications.
+        probe: { type: http, method: GET, path: /api/replies, select: replies }
+        assert:
+          every: { field: leftovers, op: eq, value: 0 }
+        checkpoints: [end]
+        source: { kind: rolepack, ref: social-community/removed-content-has-no-leftovers }
+  - { tool: next_task }
+  - { tool: compile_context, args: { day: follower-normal } }
+  - {
+      tool: set_test_account,
+      args: { role: follower, username: "follower${member.n}", password: demo-follower },
+    }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: follower-normal
+        role: follower
+        day: follower-normal
+        driver: http
+        steps:
+          - { id: login, dayStep: sign-in, action: request, method: POST, path: /login, form: { username: "${data.users.follower.username}", password: "${data.users.follower.password}" }, status: 302 }
+          - { id: like, dayStep: like-post, action: request, method: POST, path: /posts/1/like, status: 302 }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: follower-busy
+        role: follower
+        day: follower-busy
+        driver: http
+        steps:
+          - { id: login, dayStep: sign-in, action: request, method: POST, path: /login, form: { username: "${data.users.follower.username}", password: "${data.users.follower.password}" }, status: 302 }
+          - { id: like, dayStep: like-twice, action: request, method: POST, path: /posts/1/like, status: 302 }
+          - { id: like-again, dayStep: like-twice, action: request, method: POST, path: /posts/1/like, status: 302 }
+          - { id: like-sage, dayStep: like-sage-reply, action: request, method: POST, path: /replies/2/like, status: 302 }
+  - { tool: compile_context, args: { day: moderator-normal } }
+  - { tool: set_test_account, args: { role: moderator, username: mod1, password: demo-mod } }
+  - { tool: app_reset }
+  - { tool: screen_open, args: { name: moderator, path: /login } }
+  - tool: screen_act
+    args:
+      name: moderator
+      actions:
+        - { action: fill, target: { testid: login-username }, value: mod1 }
+        - { action: fill, target: { testid: login-password }, value: demo-mod }
+        - { action: click, target: { testid: login-submit } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: moderator-normal
+        role: moderator
+        day: moderator-normal
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.moderator.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.moderator.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: remove, dayStep: remove-spam, action: click, target: { testid: remove-reply-1 } }
+          - { id: hidden, dayStep: remove-spam, action: expect, target: { testid: reply-1 }, count: 0, expectation: spam-hidden }
+          - { id: thread-0, dayStep: remove-spam, action: expect, target: { testid: post-likes-1 }, text: "0", expectation: thread-still-0 }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: moderator-busy
+        role: moderator
+        day: moderator-busy
+        steps:
+          - { id: open-login, dayStep: sign-in, action: goto, url: /login }
+          - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.moderator.username}" }
+          - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.moderator.password}" }
+          - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
+          - { id: remove-1, dayStep: remove-both, action: click, target: { testid: remove-reply-1 } }
+          - { id: gone-1, dayStep: remove-both, action: expect, target: { testid: reply-1 }, count: 0, expectation: first-gone }
+          - { id: remove-2, dayStep: remove-both, action: click, target: { testid: remove-reply-2 } }
+          - { id: gone-2, dayStep: remove-both, action: expect, target: { testid: reply-2 }, count: 0, expectation: second-gone }
+  - { tool: next_task }
+  - { tool: set_test_account, args: { role: page_admin, username: admin1, password: demo-admin } }
+  - { tool: set_test_account, args: { role: creator, username: creator1, password: demo-creator } }
+  - { tool: compile_context, args: { day: like-wave, role: page_admin } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: like-wave-page-admin
+        role: page_admin
+        day: like-wave
+        steps:
+          - { id: open-login, dayStep: pin, action: goto, url: /login }
+          - { id: username, dayStep: pin, action: fill, target: { testid: login-username }, value: "${data.users.page_admin.username}" }
+          - { id: password, dayStep: pin, action: fill, target: { testid: login-password }, value: "${data.users.page_admin.password}" }
+          - { id: submit-login, dayStep: pin, action: click, target: { testid: login-submit } }
+          - { id: pin, dayStep: pin, action: click, target: { testid: pin-post-1 } }
+          - { id: pinned, dayStep: pin, action: expect, target: { testid: pinned-1 }, visible: true }
+          - { id: post-pinned, dayStep: pin, action: signal, name: post-pinned }
+  - { tool: compile_context, args: { day: like-wave, role: follower } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: like-wave-follower
+        role: follower
+        day: like-wave
+        driver: http
+        steps:
+          - { id: wait-pin, dayStep: like-reply, action: waitFor, signal: post-pinned }
+          - { id: login, dayStep: like-reply, action: request, method: POST, path: /login, form: { username: "${data.users.follower.username}", password: "${data.users.follower.password}" }, status: 302 }
+          - { id: like, dayStep: like-reply, action: request, method: POST, path: /replies/1/like, status: 302 }
+          - { id: first-like, dayStep: like-reply, action: signal, name: first-like }
+  - { tool: compile_context, args: { day: like-wave, role: moderator } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: like-wave-moderator
+        role: moderator
+        day: like-wave
+        steps:
+          - { id: open-login, dayStep: remove-spam, action: goto, url: /login }
+          - { id: username, dayStep: remove-spam, action: fill, target: { testid: login-username }, value: "${data.users.moderator.username}" }
+          - { id: password, dayStep: remove-spam, action: fill, target: { testid: login-password }, value: "${data.users.moderator.password}" }
+          - { id: submit-login, dayStep: remove-spam, action: click, target: { testid: login-submit } }
+          - { id: wait-like, dayStep: remove-spam, action: waitFor, signal: first-like }
+          - { id: reload, dayStep: remove-spam, action: goto, url: /feed }
+          - { id: remove, dayStep: remove-spam, action: click, target: { testid: remove-reply-1 } }
+          - { id: gone, dayStep: remove-spam, action: expect, target: { testid: reply-1 }, visible: false }
+          - { id: reply-removed, dayStep: remove-spam, action: signal, name: reply-removed }
+  - { tool: compile_context, args: { day: like-wave, role: creator } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: like-wave-creator
+        role: creator
+        day: like-wave
+        steps:
+          - { id: open-login, dayStep: check-notifications, action: goto, url: /login }
+          - { id: username, dayStep: check-notifications, action: fill, target: { testid: login-username }, value: "${data.users.creator.username}" }
+          - { id: password, dayStep: check-notifications, action: fill, target: { testid: login-password }, value: "${data.users.creator.password}" }
+          - { id: submit-login, dayStep: check-notifications, action: click, target: { testid: login-submit } }
+          - { id: wait-removal, dayStep: check-notifications, action: waitFor, signal: reply-removed }
+          - { id: open-notifications, dayStep: check-notifications, action: click, target: { testid: nav-notifications } }
+          - { id: list, dayStep: check-notifications, action: expect, target: { testid: notifications }, visible: true }
+  - { tool: next_task }
+  - { tool: run_scripts, args: { verify: 3 } }
+  - { tool: report }

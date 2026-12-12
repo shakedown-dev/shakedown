@@ -1,0 +1,50 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: follower-busy
+title: A busy evening for followers
+roles:
+  - follower
+variant: busy
+steps:
+  - id: sign-in
+    role: follower
+    description: Each follower signs in.
+    routes:
+      - POST /login
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#login with valid credentials redirects to the feed
+        source: static
+        confidence: 0.8
+    expectations: []
+  - id: like-twice
+    role: follower
+    description: Each follower likes the post, then taps like again; the second like changes nothing.
+    routes:
+      - POST /posts/:id/like
+    testLinks: []
+    expectations:
+      - id: double-like-once
+        says: Liking twice counts once
+        source:
+          kind: code
+          ref: src/store.ts:63
+  - id: like-sage-reply
+    role: follower
+    description: Each follower likes the sage-green reply.
+    routes:
+      - POST /replies/:id/like
+    testLinks:
+      - kind: integration
+        ref: test/app.test.ts#a like on a reply counts in the thread and notifies its author
+        source: static
+        confidence: 0.8
+    expectations:
+      - id: reply-like-counts
+        says: A like on a reply counts on the reply and in its thread
+        source:
+          kind: test
+          ref: test/app.test.ts#a like on a reply counts in the thread and notifies its author
+timeline: []
+status: draft

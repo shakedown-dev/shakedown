@@ -30,13 +30,13 @@ steps:
         value: "5.50"
         source:
           kind: code
-          ref: src/store.ts:150
+          ref: src/store.ts:153
       - id: soap-stock
         says: The new listing shows its stock
         value: "30"
         source:
           kind: code
-          ref: src/store.ts:150
+          ref: src/store.ts:153
   - id: restock
     role: seller
     description: Sets Clay mug stock to 12; the list shows 12.
@@ -49,6 +49,6 @@ steps:
         value: "12"
         source:
           kind: code
-          ref: src/store.ts:168
+          ref: src/store.ts:171
 timeline: []
 status: draft

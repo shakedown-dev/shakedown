@@ -1,0 +1,20 @@
+# Invariant, written by the Planner. Uncited rules are "Needs a look" until a human confirms them.
+kind: Invariant
+version: 1
+id: removed-reply-leftovers
+description: A removed reply keeps no likes and no notifications.
+probe:
+  type: http
+  method: GET
+  path: /api/replies
+  select: replies
+assert:
+  every:
+    field: leftovers
+    op: eq
+    value: 0
+checkpoints:
+  - end
+source:
+  kind: rolepack
+  ref: social-community/removed-content-has-no-leftovers

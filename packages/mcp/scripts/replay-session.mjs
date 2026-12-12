@@ -34,7 +34,9 @@ await Promise.all([mcp.server.connect(a), client.connect(b)]);
 const raw = await readFile(join(ROOT, 'packages/mcp/test/eval', `${app}.yaml`), 'utf8');
 const text = raw.replaceAll(['$', '{BASE_URL}'].join(''), server.url);
 for (const call of parse(text).calls) {
-  const res = await client.callTool({ name: call.tool, arguments: call.args ?? {} });
+  const res = await client.callTool({ name: call.tool, arguments: call.args ?? {} }, undefined, {
+    timeout: 600_000,
+  });
   if (res.isError && !['run_scripts', 'submit_script'].includes(call.tool))
     throw new Error(`${call.tool} failed: ${res.content?.[0]?.text}`);
 }
@@ -43,7 +45,7 @@ await mcp.close();
 await server.close();
 // The session ran against a temporary copy on a random port; point the project file at the
 // app's own dev server instead.
-const DEV = { 'demo-marketplace': 4320, 'demo-pharmacy': 4310 };
+const DEV = { 'demo-marketplace': 4320, 'demo-pharmacy': 4310, 'demo-social': 4330 };
 const projectFile = join(repo, PRODUCT.specDir, PRODUCT.configFile);
 const project = (await readFile(projectFile, 'utf8'))
   .replace(/^name: .*$/m, `name: ${app}`)
