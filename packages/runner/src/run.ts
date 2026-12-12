@@ -607,7 +607,7 @@ export async function runScripts(
     mode,
     allowUnapproved: options.allowUnapproved ?? false,
     unapprovedScripts: unapproved,
-    rateLimit: { ...config.rateLimit },
+    rateLimit: limiter.limitFor(target.host),
     userAgent: userAgent(),
   };
   const startedAt = now();

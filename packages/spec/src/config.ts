@@ -45,7 +45,10 @@ export const RunConfig = z.strictObject({
 });
 export type RunConfig = z.infer<typeof RunConfig>;
 
+/** Default for public hosts (verified, or listed in `targets.allowedHosts`). */
 export const DEFAULT_REQUESTS_PER_SECOND = 10;
+/** Default for loopback, private-network and `*.local`/`*.internal` hosts: your own app (D54). */
+export const DEFAULT_LOCAL_REQUESTS_PER_SECOND = 50;
 export const DEFAULT_BURST = 20;
 
 export const RateLimitConfig = z.strictObject({
@@ -98,10 +101,11 @@ export const ProjectConfig = z.strictObject({
   app: AppConfig.optional(),
   reset: ResetHook.default({ type: 'none' }),
   targets: TargetsConfig.default({ allowedHosts: [] }),
-  rateLimit: RateLimitConfig.default({
-    requestsPerSecond: DEFAULT_REQUESTS_PER_SECOND,
-    burst: DEFAULT_BURST,
-  }),
+  /**
+   * One limit for every host. Left out, the limit depends on the host: 50 requests/s for
+   * loopback and private-network hosts, 10/s for public ones (D54).
+   */
+  rateLimit: RateLimitConfig.optional(),
   run: RunConfig.default({
     screenshots: 'issues',
     evidence: 'failures',

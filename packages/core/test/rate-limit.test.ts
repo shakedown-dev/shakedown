@@ -55,3 +55,35 @@ describe('HostRateLimiter', () => {
     expect(clock.t).toBe(0);
   });
 });
+
+describe('default limits by host (D54)', () => {
+  it('gives your own app 50/s and public hosts 10/s', () => {
+    const limiter = new HostRateLimiter();
+    for (const host of [
+      'localhost',
+      '127.0.0.1',
+      '192.168.1.20',
+      '10.0.0.5',
+      'app.local',
+      'api.internal',
+    ])
+      expect(limiter.limitFor(host).requestsPerSecond).toBe(50);
+    for (const host of ['example.com', '8.8.8.8', 'staging.myapp.io'])
+      expect(limiter.limitFor(host).requestsPerSecond).toBe(10);
+  });
+
+  it('applies the project rateLimit to every host when set', () => {
+    const limiter = new HostRateLimiter({ requestsPerSecond: 3, burst: 2 });
+    expect(limiter.limitFor('localhost')).toEqual({ requestsPerSecond: 3, burst: 2 });
+    expect(limiter.limitFor('example.com')).toEqual({ requestsPerSecond: 3, burst: 2 });
+  });
+
+  it('holds 50/s on loopback', async () => {
+    const clock = fakeClock();
+    const limiter = new HostRateLimiter(undefined, clock);
+    for (let i = 0; i < 70; i++) await limiter.acquire('127.0.0.1');
+    // 20 burst, 50 more at 50/s = 1 s.
+    expect(clock.t).toBeGreaterThanOrEqual(1000);
+    expect(clock.t).toBeLessThanOrEqual(1050);
+  });
+});

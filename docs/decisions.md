@@ -873,3 +873,19 @@ Option D3a with D3b as the fallback, chosen 2026-12-12.
 
 Considered: rendering the model in the browser from raw events (logic untested and duplicated)
 and per-step screenshots only (D3b everywhere: works on every driver but plays back choppily).
+
+## D54. Rate limits by host: 50 requests/s for your own app, 10/s for public hosts (2026-12-12)
+
+Answers the Phase 4 question on crowd speed (option a).
+
+- With no `rateLimit` in the project file, the limit depends on the host's literal class (the
+  same one the target check uses): loopback, private-network and `*.local`/`*.internal` hosts
+  get 50 requests per second, public hosts (verified, or listed in `targets.allowedHosts`) keep
+  10. Burst stays 20. `rateLimit` in the project file, when present, applies to every host.
+- `run.json` records the limit the Run's base host got.
+- The limit still only changes timing, never results, and is still shared by every Shift in
+  a Run.
+
+Considered: one higher limit for every host (unkind to public staging servers someone else may
+share) and no limit for loopback (a runaway crowd could still overwhelm a dev server and turn a
+logic test into a load test).

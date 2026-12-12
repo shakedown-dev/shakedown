@@ -17,7 +17,8 @@ describe('Project config', () => {
     const p = r.document.value;
     expect(p.run.screenshots).toBe('issues');
     expect(p.run.evidence).toBe('failures');
-    expect(p.rateLimit.requestsPerSecond).toBe(DEFAULT_REQUESTS_PER_SECOND);
+    expect(p.rateLimit).toBeUndefined();
+    expect(DEFAULT_REQUESTS_PER_SECOND).toBe(10);
     expect(p.targets.allowedHosts).toEqual([]);
     expect(p.reset).toEqual({ type: 'none' });
   });

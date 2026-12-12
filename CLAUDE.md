@@ -46,7 +46,9 @@ Shakedown is for apps you build or own. These are product behaviour, not setting
 - Any other host must prove ownership first: `https://<host>/.well-known/shakedown.txt`
   containing the project token, or a DNS TXT record `shakedown-verification=<token>` on the
   host or a parent domain. Cached per host with expiry. The check runs before any browser opens.
-- Per-host rate limiting is on by default and shared across all Shifts in a Run.
+- Per-host rate limiting is on by default and shared across all Shifts in a Run: 50 requests/s
+  for loopback, private-network and `*.local`/`*.internal` hosts (your own app), 10/s for verified
+  public hosts (D54). `rateLimit` in the project file sets one limit for every host.
 - Every browser context uses the user-agent `Shakedown/<version> (+https://github.com/shakedown-dev/shakedown)`.
 - CAPTCHA or bot-challenge page → the Shift stops with a Finding.
 - **Never add**: CAPTCHA solving, bot-detection bypass, fingerprint or user-agent spoofing,

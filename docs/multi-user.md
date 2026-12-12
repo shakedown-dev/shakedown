@@ -62,5 +62,6 @@ steps, which are much cheaper than a browser per member; main Roles keep using t
 **This is not load testing.** Crowds exist to test fan-out logic (counters, feeds,
 notifications, stock) at small scale, deterministically. The default cap is **100 members**
 (`run.crowdMax` in the project file, never above 500), and every request still goes through the
-target check and the per-host rate limit (10 requests per second by default), so a crowd of 50
-on the demo takes about 11 seconds.
+target check and the per-host rate limit: 50 requests per second by default for your own
+loopback or private-network app, 10 per second for verified public hosts (D54), or the
+`rateLimit` in the project file for every host.
