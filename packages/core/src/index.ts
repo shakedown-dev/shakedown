@@ -1,3 +1,5 @@
+export * from './app/detect.js';
+export * from './app/process.js';
 export * from './events.js';
 export * from './findings.js';
 export * from './guardrails/challenge.js';
@@ -9,4 +11,6 @@ export * from './guardrails/verification.js';
 export * from './node-version.js';
 export * from './project.js';
 export * from './redact.js';
+export * from './tools/safe-files.js';
+export * from './tools/tool.js';
 export * from './version.js';

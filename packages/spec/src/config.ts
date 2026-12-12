@@ -71,12 +71,29 @@ export const ResetHook = z.discriminatedUnion('type', [
 ]);
 export type ResetHook = z.infer<typeof ResetHook>;
 
+/**
+ * How to start the app under test for agent sessions and the terminal entry point. The command
+ * is run from `cwd` (relative to the repo root) and must be reviewed like any committed script;
+ * tools only run a command written here or one Shakedown detected itself.
+ */
+export const AppConfig = z.strictObject({
+  start: z.string().min(1),
+  cwd: z.string().default('.'),
+  /** Path polled until it answers (any HTTP status below 500). */
+  readyPath: z.string().startsWith('/').default('/'),
+  readyTimeoutMs: z.number().int().positive().max(600_000).default(60_000),
+  /** Extra environment variables for the app process (never secrets: use your own env). */
+  env: z.record(z.string(), z.string()).default({}),
+});
+export type AppConfig = z.infer<typeof AppConfig>;
+
 /** shakedown.yaml: one per project. */
 export const ProjectConfig = z.strictObject({
   kind: z.literal('Project'),
   version: SpecVersion,
   name: Id,
   baseUrl: z.url(),
+  app: AppConfig.optional(),
   reset: ResetHook.default({ type: 'none' }),
   targets: TargetsConfig.default({ allowedHosts: [] }),
   rateLimit: RateLimitConfig.default({

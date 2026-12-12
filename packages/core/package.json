@@ -28,6 +28,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@shakedown-dev/spec": "workspace:*"
+    "@shakedown-dev/spec": "workspace:*",
+    "zod": "4.6.7"
   }
 }
