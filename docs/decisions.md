@@ -305,3 +305,33 @@ Implements S3.
 - Labels: `run.json` records `options.mode` and the unapproved Scripts; JUnit adds a `mode`
   property and prefixes suite names with `DRAFT` / `[draft]`; the console prints a draft
   banner and "(draft)" on the verdict. Reports and Studio show the same label.
+
+## D31. The driver interface (2026-12-12)
+
+The Runner no longer calls Playwright. It talks to `@shakedown-dev/drivers`:
+
+- A `Driver` opens one fresh, isolated `DriverSession` per Shift and has a `resetApp()` hook
+  for surface-level state (Android app data, a simulator, a desktop app's data folder). The
+  Project's HTTP reset hook stays in the Runner.
+- Sessions take **typed, resolved actions** (`open`, `click`, `fill`, `select`, `waitFor`) and
+  answer **reads** (`visible`, `text`, `value`, `count`, `location`). `expect` logic, polling,
+  interpolation, evidence policy, Findings and sync points stay in the Runner, so every driver
+  gets them for free and they behave identically across surfaces.
+- Targets stay `{ testid }` or `{ role, name }`; the interface documents how each platform maps
+  them (data-testid, resource-id, accessibilityIdentifier, AutomationId, AXIdentifier).
+- Also on the interface: screenshot, markup snapshot (named per surface), a neutral structured
+  tree (`UiNode`) for AI packages, log events, recordings that the driver scrubs of secrets
+  before keeping, a network policy the Runner hands in (target check + rate limit), and a
+  capability list (`fixedClock`, `recording`, `logs`, `networkPolicy`).
+- No browser-only words in the interface: "location" and "markup" instead of URL and HTML.
+- Scripts name their driver (`driver: web` by default). A Script naming a driver this version
+  can't run is refused before anything starts.
+- The fixed clock (D28) is `run.clock.fixedTime` in `shakedown.yaml`. The web adapter uses
+  Playwright's fixed time: `Date` returns the fixed time while timers keep running, which is
+  less likely to break apps than pausing timers.
+- `drivers` and `export` join the deterministic packages in the boundary test and lint rule.
+  `perception` is importable only by `discovery`, `compiler`, `healer` and `recorder`.
+
+Considered: putting `expect` polling in each driver (duplicated, and could drift between
+surfaces) and exposing Playwright's `Page` through the interface (would make every other
+driver a Playwright imitation).

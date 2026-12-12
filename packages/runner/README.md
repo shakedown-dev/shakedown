@@ -1,10 +1,10 @@
 # @shakedown-dev/runner
 
-The deterministic engine. It runs approved Scripts as Shifts in Playwright Chromium and decides pass/fail. It never calls an LLM.
+The deterministic engine. It runs Scripts as Shifts through the driver interface (`@shakedown-dev/drivers`; today the `web` adapter on Playwright Chromium) and decides pass/fail. It never calls an LLM and never uses perception.
 
 Before any browser opens it:
 1. validates the files,
-2. applies the **review gate** (Script and its Day must be `approved`, unless `allowUnapproved`, which is recorded in the output),
+2. applies the **review gate** for the run mode (`draft` runs unapproved files and labels the Run draft; `ci` needs approval unless `allowUnapproved`, which is recorded; `signoff` always needs approval),
 3. resolves `${data.*}` values,
 4. runs the **target check** from `@shakedown-dev/core`.
 
@@ -24,4 +24,4 @@ These files follow the screenshot policy (`all | issues | none`) and the evidenc
 
 Steps emit `step:start`, `step:end` and `step:result` (plus run/shift/finding events) on a `RunEventBus`; subscribers only read.
 
-Tests need Chromium: `pnpm --filter @shakedown-dev/runner exec playwright install chromium`.
+Tests need Chromium: `pnpm --filter @shakedown-dev/drivers exec playwright install chromium`.

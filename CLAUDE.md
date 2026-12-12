@@ -18,9 +18,12 @@ here suitable for open source: no cloud, billing or proprietary code.
 
 **No LLM in the run loop.** Pass/fail always comes from the deterministic engine.
 
-- `spec`, `core`, `runner`, `invariants` and `report` must never import or depend on
-  `models` or any AI package (`discovery`, `planner`, `compiler`, `recorder`, `triage`,
-  `healer`), or any LLM SDK. Not directly, not transitively.
+- `spec`, `core`, `drivers`, `runner`, `invariants`, `report` and `export` must never
+  import or depend on `models` or any AI package (`discovery`, `planner`, `compiler`,
+  `recorder`, `triage`, `healer`), `perception`, or any LLM SDK. Not directly, not
+  transitively.
+- `perception` is for AI packages that look at screens (`discovery`, `compiler`, `healer`,
+  `recorder`) only. The Runner talks to drivers, never to perception.
 - Enforced by `packages/core/test/boundaries.test.ts` (dependency graph + source imports)
   and by a Biome `noRestrictedImports` override in `biome.json`. Don't weaken either.
 - AI output is either a file a human reviews (Product Map, Day, Script, Script patch) or an
@@ -28,8 +31,10 @@ here suitable for open source: no cloud, billing or proprietary code.
 - Same Script + same seed + same build = same result. If a feature could make runs less
   repeatable, it is off by default. `shakedown run --verify N` must stay green.
 - Watching never changes a result: event listeners get frozen copies and can't emit.
-- Nothing unapproved runs: the runner refuses Scripts whose `status` isn't `approved`
-  unless `--allow-unapproved` is passed, and records that flag in the output.
+- Review gate by run mode (D30): `draft` (local default) runs unapproved files and labels
+  every output "draft"; `ci` (default when `CI` is set) refuses them unless
+  `--allow-unapproved`, which is recorded; `signoff` never runs them. Rejected files never
+  run. The mode never comes from `shakedown.yaml`.
 
 ## Safe use guardrails (non-negotiable)
 
@@ -64,7 +69,7 @@ Use these words in code, schemas, CLI output and docs. Don't use "scene", "cast"
 | Run | A full execution: many Shifts against shared state |
 | Finding | An issue with evidence, severity and repro steps |
 | Test links | Existing unit/integration/E2E tests per step; empty = coverage gap |
-| Sync point | A named point that orders Shifts deterministically (Phase 2) |
+| Sync point | A named point that orders Shifts deterministically: Day `timeline`, Script `signal` / `waitFor: { signal }` (D26) |
 
 ## Layout and package boundaries
 
@@ -73,7 +78,8 @@ apps/cli            `shakedown` command (commander)
 apps/studio         local web app (placeholder until Phase 3)
 packages/spec       Zod schemas, YAML parser (file:line:field errors), JSON Schema export
 packages/core       project loader, RunEventBus, guardrails, Findings, redaction
-packages/runner     deterministic Playwright engine, evidence, --verify
+packages/drivers    driver interface + web adapter (Playwright); devices plug in later
+packages/runner     deterministic engine over drivers: shifts, evidence, --verify
 packages/invariants business-rule probes and assertion evaluation
 packages/report     JSON / JUnit (HTML later)
 packages/models     LLM provider layer (stub)          ┐
@@ -98,7 +104,7 @@ pnpm lint                  # biome check .   (pnpm lint:fix to auto-fix)
 pnpm shakedown validate examples/demo-pharmacy/shakedown
 pnpm shakedown run examples/demo-pharmacy/shakedown cashier-bulk-sale   # needs the demo app running
 pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310
-pnpm --filter @shakedown-dev/runner exec playwright install chromium    # once, for runner tests
+pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once, for runner tests
 ```
 
 ## Conventions

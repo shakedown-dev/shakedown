@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/runner",
   "version": "0.0.0",
   "private": true,
-  "description": "Deterministic Playwright engine: runs approved Scripts as Shifts, captures evidence, checks guardrails, verifies repeatability. Never calls an LLM.",
+  "description": "Deterministic engine: runs Scripts as Shifts through the driver interface, captures evidence, checks guardrails, verifies repeatability. Never calls an LLM.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -29,9 +29,9 @@
   },
   "dependencies": {
     "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/drivers": "workspace:*",
     "@shakedown-dev/report": "workspace:*",
-    "@shakedown-dev/spec": "workspace:*",
-    "playwright": "1.66.0"
+    "@shakedown-dev/spec": "workspace:*"
   },
   "devDependencies": {
     "@shakedown-dev/demo-pharmacy": "workspace:*"

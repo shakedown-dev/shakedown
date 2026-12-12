@@ -17,7 +17,7 @@ pnpm lint
 Runner tests need a Chromium build for Playwright:
 
 ```sh
-pnpm --filter @shakedown-dev/runner exec playwright install chromium
+pnpm --filter @shakedown-dev/drivers exec playwright install chromium
 ```
 
 ## Ground rules

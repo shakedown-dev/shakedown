@@ -84,6 +84,15 @@ importers:
         specifier: workspace:*
         version: link:../spec
 
+  packages/drivers:
+    dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../core
+      playwright:
+        specifier: 1.66.0
+        version: 1.66.0
+
   packages/healer:
     dependencies:
       '@shakedown-dev/models':
@@ -139,15 +148,15 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../core
+      '@shakedown-dev/drivers':
+        specifier: workspace:*
+        version: link:../drivers
       '@shakedown-dev/report':
         specifier: workspace:*
         version: link:../report
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
-      playwright:
-        specifier: 1.66.0
-        version: 1.66.0
     devDependencies:
       '@shakedown-dev/demo-pharmacy':
         specifier: workspace:*

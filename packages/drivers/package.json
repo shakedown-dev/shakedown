@@ -1,0 +1,35 @@
+{
+  "name": "@shakedown-dev/drivers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One driver interface for every surface the Runner can use. Ships the web adapter (Playwright); Android, iOS, Windows and macOS adapters plug in later. Never calls an LLM.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shakedown-dev/shakedown.git",
+    "directory": "packages/drivers"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "playwright": "1.66.0"
+  },
+  "devDependencies": {}
+}

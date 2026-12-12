@@ -35,6 +35,11 @@ export const RunConfig = z.strictObject({
   headless: z.boolean().default(true),
   /** Per-action timeout in milliseconds. */
   actionTimeoutMs: z.number().int().positive().default(5000),
+  /**
+   * Opt-in: pin the app's wall clock so time-dependent UI ("today", greetings, expiry dates)
+   * renders the same on every run (D28). Timers keep running; only the current time is fixed.
+   */
+  clock: z.strictObject({ fixedTime: z.iso.datetime({ offset: true }) }).optional(),
 });
 export type RunConfig = z.infer<typeof RunConfig>;
 

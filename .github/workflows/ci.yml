@@ -34,7 +34,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright Chromium
-        run: pnpm --filter @shakedown-dev/runner exec playwright install --with-deps chromium
+        run: pnpm --filter @shakedown-dev/drivers exec playwright install --with-deps chromium
 
       - name: Lint
         run: pnpm lint

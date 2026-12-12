@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import {
   type Clock,
@@ -18,6 +18,14 @@ import {
   VerificationCache,
   type VerificationDeps,
 } from '@shakedown-dev/core';
+import {
+  assertDriverAvailable,
+  createDriver,
+  type Driver,
+  type DriverSession,
+  DriverUnavailableError,
+  type WebLaunch,
+} from '@shakedown-dev/drivers';
 import {
   type RunOptionsRecord,
   type RunResult,
@@ -38,13 +46,11 @@ import {
   type Script,
   type ScriptStep,
 } from '@shakedown-dev/spec';
-import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
 import { RunSetupError } from './errors.js';
 import { safeName, wantsScreenshot, wantsStepEvidence, wantsTrace } from './evidence.js';
 import { interpolate } from './interpolate.js';
 import { reviewGate, reviewGateMessage, selectedByDefault } from './review-gate.js';
-import { executeStep, firstLine, locate } from './steps.js';
-import { redactTraceZip } from './trace-redact.js';
+import { executeStep, firstLine } from './steps.js';
 
 export interface RunnerOptions {
   /** Folder with the Shakedown files (shakedown.yaml, roles/, scripts/, ...). */
@@ -68,8 +74,8 @@ export interface RunnerOptions {
   verificationCacheFile?: string;
   /** For tests: the clock used by the rate limiter. */
   clock?: Clock;
-  /** For tests: launches the browser. Default: Playwright Chromium. */
-  launch?: (options: { headless: boolean }) => Promise<Browser>;
+  /** For tests: launches the browser for the web driver. Default: Playwright Chromium. */
+  launch?: WebLaunch;
 }
 
 interface PreparedShift {
@@ -159,6 +165,13 @@ async function prepare(project: LoadedProject, options: RunnerOptions, mode: Run
   for (const { file, script } of selected) {
     if (!project.roles.has(script.role)) {
       throw new RunSetupError('spec', `Script "${script.id}" uses unknown Role "${script.role}".`);
+    }
+    try {
+      assertDriverAvailable(script.driver);
+    } catch (e) {
+      if (e instanceof DriverUnavailableError)
+        throw new RunSetupError('driver', `Script "${script.id}": ${e.message}`);
+      throw e;
     }
     const data = { ...config.data, ...script.data };
     const before = missing.length;
@@ -270,17 +283,21 @@ export async function runScripts(
   const startedAt = now();
   events.emit('run:start', { runId, scripts: shifts.map((s) => s.script.id), startedAt });
 
-  const launch = options.launch ?? ((o) => chromium.launch({ headless: o.headless }));
-  const browser = await launch({ headless: run.headless });
+  // Every Script names a driver; only web exists today, so one driver serves the Run.
+  const driver = await createDriver('web', {
+    headless: run.headless,
+    ...(options.launch ? { launch: options.launch } : {}),
+  });
   const results: ShiftResult[] = [];
   const findings: Finding[] = [];
   try {
     for (const shift of shifts) {
       await resetState(config, baseUrl, limiter);
+      await driver.resetApp();
       const r = await runShift({
         shift,
         project,
-        browser,
+        driver,
         baseUrl,
         runId,
         runDir,
@@ -289,6 +306,7 @@ export async function runScripts(
         timeoutMs: run.actionTimeoutMs,
         limiter,
         events,
+        fixedTime: run.clock?.fixedTime,
         isAllowedHost: async (host) => {
           if (allowedHosts.has(host)) return { allowed: true };
           const d = await checkTarget(`http://${host}/`, targetOptions);
@@ -300,7 +318,7 @@ export async function runScripts(
       findings.push(...r.findings);
     }
   } finally {
-    await browser.close();
+    await driver.close();
   }
 
   const result: RunResult = {
@@ -325,7 +343,7 @@ export async function runScripts(
 interface ShiftArgs {
   shift: PreparedShift;
   project: LoadedProject;
-  browser: Browser;
+  driver: Driver;
   baseUrl: string;
   runId: string;
   runDir: string;
@@ -334,6 +352,7 @@ interface ShiftArgs {
   timeoutMs: number;
   limiter: HostRateLimiter;
   events: RunEventBus;
+  fixedTime: string | undefined;
   isAllowedHost: (host: string) => Promise<{ allowed: boolean; message?: string }>;
 }
 
@@ -343,7 +362,7 @@ interface LogLine {
 }
 
 async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings: Finding[] }> {
-  const { shift, browser, runId, runDir, events } = args;
+  const { shift, driver, runId, runDir, events } = args;
   const { script } = shift;
   const shiftId = `${script.role}/${script.id}`;
   const shiftDir = join(runDir, 'shifts', safeName(`${script.role}--${script.id}`));
@@ -354,82 +373,32 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
 
   events.emit('shift:start', { runId, shift: shiftId, role: script.role, script: script.id });
 
-  const context: BrowserContext = await browser.newContext({
-    userAgent: userAgent(),
-    locale: 'en-US',
-    timezoneId: 'UTC',
-    viewport: { width: 1280, height: 800 },
-    deviceScaleFactor: 1,
-    colorScheme: 'light',
-    reducedMotion: 'reduce',
-    serviceWorkers: 'block',
-  });
-
-  // Guardrails on every request: navigation targets are checked, every request is rate-limited.
-  let blocked: string | undefined;
-  await context.route('**/*', async (route) => {
-    const request = route.request();
-    let url: URL;
-    try {
-      url = new URL(request.url());
-    } catch {
-      return route.continue();
-    }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return route.continue();
-    // Main-frame navigations must stay on allowed hosts. Embedded third-party frames and
-    // subresources (CDNs, fonts) are not targets, so they are only rate-limited.
-    if (request.isNavigationRequest() && request.frame().parentFrame() === null) {
-      const decision = await args.isAllowedHost(url.hostname);
-      if (!decision.allowed) {
-        blocked = decision.message ?? `Navigation to ${url.hostname} is not allowed.`;
-        return route.abort('blockedbyclient');
-      }
-    }
-    await args.limiter.acquire(url.host);
-    return route.continue();
-  });
-
   const tracing = args.evidence !== 'none';
   const tracePath = join(shiftDir, 'trace.zip');
-  if (tracing) {
-    await context.tracing.start({
-      title: shiftId,
-      screenshots: args.screenshots !== 'none',
-      snapshots: true,
-    });
-  }
+  const session: DriverSession = await driver.openSession({
+    name: shiftId,
+    baseUrl: args.baseUrl,
+    userAgent: userAgent(),
+    timeoutMs: args.timeoutMs,
+    network: {
+      checkNavigation: async (host) => {
+        const decision = await args.isAllowedHost(host);
+        return decision.allowed
+          ? { allowed: true }
+          : {
+              allowed: false,
+              message: decision.message ?? `Navigation to ${host} is not allowed.`,
+            };
+      },
+      beforeRequest: (host) => args.limiter.acquire(host),
+    },
+    ...(args.fixedTime ? { fixedTime: args.fixedTime } : {}),
+    ...(tracing ? { recording: { screenshots: args.screenshots !== 'none' } } : {}),
+  });
 
-  const page: Page = await context.newPage();
   const logs = { console: [] as LogLine[], network: [] as LogLine[] };
   let current = -1;
-  let lastDocument: { status: number; headers: Record<string, string> } | undefined;
-  page.on('console', (m) =>
-    logs.console.push({ step: current, line: { type: m.type(), text: m.text() } }),
-  );
-  page.on('pageerror', (e) =>
-    logs.console.push({ step: current, line: { type: 'pageerror', text: e.message } }),
-  );
-  page.on('response', (r) => {
-    const req = r.request();
-    logs.network.push({
-      step: current,
-      line: { method: req.method(), url: req.url(), status: r.status(), type: req.resourceType() },
-    });
-    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
-      lastDocument = { status: r.status(), headers: r.headers() };
-    }
-  });
-  page.on('requestfailed', (req) =>
-    logs.network.push({
-      step: current,
-      line: {
-        method: req.method(),
-        url: req.url(),
-        failure: req.failure()?.errorText ?? 'failed',
-        type: req.resourceType(),
-      },
-    }),
-  );
+  session.onLog((log) => logs[log.channel].push({ step: current, line: log.line }));
 
   const resolveValue = (s: string) => interpolate(s, shift.data);
   const steps: StepResult[] = [];
@@ -489,20 +458,17 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
     const started = performance.now();
 
     // Anything typed into a password field is a secret, even if the data key does not say so.
-    if (step.action === 'fill') {
-      const type = await locate(page, step.target)
-        .getAttribute('type', { timeout: args.timeoutMs })
-        .catch(() => null);
-      if (type === 'password') secrets.add(resolveValue(step.value));
+    if (step.action === 'fill' && (await session.isSecretInput(step.target))) {
+      secrets.add(resolveValue(step.value));
     }
 
-    blocked = undefined;
+    session.takePolicyViolation();
     let outcome = await executeStep(step, {
-      page,
-      baseUrl: args.baseUrl,
+      session,
       timeoutMs: args.timeoutMs,
       resolve: resolveValue,
     });
+    const blocked = session.takePolicyViolation();
 
     let kind: Finding['kind'] = outcome.failedCheck?.startsWith('expect') ? 'assertion' : 'error';
     let status: StepResult['status'] = outcome.ok ? 'passed' : 'failed';
@@ -512,11 +478,13 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
       kind = 'guardrail';
       status = 'stopped';
     } else {
+      const screen = await session.screen();
       const challenge = await detectChallenge({
-        ...(lastDocument ?? {}),
-        url: page.url(),
-        title: await page.title().catch(() => ''),
-        html: await page.content().catch(() => ''),
+        ...(screen.status !== undefined ? { status: screen.status } : {}),
+        ...(screen.headers ? { headers: screen.headers } : {}),
+        url: screen.location,
+        title: screen.title,
+        html: screen.markup,
       });
       if (challenge) {
         outcome = {
@@ -533,7 +501,7 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
 
     const failed = status !== 'passed';
     const evidence = await captureStepEvidence({
-      page,
+      session,
       dir: join(shiftDir, 'steps', `${String(index + 1).padStart(2, '0')}-${safeName(step.id)}`),
       screenshot: wantsScreenshot(args.screenshots, failed),
       stepEvidence: wantsStepEvidence(args.evidence, failed),
@@ -582,21 +550,16 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
   const traces: string[] = [];
   if (tracing) {
     if (wantsTrace(args.evidence, shiftStatus !== 'passed')) {
-      await mkdir(shiftDir, { recursive: true });
-      await context.tracing.stop({ path: tracePath });
-      try {
-        await redactTraceZip(tracePath, secrets);
+      // The driver never keeps a recording it could not scrub.
+      if (await session.stopRecording({ path: tracePath, secrets })) {
         traces.push(rel(tracePath));
         for (const f of findings) f.evidence.push(rel(tracePath));
-      } catch {
-        // Never keep a trace we could not scrub.
-        await rm(tracePath, { force: true });
       }
     } else {
-      await context.tracing.stop();
+      await session.stopRecording();
     }
   }
-  await context.close();
+  await session.close();
   events.emit('shift:end', { runId, shift: shiftId, status: shiftStatus });
 
   return {
@@ -617,7 +580,7 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
 }
 
 async function captureStepEvidence(o: {
-  page: Page;
+  session: DriverSession;
   dir: string;
   screenshot: boolean;
   stepEvidence: boolean;
@@ -631,24 +594,15 @@ async function captureStepEvidence(o: {
   await mkdir(o.dir, { recursive: true });
   if (o.screenshot) {
     const path = join(o.dir, 'screenshot.png');
-    try {
-      await o.page.screenshot({
-        path,
-        fullPage: true,
-        animations: 'disabled',
-        caret: 'hide',
-        timeout: 5000,
-      });
-      evidence.screenshot = o.rel(path);
-    } catch {
-      // page may be closed or crashed; the step result still records the failure
-    }
+    // A closed or crashed surface gives no screenshot; the step result still records the failure.
+    if (await o.session.screenshot(path)) evidence.screenshot = o.rel(path);
   }
   if (o.stepEvidence) {
     const jsonl = (rows: Array<Record<string, unknown>>) =>
       rows.map((r) => redact(JSON.stringify(r), o.secrets)).join('\n') + (rows.length ? '\n' : '');
-    const dom = join(o.dir, 'dom.html');
-    await writeFile(dom, redact(await o.page.content().catch(() => ''), o.secrets));
+    const snapshot = await o.session.snapshot();
+    const dom = join(o.dir, snapshot.fileName);
+    await writeFile(dom, redact(snapshot.content, o.secrets));
     evidence.dom = o.rel(dom);
     const consolePath = join(o.dir, 'console.jsonl');
     await writeFile(consolePath, jsonl(o.console));
