@@ -27,7 +27,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   let exitCode = 0;
   const program = new Command()
     .name('shakedown')
-    .description('Runs a realistic day of real users on your web app, the same way every time.')
+    .description('Runs a realistic day of real users on your app, the same way every time.')
     .version(SHAKEDOWN_VERSION)
     .exitOverride()
     .configureOutput({

@@ -2,7 +2,7 @@
   "name": "shakedown-monorepo",
   "version": "0.0.0",
   "private": true,
-  "description": "Runs a realistic day of real users on any web app, the same way every time.",
+  "description": "Your coding agent ships the feature. Shakedown proves it works for real users, before you merge.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -14,6 +14,7 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "preinstall": "node scripts/check-node.mjs",
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",

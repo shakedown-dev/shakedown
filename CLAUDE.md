@@ -4,7 +4,8 @@ Guidance for AI coding agents (and humans) working in this repository.
 
 ## What Shakedown is
 
-Shakedown runs a realistic day of real users on any web app, the same way every time, and
+Your coding agent ships the feature; Shakedown proves it works for real users, before you
+merge. It runs a realistic day of real users on your app, the same way every time, and
 tells you what broke and how much it matters. Several **Roles** run **Scripts** at once on
 shared state; business-rule **Invariants** are checked along the way; every **Finding** has
 evidence. AI helps *write* scenarios and *explain* failures. A deterministic engine *runs*

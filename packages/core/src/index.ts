@@ -6,6 +6,7 @@ export * from './guardrails/rate-limit.js';
 export * from './guardrails/target-check.js';
 export * from './guardrails/user-agent.js';
 export * from './guardrails/verification.js';
+export * from './node-version.js';
 export * from './project.js';
 export * from './redact.js';
 export * from './version.js';

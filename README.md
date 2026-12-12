@@ -1,21 +1,40 @@
 # Shakedown
 
-**Shakedown runs a realistic day of real users on any web app, the same way every time, and tells you what broke and how much it matters.**
+**Your coding agent ships the feature. Shakedown proves it works for real users, before you merge.**
+
+Shakedown runs a realistic day of real users on your app, the same way every time, and tells you (and your agent) what broke and how much it matters.
 
 > Status: **pre-alpha**. Nothing is published to npm yet. APIs, file formats and commands will change.
 
 ## What it does
 
-Real software breaks when people use it *together*: a cashier sells an item while a stock manager receives a delivery, a buyer checks out while an admin edits the price. Shakedown runs several **Roles** through a realistic **Day** on the same shared state, deterministically, and checks business rules (stock never negative, ledgers balance) along the way.
+Real software breaks when people use it *together*, whatever the app:
 
-AI helps write the scenarios and explain failures. **A deterministic engine runs them and decides pass/fail.** No LLM is ever in the run loop.
+- **Shops and marketplaces:** a buyer checks out while the seller changes the price.
+- **Social and community apps:** a creator posts, followers like and reply, and a moderator removes a reply mid-thread.
+- **CRMs and SaaS:** a sales rep edits a deal while their manager reassigns it.
+- **Back-office and ERP:** a cashier sells an item while the stock manager receives a delivery.
+
+Shakedown works out the **Roles** in your app and writes a realistic **Day** for each, then runs them on the same shared state, deterministically, checking business rules (stock never negative, orders match payments) along the way.
+
+AI helps write the scenarios and explain failures. **A deterministic engine runs them and decides pass/fail.** No LLM is ever in the run loop, and compiled Scripts can be exported as plain Playwright tests.
+
+## Run modes
+
+| Mode | Default when | Runs unapproved Days/Scripts? | Output |
+|---|---|---|---|
+| `draft` | on your machine, and for coding agents | yes | every result is labelled **draft** |
+| `ci` | `CI=true` | no, unless `--allow-unapproved` (printed in the output) | normal |
+| `signoff` | never by default (`--mode signoff`) | never | screenshots for every step |
+
+A human approves Days and Scripts before they gate CI or a release; drafts run straight away so a first look costs nothing.
 
 ## Vocabulary
 
 | Term | Meaning |
 |---|---|
 | **Product Map** | What Shakedown learned about your app: features, Roles, routes, data model, existing tests |
-| **Role** | A kind of user (cashier, buyer, admin) with permissions and goals |
+| **Role** | A kind of user (buyer, seller, creator, moderator, sales rep, cashier) with permissions and goals |
 | **Day** | A scenario in plain language, reviewed and approved by a human |
 | **Script** | A Day compiled into exact, replayable steps |
 | **Shift** | One Role performing one Script |
