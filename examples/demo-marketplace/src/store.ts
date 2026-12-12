@@ -74,8 +74,21 @@ export class Store {
     return { lines, subtotalCents: sub, shippingCents: ship, totalCents: sub + ship };
   }
 
-  checkout(buyer: User, cart: CartLines): { order: Order } | { error: StoreError } {
+  /**
+   * Places the order and takes the payment. `quotedCents` is the total the buyer saw on the cart
+   * page; the payment is taken for that amount so the buyer is never charged more than they
+   * agreed to.
+   */
+  checkout(
+    buyer: User,
+    cart: CartLines,
+    quotedCents?: number,
+  ): { order: Order } | { error: StoreError } {
     const view = this.cartView(cart);
+    const charged =
+      Number.isInteger(quotedCents) && (quotedCents as number) > 0
+        ? (quotedCents as number)
+        : view.totalCents;
     if (view.lines.length === 0) return { error: 'emptyCart' };
     for (const l of view.lines) {
       if (l.listing.status !== 'active') return { error: 'unavailable' };
@@ -85,9 +98,9 @@ export class Store {
     try {
       const { lastInsertRowid } = this.db
         .prepare(
-          'INSERT INTO orders (buyer_id, subtotal_cents, shipping_cents, total_cents) VALUES (?, ?, ?, ?)',
+          'INSERT INTO orders (buyer_id, subtotal_cents, shipping_cents, total_cents, charged_cents) VALUES (?, ?, ?, ?, ?)',
         )
-        .run(buyer.id, view.subtotalCents, view.shippingCents, view.totalCents);
+        .run(buyer.id, view.subtotalCents, view.shippingCents, view.totalCents, charged);
       const orderId = Number(lastInsertRowid);
       for (const l of view.lines) {
         this.db
@@ -106,6 +119,10 @@ export class Store {
       this.db.exec('ROLLBACK');
       throw e;
     }
+  }
+
+  orders(): Order[] {
+    return this.db.prepare('SELECT * FROM orders ORDER BY id').all() as unknown as Order[];
   }
 
   order(id: number): Order | undefined {

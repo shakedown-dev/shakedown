@@ -120,10 +120,12 @@ export function createApp(options: AppOptions = {}) {
     );
   });
 
-  app.post('/checkout', (c) => {
+  app.post('/checkout', async (c) => {
     const user = guard(c, ['buyer']);
     if (user instanceof Response) return user;
-    const result = store.checkout(user, cartOf(c));
+    const body = await c.req.parseBody();
+    const quote = Number.parseInt(String(body.quote ?? ''), 10);
+    const result = store.checkout(user, cartOf(c), Number.isNaN(quote) ? undefined : quote);
     if ('error' in result)
       return c.html(cartPage({ user }, store.cartView(cartOf(c)), undefined, result.error), 422);
     return c.redirect(`/orders/${result.order.id}`);
@@ -209,6 +211,15 @@ export function createApp(options: AppOptions = {}) {
       listings: store
         .listings()
         .map((l) => ({ sku: l.sku, stock: l.stock, priceCents: l.price_cents, status: l.status })),
+    }),
+  );
+
+  /** Read-only JSON used by Shakedown invariants: what each order recorded and what was charged. */
+  app.get('/api/orders', (c) =>
+    c.json({
+      orders: store
+        .orders()
+        .map((o) => ({ id: o.id, totalCents: o.total_cents, chargedCents: o.charged_cents })),
     }),
   );
 

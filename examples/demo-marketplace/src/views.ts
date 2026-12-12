@@ -155,7 +155,7 @@ ${errorBox(error)}
 <p>Subtotal: <span data-testid="cart-subtotal">${formatMoney(view.subtotalCents)}</span></p>
 <p>Shipping: <span data-testid="cart-shipping">${formatMoney(view.shippingCents)}</span></p>
 <p>Total: <strong data-testid="cart-total">${formatMoney(view.totalCents)}</strong></p>
-<form method="post" action="/checkout"><button data-testid="checkout" ${view.lines.length ? '' : 'disabled'}>Check out</button></form>
+<form method="post" action="/checkout"><input type="hidden" name="quote" value="${view.totalCents}"><button data-testid="checkout" ${view.lines.length ? '' : 'disabled'}>Check out</button></form>
 <p><a href="/shop" data-testid="continue-shopping">Continue shopping</a></p>`,
   );
 }

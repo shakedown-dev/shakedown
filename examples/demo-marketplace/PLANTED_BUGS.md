@@ -16,6 +16,21 @@ the eval is [eval/answer-key.yaml](eval/answer-key.yaml); keep both in sync with
 
 Why existing tests miss it: the integration test adds one unit of an item with 10 in stock.
 
+## Bug 2: a price change during checkout charges the old price (collision)
+
+| | |
+|---|---|
+| Roles | buyer + seller, at the same time |
+| Where | `src/store.ts`, `Store.checkout` (and the cart page's hidden `quote` field) |
+| Trigger | The buyer has 2 Beeswax candles in the cart (cart page open, total 19.49). The seller raises the candle from 7.25 to 9.00. The buyer checks out without reloading. |
+| Expected | The amount charged equals the order's recorded total |
+| Actual | The payment is taken for the quoted 19.49 while the order records 22.99 at the new price |
+| Caught by | Invariant `charged-equals-recorded` (`GET /api/orders`), in the multi-user Day `price-change-at-checkout` |
+| Severity | data-corruption |
+
+A single-role Run can't trigger it: without a price change between the cart and the checkout,
+the quote always equals the total.
+
 ## Existing tests
 
 | Test ref | Kind | Covers |

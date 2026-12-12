@@ -14,4 +14,4 @@ calls:
   - { tool: screen_query, args: { name: buyer, testid: error-message } }
 answer: >-
   No. Adding all 3 remaining Clay mugs is refused with "Not enough stock. Only 3 left." Shakedown
-  reports it as a Finding on buyer-busy step three-mugs (the seed has 3 in stock, src/db.ts:83).
+  reports it as a Finding on buyer-busy step three-mugs (the seed has 3 in stock, src/db.ts:86).

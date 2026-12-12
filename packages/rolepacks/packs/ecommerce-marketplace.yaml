@@ -90,6 +90,9 @@ rules:
   - id: order-total-matches-lines
     description: "An order total equals the sum of its lines minus discounts plus shipping"
     check: "per order, total == sum(lines) - discount + shipping"
+  - id: charged-equals-recorded
+    description: "The amount charged for an order equals the total the order records"
+    check: "per order, charged == total"
   - id: paid-orders-have-payments
     description: "Every paid order has exactly one successful payment"
     check: "count(payments where order) == 1"

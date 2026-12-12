@@ -53,7 +53,7 @@ describe('built-in mode', () => {
       expect(last?.tools.length).toBeGreaterThan(20);
       expect(last?.promptVersion).toMatch(/^builtin@1\.0\.0\/run@-$/);
       const project = await loadProject(join(repo, PRODUCT.specDir));
-      expect(project.scripts.size).toBe(6);
+      expect(project.scripts.size).toBe(8); // 6 single-role + the collision Day's buyer and seller
       const byTask = summarizeModelLedger(await readModelLedger(join(repo, PRODUCT.stateDir)));
       expect(Object.keys(byTask).sort()).toEqual(['compile', 'discover', 'plan', 'run', 'setup']);
       expect(Object.values(byTask).reduce((t, x) => t + x.calls, 0)).toBe(

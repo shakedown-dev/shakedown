@@ -1,0 +1,21 @@
+# Invariant, written by the Planner. Uncited rules are "Needs a look" until a human confirms them.
+kind: Invariant
+version: 1
+id: charged-equals-recorded
+description: Every order is charged exactly the total it records.
+probe:
+  type: http
+  method: GET
+  path: /api/orders
+  select: orders
+assert:
+  every:
+    field: chargedCents
+    op: eq
+    value:
+      field: totalCents
+checkpoints:
+  - end
+source:
+  kind: rolepack
+  ref: ecommerce-marketplace/charged-equals-recorded

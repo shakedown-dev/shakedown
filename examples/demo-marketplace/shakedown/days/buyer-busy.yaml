@@ -53,7 +53,7 @@ steps:
         value: "3"
         source:
           kind: code
-          ref: src/db.ts:83
+          ref: src/db.ts:86
       - id: subtotal-100
         says: Subtotal is 64.00 + 3 x 12.00 = 100.00
         value: "100.00"

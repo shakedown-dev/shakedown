@@ -45,7 +45,7 @@ roles:
     name: Marketplace admin
     permissions: []
     provenance: static
-    source: src/app.ts:192
+    source: src/app.ts:194
   - id: buyer
     name: Buyer
     permissions: []
@@ -55,7 +55,7 @@ roles:
     name: Seller
     permissions: []
     provenance: static
-    source: src/app.ts:141
+    source: src/app.ts:143
 routes:
   - method: GET
     path: /health
@@ -122,48 +122,53 @@ routes:
     roles:
       - buyer
     provenance: static
-    source: src/app.ts:132
+    source: src/app.ts:134
   - method: GET
     path: /seller/listings
     roles:
       - seller
     provenance: static
-    source: src/app.ts:140
+    source: src/app.ts:142
   - method: POST
     path: /seller/listings
     roles:
       - seller
     provenance: static
-    source: src/app.ts:149
+    source: src/app.ts:151
   - method: POST
     path: /seller/listings/:id/price
     roles:
       - seller
     provenance: static
-    source: src/app.ts:167
+    source: src/app.ts:169
   - method: POST
     path: /seller/listings/:id/stock
     roles:
       - seller
     provenance: static
-    source: src/app.ts:181
+    source: src/app.ts:183
   - method: GET
     path: /admin/listings
     roles:
       - admin
     provenance: static
-    source: src/app.ts:191
+    source: src/app.ts:193
   - method: POST
     path: /admin/listings/:id/suspend
     roles:
       - admin
     provenance: static
-    source: src/app.ts:199
+    source: src/app.ts:201
   - method: GET
     path: /api/listings
     roles: []
     provenance: static
-    source: src/app.ts:207
+    source: src/app.ts:209
+  - method: GET
+    path: /api/orders
+    roles: []
+    provenance: static
+    source: src/app.ts:218
 dataModel:
   - entity: users
     fields:
@@ -173,7 +178,7 @@ dataModel:
       - role
       - display_name
     provenance: static
-    source: src/db.ts:43
+    source: src/db.ts:45
   - entity: listings
     fields:
       - id
@@ -184,7 +189,7 @@ dataModel:
       - stock
       - status
     provenance: static
-    source: src/db.ts:50
+    source: src/db.ts:52
   - entity: orders
     fields:
       - id
@@ -192,8 +197,9 @@ dataModel:
       - subtotal_cents
       - shipping_cents
       - total_cents
+      - charged_cents
     provenance: static
-    source: src/db.ts:59
+    source: src/db.ts:61
   - entity: order_lines
     fields:
       - id
@@ -202,7 +208,7 @@ dataModel:
       - qty
       - unit_price_cents
     provenance: static
-    source: src/db.ts:66
+    source: src/db.ts:69
 tests:
   - kind: integration
     ref: test/app.test.ts#login with valid credentials redirects to the role home

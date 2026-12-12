@@ -21,3 +21,8 @@ gaps:
   - buyer-busy/buy-last-mugs
   - seller-busy/new-listing
   - seller-busy/restock
+# The planted collision (Phase 4): only a multi-user Run can reach it.
+collision:
+  day: price-change-at-checkout
+  invariant: charged-equals-recorded
+  checkpoint: end

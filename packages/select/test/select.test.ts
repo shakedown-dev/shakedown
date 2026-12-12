@@ -67,17 +67,18 @@ const ALL = [
   'admin-normal',
   'buyer-busy',
   'buyer-normal',
+  'price-change-at-checkout',
   'seller-busy',
   'seller-normal',
 ];
 
 describe('run --affected picks the right Days', () => {
-  it('1. free-shipping threshold in pricing.ts: both buyer Days, nobody else', async () => {
+  it('1. free-shipping threshold in pricing.ts: the buyer Days and the collision Day', async () => {
     const { days, text } = await selectFor({
       'src/pricing.ts': (t) =>
         t.replace('FREE_SHIPPING_FROM_CENTS = 5000', 'FREE_SHIPPING_FROM_CENTS = 6000'),
     });
-    expect(days, text).toEqual(['buyer-busy', 'buyer-normal']);
+    expect(days, text).toEqual(['buyer-busy', 'buyer-normal', 'price-change-at-checkout']);
     expect(text).toContain('FREE_SHIPPING_FROM_CENTS');
   });
 
@@ -85,7 +86,7 @@ describe('run --affected picks the right Days', () => {
     const { days, sel, text } = await selectFor({
       'src/store.ts': (t) => t.replace('return qty < available;', 'return qty <= available;'),
     });
-    expect(days, text).toEqual(['buyer-busy', 'buyer-normal']);
+    expect(days, text).toEqual(['buyer-busy', 'buyer-normal', 'price-change-at-checkout']);
     expect(sel.days[0]?.reasons.join(' ')).toContain('POST /cart/add');
   });
 
@@ -98,15 +99,42 @@ describe('run --affected picks the right Days', () => {
     expect(text).toContain('suspend-');
   });
 
-  it('4. price validation in Store.setPrice: only the seller Day that changes a price', async () => {
-    const { days, text } = await selectFor({
+  it('4. price validation in Store.setPrice: the seller Day that changes a price, and the collision Day with every Role', async () => {
+    const { days, sel, text } = await selectFor({
       'src/store.ts': (t) =>
         t.replace(
           "'UPDATE listings SET price_cents = ? WHERE id = ?'",
           "'UPDATE listings SET price_cents = ? WHERE id = ? AND status = \\'active\\''",
         ),
     });
-    expect(days, text).toEqual(['seller-normal']);
+    expect(days, text).toEqual(['price-change-at-checkout', 'seller-normal']);
+    // Phase 4 exit check 4: only the seller's route changed, yet the buyer's Script of the
+    // multi-user Day re-runs too, and says why.
+    const scripts = sel.scripts.map((x) => x.id).sort();
+    expect(scripts).toEqual([
+      'price-change-at-checkout-buyer',
+      'price-change-at-checkout-seller',
+      'seller-normal',
+    ]);
+    const buyer = sel.scripts.find((x) => x.id === 'price-change-at-checkout-buyer')!;
+    expect(buyer.reasons.join('\n')).toContain('POST /seller/listings/:id/price');
+    expect(buyer.reasons.join('\n')).toContain(
+      'multi-user Day: all 2 Roles (buyer, seller) re-run together',
+    );
+    expect(text).toContain('multi-user Day');
+  });
+
+  it('4b. a change on the buyer side alone re-runs the seller of the collision Day', async () => {
+    const { sel, text } = await selectFor({
+      'src/app.ts': (t) =>
+        t.replace(
+          "const quote = Number.parseInt(String(body.quote ?? ''), 10);",
+          "const quote = Number.parseInt(String(body.quote ?? '0'), 10);",
+        ),
+    });
+    const scripts = sel.scripts.map((x) => x.id);
+    expect(scripts, text).toContain('price-change-at-checkout-seller');
+    expect(scripts).not.toContain('seller-normal');
   });
 
   it('5. docs and a test no Day links to: nothing runs; a dependency bump runs everything', async () => {

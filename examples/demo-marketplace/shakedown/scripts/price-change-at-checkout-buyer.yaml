@@ -1,0 +1,72 @@
+# Script, compiled by Shakedown. status: draft until a human approves it.
+kind: Script
+version: 1
+id: price-change-at-checkout-buyer
+role: buyer
+day: price-change-at-checkout
+driver: web
+seed: 1
+data: {}
+steps:
+  - id: open-login
+    dayStep: buyer-signs-in
+    testLinks: []
+    action: goto
+    url: /login
+  - id: username
+    dayStep: buyer-signs-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-username
+    value: ${data.users.buyer.username}
+  - id: password
+    dayStep: buyer-signs-in
+    testLinks: []
+    action: fill
+    target:
+      testid: login-password
+    value: ${data.users.buyer.password}
+  - id: submit-login
+    dayStep: buyer-signs-in
+    testLinks: []
+    action: click
+    target:
+      testid: login-submit
+  - id: qty-candles
+    dayStep: candles-in-cart
+    testLinks: []
+    action: fill
+    target:
+      testid: qty-CANDLE-BEE
+    value: "2"
+  - id: add-candles
+    dayStep: candles-in-cart
+    testLinks: []
+    action: click
+    target:
+      testid: add-CANDLE-BEE
+  - id: cart-ready
+    dayStep: candles-in-cart
+    testLinks: []
+    action: signal
+    name: cart-ready
+  - id: wait-price
+    dayStep: checkout-after-change
+    testLinks: []
+    action: waitFor
+    signal: price-raised
+  - id: checkout
+    dayStep: checkout-after-change
+    testLinks: []
+    action: click
+    target:
+      testid: checkout
+  - id: order-shown
+    dayStep: checkout-after-change
+    testLinks: []
+    action: expect
+    target:
+      testid: order-total
+    visible: true
+status: draft

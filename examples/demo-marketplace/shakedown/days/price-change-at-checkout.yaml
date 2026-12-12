@@ -1,0 +1,61 @@
+# Day, written by the Planner. status: draft until a human approves it.
+kind: Day
+version: 1
+id: price-change-at-checkout
+title: The seller raises a price while a buyer is checking out
+roles:
+  - buyer
+  - seller
+variant: busy
+steps:
+  - id: buyer-signs-in
+    role: buyer
+    description: The buyer signs in.
+    routes:
+      - POST /login
+    testLinks: []
+    expectations: []
+  - id: candles-in-cart
+    role: buyer
+    description: Adds 2 Beeswax candles (7.25 each) and looks at the cart; total 14.50 + 4.99 shipping = 19.49.
+    routes:
+      - POST /cart/add
+      - GET /cart
+    testLinks: []
+    expectations: []
+  - id: seller-signs-in
+    role: seller
+    description: The seller signs in.
+    routes:
+      - POST /login
+    testLinks: []
+    expectations: []
+  - id: raise-candle-price
+    role: seller
+    description: Raises the Beeswax candle from 7.25 to 9.00 while the buyer's cart is open.
+    routes:
+      - POST /seller/listings/:id/price
+    testLinks: []
+    expectations: []
+  - id: checkout-after-change
+    role: buyer
+    description: Checks out without reloading the cart. Whatever price applies, the amount charged must equal the order's recorded total.
+    routes:
+      - POST /checkout
+      - GET /orders/:id
+    testLinks: []
+    expectations: []
+timeline:
+  - name: cart-ready
+    by: buyer
+    after: candles-in-cart
+    unblocks:
+      - role: seller
+        before: raise-candle-price
+  - name: price-raised
+    by: seller
+    after: raise-candle-price
+    unblocks:
+      - role: buyer
+        before: checkout-after-change
+status: draft

@@ -25,6 +25,8 @@ export interface Order {
   subtotal_cents: number;
   shipping_cents: number;
   total_cents: number;
+  /** What the buyer's payment was taken for. */
+  charged_cents: number;
 }
 
 export interface OrderLine {
@@ -61,7 +63,8 @@ CREATE TABLE orders (
   buyer_id INTEGER NOT NULL REFERENCES users(id),
   subtotal_cents INTEGER NOT NULL,
   shipping_cents INTEGER NOT NULL,
-  total_cents INTEGER NOT NULL
+  total_cents INTEGER NOT NULL,
+  charged_cents INTEGER NOT NULL
 );
 CREATE TABLE order_lines (
   id INTEGER PRIMARY KEY,
