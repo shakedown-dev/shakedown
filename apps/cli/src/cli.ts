@@ -158,6 +158,29 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     });
 
   program
+    .command('studio')
+    .description('open the local report and live view (http://127.0.0.1:4400)')
+    .option('--port <n>', 'port (default 4400)', (v) => Number.parseInt(v, 10))
+    .option('--open', 'open it in your browser', false)
+    .action(async (options: { port?: number; open: boolean }) => {
+      const { startStudio } = await import('@shakedown-dev/studio');
+      const studio = await startStudio({ repoRoot: io.cwd, port: options.port ?? 4400 });
+      io.out(`Shakedown Studio: ${studio.url}  (Ctrl+C to stop)`);
+      if (options.open) {
+        const { spawn } = await import('node:child_process');
+        const [cmd, args] =
+          process.platform === 'win32'
+            ? ['cmd', ['/c', 'start', '', studio.url]]
+            : [process.platform === 'darwin' ? 'open' : 'xdg-open', [studio.url]];
+        spawn(cmd as string, args as string[], { stdio: 'ignore', detached: true }).unref();
+      }
+      await new Promise<void>((resolve) =>
+        process.once('SIGINT', () => void studio.close().then(resolve)),
+      );
+      exitCode = 0;
+    });
+
+  program
     .command('report')
     .description('build a report from a Run (not implemented yet)')
     .action(() => {

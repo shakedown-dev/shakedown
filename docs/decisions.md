@@ -430,3 +430,41 @@ and flat tools without a guided job (more agent mistakes, harder to measure per 
   briefs) over MCP on a fresh copy with no Shakedown files, then grades role pack, test
   inventory, links and gaps, the planted bug, repeatability and the size of all tool output
   against `examples/<app>/eval/answer-key.yaml`. It runs in CI with no model and no key.
+
+## D35. Built-in mode: models, cache, ledger and loop (2026-12-12)
+
+- `models` has provider-neutral types. Provider-specific content (for example thinking blocks)
+  travels as opaque blocks passed back unchanged, so a third provider (the user's agent
+  supplying completions through MCP, Phase 3) fits without changing callers.
+- The Anthropic adapter reads the key from `ANTHROPIC_API_KEY` and passes it to the SDK
+  explicitly, which stops the SDK from using an auth token, a saved login profile or any other
+  OAuth credential. **API keys only; subscription or OAuth tokens are never supported.**
+- Default model `claude-opus-5-5`, with prompt caching across the loop's turns and the API's
+  server-side refusal fallback (`fallbacks: "default"`), so a safety decline is retried on a
+  suitable model within the same call.
+- Every call goes through a response cache keyed by model + prompt version + prompt hash +
+  input hash, and is appended to `.shakedown/model-ledger.jsonl` with real token counts from the
+  API and an estimated cost; cache hits are recorded with zero tokens.
+- `runBuiltIn` (in `mcp`, next to the registry) runs the same briefs and tools as agent-hosted
+  mode, through the same redaction and size ledger. Tests replay recorded sessions through a
+  fake provider; one live test runs only with `SHAKEDOWN_LIVE_TEST=1` and a key.
+
+## D36. The terminal entry point (2026-12-12)
+
+`shakedown` with no command, in a repo: if Scripts exist, it runs them all with no AI. If the
+app doesn't answer, it starts it with `app.start`, or with the one clearly best detected
+command, or asks once (only in a terminal) when several fit, and saves the answer in
+`shakedown.yaml`; it stops the app afterwards. If Days or Scripts are missing, it explains the
+two ways to create them (your coding agent over MCP, with the setup line for the agent it
+detects; or `shakedown build` with an API key) and creates nothing itself: spending tokens is
+always an explicit choice.
+
+## D37. Studio v1: server-rendered HTML, plain JavaScript, SSE (2026-12-12)
+
+No framework: `node:http`, HTML rendered on the server (everything escaped), one small inline
+script for the live view, and server-sent events for Runner events. It loads instantly, adds no
+dependencies and has no build step. It binds to 127.0.0.1 only, starts Runs only from its own
+origin, and serves evidence inertly (captured DOM as text, strict content security policy). The
+live view subscribes to the Runner's read-only event source, so watching never changes a Run.
+Considered: Preact with Vite (nicer as Studio grows into review and approval in Phase 10, at the
+cost of dependencies and a build step).

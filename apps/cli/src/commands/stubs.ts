@@ -8,7 +8,7 @@ export function init(io: Io): number {
 }
 
 export function report(io: Io): number {
-  io.out('shakedown report is not implemented yet (HTML reports arrive in Phase 4).');
-  io.out('Each Run already writes run.json and junit.xml to .shakedown/runs/<run-id>/.');
+  io.out('The report is in Studio: run `shakedown studio --open`.');
+  io.out('Each Run also writes run.json and junit.xml to .shakedown/runs/<run-id>/.');
   return 0;
 }

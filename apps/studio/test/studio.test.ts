@@ -1,0 +1,105 @@
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { type RunningServer, startServer } from '@shakedown-dev/demo-pharmacy';
+import { runScripts } from '@shakedown-dev/runner';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Studio, startStudio } from '../src/index.js';
+
+const SPEC = fileURLToPath(new URL('../../../examples/demo-pharmacy/shakedown', import.meta.url));
+
+let demo: RunningServer;
+let studio: Studio;
+let repo: string;
+let screenshot = '';
+let runId = '';
+
+beforeAll(async () => {
+  demo = await startServer({ port: 0, allowReset: true });
+  repo = await mkdtemp(join(tmpdir(), 'shakedown-studio-'));
+  await cp(SPEC, join(repo, 'shakedown'), { recursive: true });
+  const yaml = (await readFile(join(repo, 'shakedown/shakedown.yaml'), 'utf8')).replace(
+    /baseUrl: .*/,
+    `baseUrl: ${demo.url}`,
+  );
+  await writeFile(join(repo, 'shakedown/shakedown.yaml'), yaml);
+  const { result } = await runScripts({
+    projectDir: join(repo, 'shakedown'),
+    outDir: join(repo, '.shakedown/runs'),
+    mode: 'draft',
+  });
+  runId = result.runId;
+  screenshot =
+    result.shifts.flatMap((s) => s.steps).find((s) => s.evidence.screenshot)?.evidence.screenshot ??
+    '';
+  studio = await startStudio({ repoRoot: repo, port: 0 });
+});
+
+afterAll(async () => {
+  await studio?.close();
+  await demo?.close();
+});
+
+describe('Studio report', () => {
+  it('shows the draft label, Findings, Days per Role, test links and gaps', async () => {
+    const res = await fetch(studio.url);
+    const html = await res.text();
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
+    expect(html).toContain('<strong>DRAFT</strong>');
+    expect(html).toContain('<h2>Findings</h2>');
+    expect(html).toContain(
+      'expected [data-testid=&quot;sale-total&quot;] text &quot;225.00&quot; but got &quot;200.00&quot;',
+    );
+    expect(html).toContain('<h2>cashier</h2>');
+    expect(html).toContain('gap: no tests');
+    expect(html).toContain('class="chip static"');
+    expect(html).toContain(`/evidence/${runId}/${screenshot}`);
+  });
+
+  it('serves evidence inertly and refuses paths outside the runs folder', async () => {
+    const img = await fetch(`${studio.url}/evidence/${runId}/${screenshot}`);
+    expect(img.status).toBe(200);
+    expect(img.headers.get('content-type')).toBe('image/png');
+    const dom = await fetch(
+      `${studio.url}/evidence/${runId}/${screenshot.replace('screenshot.png', 'dom.html')}`,
+    );
+    expect(dom.headers.get('content-type')).toContain('text/plain');
+    expect(
+      (await fetch(`${studio.url}/evidence/..%2F..%2Fshakedown%2Fshakedown.yaml`)).status,
+    ).toBe(404);
+  });
+});
+
+describe('Studio live view', () => {
+  it('refuses Runs started from another site', async () => {
+    const r = await fetch(`${studio.url}/api/run`, {
+      method: 'POST',
+      headers: { origin: 'https://evil.example' },
+    });
+    expect(r.status).toBe(403);
+  });
+
+  it('streams a Run started from Studio as read-only events', async () => {
+    const controller = new AbortController();
+    const stream = await fetch(`${studio.url}/api/events`, { signal: controller.signal });
+    const reader = (stream.body as ReadableStream<Uint8Array>).getReader();
+    const started = await fetch(`${studio.url}/api/run`, {
+      method: 'POST',
+      headers: { origin: studio.url },
+    });
+    expect(started.status).toBe(202);
+    let text = '';
+    const decoder = new TextDecoder();
+    while (!text.includes('event: run:end')) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value);
+    }
+    controller.abort();
+    expect(text).toContain('event: run:start');
+    expect(text).toContain('event: step:result');
+    expect(text).toContain('event: finding');
+    expect(text).toMatch(/event: run:end\ndata: \{[^\n]*"status":"failed"/);
+  });
+});

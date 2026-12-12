@@ -1,0 +1,151 @@
+import type { LoadedProject } from '@shakedown-dev/core';
+import type { RunResult, ShiftResult, StepResult } from '@shakedown-dev/report';
+import type { Day, TestLink } from '@shakedown-dev/spec';
+
+/** Server-rendered pages. Everything from files or the app is escaped. */
+
+const ESC: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c] ?? c);
+
+const CSS = `
+:root{--ink:#1d2433;--muted:#5d6678;--line:#e3e6ec;--bg:#f6f7f9;--ok:#1d7a46;--bad:#b42318;--warn:#a15c00;--chip:#eef1f6}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:var(--bg)}
+header{display:flex;gap:1rem;align-items:center;padding:.8rem 1.5rem;background:#111827;color:#fff}
+header a{color:#cbd5e1}header .spacer{flex:1}main{max-width:72rem;margin:1.5rem auto;padding:0 1.5rem}
+h1{font-size:1.4rem;margin:.2rem 0}h2{font-size:1.1rem;margin:1.8rem 0 .6rem}h3{font-size:1rem;margin:0}
+.card{background:#fff;border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:.6rem 0}
+.chip{display:inline-block;padding:.05rem .45rem;border-radius:1rem;background:var(--chip);font-size:.78rem;color:var(--muted);margin-right:.25rem}
+.draft{background:#fff4e5;color:var(--warn)}.passed{color:var(--ok)}.failed,.stopped{color:var(--bad)}.skipped{color:var(--muted)}
+.static{background:#e7f6ee;color:var(--ok)}.ai{background:#eef2ff;color:#4338ca}.gap{background:#fdecec;color:var(--bad)}
+table{width:100%;border-collapse:collapse}td,th{padding:.35rem .5rem;border-top:1px solid var(--line);text-align:start;vertical-align:top;font-size:.9rem}
+th{color:var(--muted);font-weight:600}.muted{color:var(--muted)}.finding{border-left:4px solid var(--bad)}
+img.shot{max-width:min(100%,40rem);border:1px solid var(--line);border-radius:.3rem;margin-top:.5rem}
+.banner{background:#fff4e5;border:1px solid #f5d0a0;color:var(--warn);padding:.6rem .9rem;border-radius:.4rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6rem}.stat{font-size:1.5rem;font-weight:700}
+button{font:inherit;padding:.4rem .8rem;border-radius:.35rem;border:0;background:#111827;color:#fff;cursor:pointer}
+#log li{margin:.15rem 0}`;
+
+export function page(title: string, body: string, script = ''): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · Shakedown Studio</title>
+<style>${CSS}</style><link rel="icon" href="data:,"></head><body>
+<header><strong>Shakedown Studio</strong><a href="/">Report</a><a href="/live">Live</a><span class="spacer"></span>
+<span class="muted">local · read-only</span></header>
+<main>${body}</main>${script ? `<script>${script}</script>` : ''}</body></html>`;
+}
+
+const ICON: Record<string, string> = { passed: '✓', failed: '✗', stopped: '■', skipped: '·' };
+
+function linkChip(l: TestLink): string {
+  const [file, name] = l.ref.split('#');
+  return `<span class="chip ${l.source}" title="${esc(l.ref)} (${l.source}, ${l.kind})">${esc(l.kind[0])} ${esc(name)} <span class="muted">${esc(file?.split('/').pop())}</span></span>`;
+}
+
+function evidenceLinks(runId: string, step: StepResult): string {
+  return Object.entries(step.evidence)
+    .filter(([, v]) => v)
+    .map(([k, v]) => `<a href="/evidence/${esc(runId)}/${esc(v)}">${esc(k)}</a>`)
+    .join(' · ');
+}
+
+function scriptResult(run: RunResult | undefined, shift: ShiftResult | undefined): string {
+  if (!run || !shift) return '<p class="muted">Not run yet.</p>';
+  const rows = shift.steps
+    .map((s) => {
+      const shot = s.evidence.screenshot
+        ? `<br><img class="shot" loading="lazy" alt="screenshot of step ${esc(s.id)}" src="/evidence/${esc(run.runId)}/${esc(s.evidence.screenshot)}">`
+        : '';
+      return `<tr><td class="${s.status}">${ICON[s.status] ?? ''} ${esc(s.status)}</td><td>${esc(s.id)} <span class="muted">${esc(s.action)}${s.dayStep ? ` · ${esc(s.dayStep)}` : ''}</span>${s.error ? `<br><span class="failed">${esc(s.error)}</span>` : ''}${s.note ? `<br><span class="muted">${esc(s.note)}</span>` : ''}${shot}</td><td>${evidenceLinks(run.runId, s)}</td></tr>`;
+    })
+    .join('');
+  return `<p><strong class="${shift.status}">${ICON[shift.status] ?? ''} Script ${esc(shift.script)}: ${esc(shift.status)}</strong>${shift.traces.length ? ` · ${shift.traces.map((t) => `<a href="/evidence/${esc(run.runId)}/${esc(t)}">trace</a>`).join(' ')}` : ''}</p>
+<details${shift.status === 'passed' ? '' : ' open'}><summary>${shift.steps.length} steps</summary><table><tr><th></th><th>Step</th><th>Evidence</th></tr>${rows}</table></details>`;
+}
+
+function dayCard(day: Day, run: RunResult | undefined, project: LoadedProject): string {
+  const script = [...project.scripts.values()].find((s) => s.script.day === day.id)?.script;
+  const shift = run?.shifts.find((s) => s.script === script?.id);
+  const steps = day.steps
+    .map(
+      (s) =>
+        `<tr><td>${esc(s.id)}</td><td>${esc(s.description)}${s.routes.length ? `<br><span class="muted">${s.routes.map(esc).join(', ')}</span>` : ''}</td><td>${s.testLinks.length ? s.testLinks.map(linkChip).join(' ') : '<span class="chip gap">gap: no tests</span>'}</td></tr>`,
+    )
+    .join('');
+  return `<div class="card" id="day-${esc(day.id)}"><h3>${esc(day.title)} <span class="chip">${esc(day.variant ?? 'day')}</span><span class="chip ${day.status === 'approved' ? 'static' : 'draft'}">${esc(day.status)}</span></h3>
+<p class="muted">${esc(day.id)}${day.description ? ` · ${esc(day.description)}` : ''}</p>
+<table><tr><th>Step</th><th>What happens</th><th>Test links</th></tr>${steps}</table>
+${script ? scriptResult(run, shift) : '<p class="muted">No Script compiled yet.</p>'}</div>`;
+}
+
+export function reportPage(project: LoadedProject, run: RunResult | undefined): string {
+  const days = [...project.days.values()];
+  const allSteps = days.flatMap((d) => d.steps);
+  const gaps = allSteps.filter((s) => s.testLinks.length === 0).length;
+  const links = allSteps.flatMap((s) => s.testLinks);
+  const roles = [...new Set(days.flatMap((d) => d.roles))].sort();
+  const findings = run?.findings ?? [];
+  const parts: string[] = [];
+  parts.push(
+    `<h1>${esc(project.config?.name ?? 'Project')}</h1><p class="muted">${esc(project.config?.baseUrl ?? '')}</p>`,
+  );
+  if (run?.options.mode === 'draft')
+    parts.push(
+      '<p class="banner"><strong>DRAFT</strong>: this Run may include Days and Scripts no human has approved yet. A first look, not CI or sign-off evidence.</p>',
+    );
+  parts.push(`<div class="grid">
+<div class="card"><div class="stat ${run ? run.status : 'muted'}">${run ? esc(run.status) : '-'}</div><div class="muted">latest Run ${run ? esc(run.runId) : '(none yet)'}</div></div>
+<div class="card"><div class="stat">${findings.length}</div><div class="muted">Findings</div></div>
+<div class="card"><div class="stat">${days.length}</div><div class="muted">Days for ${roles.length} Roles</div></div>
+<div class="card"><div class="stat">${gaps}/${allSteps.length}</div><div class="muted">steps with no tests (gaps)</div></div>
+<div class="card"><div class="stat">${links.filter((l) => l.source === 'static').length} / ${links.filter((l) => l.source === 'ai').length}</div><div class="muted">test links: static / ai</div></div></div>`);
+  if (findings.length) {
+    parts.push('<h2>Findings</h2>');
+    for (const f of findings) {
+      const shift = run?.shifts.find((s) => s.id === f.shift);
+      const step = shift?.steps.find((s) => s.id === f.stepId);
+      parts.push(`<div class="card finding"><h3>${esc(f.title)}</h3><p><span class="chip gap">${esc(f.severity)}</span><span class="chip">${esc(f.kind)}</span></p><p>${esc(f.message)}</p>
+${step && run ? evidenceLinks(run.runId, step) : ''}${step?.evidence.screenshot && run ? `<br><img class="shot" alt="screenshot of the failing step" src="/evidence/${esc(run.runId)}/${esc(step.evidence.screenshot)}">` : ''}</div>`);
+    }
+  }
+  for (const role of roles) {
+    parts.push(`<h2>${esc(role)}</h2>`);
+    for (const d of days.filter((x) => x.roles.includes(role)))
+      parts.push(dayCard(d, run, project));
+  }
+  if (!days.length)
+    parts.push(
+      '<p class="muted">No Days yet. Ask your coding agent to shake down the app, or run <code>shakedown build</code>.</p>',
+    );
+  return page('Report', parts.join('\n'));
+}
+
+const LIVE_SCRIPT = `
+const log = document.getElementById('log'), status = document.getElementById('status');
+const add = (cls, text) => { const li = document.createElement('li'); li.className = cls; li.textContent = text; log.appendChild(li); };
+const es = new EventSource('/api/events');
+es.addEventListener('run:start', e => { const d = JSON.parse(e.data); log.innerHTML = ''; status.textContent = 'Running ' + d.runId; });
+es.addEventListener('shift:start', e => { const d = JSON.parse(e.data); add('', '▶ ' + d.shift); });
+es.addEventListener('step:start', e => { const d = JSON.parse(e.data); add('muted', '  … ' + d.stepId + ' (' + d.action + ')'); });
+es.addEventListener('step:result', e => { const d = JSON.parse(e.data); add(d.status, '  ' + ({passed:'✓',failed:'✗',stopped:'■',skipped:'·'}[d.status]||'') + ' ' + d.stepId + (d.error ? ': ' + d.error : '')); });
+es.addEventListener('finding', e => { const d = JSON.parse(e.data); add('failed', '  Finding: ' + d.finding.title); });
+es.addEventListener('run:end', e => { const d = JSON.parse(e.data); status.innerHTML = 'Run ' + d.status + ' · <a href="/">open the report</a>'; });
+document.getElementById('run').addEventListener('click', async () => {
+  const r = await fetch('/api/run', { method: 'POST' });
+  if (!r.ok) status.textContent = await r.text();
+});`;
+
+export function livePage(): string {
+  return page(
+    'Live',
+    `<h1>Live view</h1><p class="muted">Watching never changes a Run: this page only reads its events.</p>
+<p><button id="run">Run all Scripts (draft)</button> <span id="status" class="muted">Idle.</span></p>
+<div class="card"><ul id="log" style="list-style:none;padding:0;margin:0;font-family:ui-monospace,monospace"></ul></div>`,
+    LIVE_SCRIPT,
+  );
+}

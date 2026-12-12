@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/studio",
   "version": "0.0.0",
   "private": true,
-  "description": "Local web app (`shakedown studio`): review and approve Days, test links and gaps, live view, reports. Placeholder for now.",
+  "description": "Local web app (shakedown studio): report page (Days, steps, test links, gaps, Findings with evidence) and a single-role live view over SSE. Server-rendered, no framework.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -26,5 +26,14 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/report": "workspace:*",
+    "@shakedown-dev/runner": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*"
+  },
+  "devDependencies": {
+    "@shakedown-dev/demo-pharmacy": "workspace:*"
   }
 }

@@ -75,7 +75,7 @@ Use these words in code, schemas, CLI output and docs. Don't use "scene", "cast"
 
 ```
 apps/cli            `shakedown` command (commander)
-apps/studio         local web app (placeholder until Phase 3)
+apps/studio         local report + live view (server-rendered, SSE)
 packages/spec       Zod schemas, YAML parser (file:line:field errors), JSON Schema export
 packages/core       project loader, RunEventBus, guardrails, Findings, redaction
 packages/drivers    driver interface + web adapter (Playwright); devices plug in later
@@ -86,7 +86,7 @@ packages/export     plain Playwright .spec.ts export (no Shakedown runtime neede
 packages/perception token-efficient screen views (AI side + mcp only) ┐
 packages/discovery  scanners + discover brief + tools (no model calls)  │ AI side: may
 packages/mcp        MCP server: briefs + tools for the user's agent     │ depend on
-packages/models     built-in mode, API key only (stub until Phase 2 D)  │ deterministic
+packages/models     built-in mode: API-key-only provider, cache, ledger │ deterministic
 packages/planner    plan brief + tools (Days with test links and gaps)  │ packages,
 packages/compiler   compile brief + tools (Scripts, diffs, replays)     │ never reverse
 packages/rolepacks  role packs as data files (no code per pack)         │
@@ -121,6 +121,9 @@ pnpm shakedown validate examples/demo-pharmacy/shakedown
 pnpm shakedown run examples/demo-pharmacy/shakedown cashier-bulk-sale   # needs the demo app running
 pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310
 pnpm shakedown mcp --repo examples/demo-pharmacy                         # MCP server (stdio)
+node apps/cli/dist/bin.js                    # in a repo: run Scripts (no AI) or explain options
+node apps/cli/dist/bin.js build              # built-in mode (ANTHROPIC_API_KEY, API keys only)
+node apps/cli/dist/bin.js studio --open      # report + live view on 127.0.0.1:4400
 pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once, for runner tests
 ```
 

@@ -50,6 +50,9 @@ importers:
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../../packages/spec
+      '@shakedown-dev/studio':
+        specifier: workspace:*
+        version: link:../studio
       commander:
         specifier: 15.1.0
         version: 15.1.0
@@ -61,7 +64,24 @@ importers:
         specifier: workspace:*
         version: link:../../examples/demo-pharmacy
 
-  apps/studio: {}
+  apps/studio:
+    dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@shakedown-dev/report':
+        specifier: workspace:*
+        version: link:../../packages/report
+      '@shakedown-dev/runner':
+        specifier: workspace:*
+        version: link:../../packages/runner
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../../packages/spec
+    devDependencies:
+      '@shakedown-dev/demo-pharmacy':
+        specifier: workspace:*
+        version: link:../../examples/demo-pharmacy
 
   examples/demo-marketplace:
     dependencies:
