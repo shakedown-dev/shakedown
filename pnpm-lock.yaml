@@ -53,6 +53,19 @@ importers:
 
   apps/studio: {}
 
+  examples/demo-marketplace:
+    dependencies:
+      '@hono/node-server':
+        specifier: 2.1.11
+        version: 2.1.11(hono@5.0.1)
+      hono:
+        specifier: 5.0.1
+        version: 5.0.1
+    devDependencies:
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
+
   examples/demo-pharmacy:
     dependencies:
       '@hono/node-server':
