@@ -65,7 +65,7 @@ describe('recordings over MCP', () => {
 
   it('teaches the plan, compile and extend briefs with recording ids', async () => {
     const plan = await call('get_brief', { id: 'plan', recordings: ['cashier-sale'] });
-    expect(plan.text).toContain('brief plan@1.2.0');
+    expect(plan.text).toContain('brief plan@1.3.0');
     expect(plan.text).toContain('### recordings');
     expect(plan.text).toContain('recording cashier-sale: Role cashier');
     const extend = await call('get_brief', { id: 'extend', recordings: ['cashier-sale'] });

@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   type CitationContext,
+  checkCitation,
   checkDayCitations,
   defineTool,
   fail,
@@ -22,11 +23,14 @@ import {
   Day,
   expectationState,
   Id,
+  Invariant,
+  invariantState,
   PRODUCT,
   type ProductMap,
   parseSpec,
   Role,
   stripReview,
+  TimelineEntry,
 } from '@shakedown-dev/spec';
 import {
   buildTestIndex,
@@ -105,6 +109,41 @@ function packHints(map: ProductMap, roleId: string, roleName: string | undefined
   return out;
 }
 
+/** A pack role's id in this app's Product Map (by id, name or alias), if it exists. */
+function appRole(
+  map: ProductMap,
+  packRole: { id: string; name: string; aliases: string[] },
+): string | undefined {
+  const names = [packRole.id, packRole.name, ...packRole.aliases].map((n) => n.toLowerCase());
+  return map.roles.find(
+    (r) => names.includes(r.id.toLowerCase()) || (r.name && names.includes(r.name.toLowerCase())),
+  )?.id;
+}
+
+/**
+ * Collisions and business rules from the chosen role packs whose Roles this app has (D52): what
+ * multi-user Days to write and which invariants to propose, with the rule ids to cite.
+ */
+export function collisionHints(map: ProductMap, roleId?: string): string[] {
+  const out: string[] = [];
+  for (const chosen of map.rolePacks) {
+    const pack = getRolePack(chosen.id);
+    if (!pack) continue;
+    for (const c of pack.collisions) {
+      const roles = c.roles.map((r) => {
+        const pr = pack.roles.find((x) => x.id === r);
+        return pr ? appRole(map, pr) : undefined;
+      });
+      if (roles.some((r) => !r)) continue;
+      if (roleId && !roles.includes(roleId)) continue;
+      out.push(`collision (${pack.id}): ${c.title} [${roles.join(' + ')}]: ${c.story}`);
+    }
+    for (const r of pack.rules)
+      out.push(`rule ${pack.id}/${r.id}: ${r.description} (check: ${r.check})`);
+  }
+  return out;
+}
+
 export const planContextTool = defineTool({
   name: 'plan_context',
   title: 'Context for planning one Role',
@@ -150,6 +189,13 @@ export const planContextTool = defineTool({
     lines.push(`  (other existing tests may be linked as ai: ${map.tests.length} in total)`);
     const hints = packHints(map, role.id, role.name);
     if (hints.length) lines.push('', 'role-pack hints:', ...hints.map((h) => `  ${h}`));
+    const collisions = collisionHints(map, role.id);
+    if (collisions.length)
+      lines.push(
+        '',
+        'multi-user (write a Day with every Role involved, a timeline, and the invariants it may break):',
+        ...collisions.map((h) => `  ${h}`),
+      );
     const recs = [...(await loadProject(ctx.specDir)).recordings.values()]
       .map((r) => r.recording)
       .filter((r) => r.role === role.id);
@@ -198,7 +244,10 @@ const ExpectationIn = z.strictObject({
   value: z.union([z.string(), z.number(), z.boolean()]).optional(),
   /** test refs may be t-ids from plan_context. */
   source: z
-    .strictObject({ kind: z.enum(['code', 'test', 'docs', 'rolepack']), ref: z.string().min(1) })
+    .strictObject({
+      kind: z.enum(['code', 'test', 'docs', 'rolepack', 'recording']),
+      ref: z.string().min(1),
+    })
     .optional(),
 });
 const DaySubmission = z.strictObject({
@@ -208,7 +257,8 @@ const DaySubmission = z.strictObject({
   title: z.string().min(1),
   description: z.string().optional(),
   variant: z.enum(['normal', 'busy']),
-  roles: z.array(Id).length(1, 'single-role Days only for now (multi-user Days come later)'),
+  /** One Role, or several for a multi-user Day (D51), ordered by who leads. */
+  roles: z.array(Id).min(1),
   steps: z
     .array(
       z.strictObject({
@@ -221,6 +271,8 @@ const DaySubmission = z.strictObject({
       }),
     )
     .min(1),
+  /** Multi-user Days: who waits for whom (D26). */
+  timeline: z.array(TimelineEntry).default([]),
 });
 
 export interface DayCheck {
@@ -245,12 +297,22 @@ export async function checkDaySubmission(
   const d = sub.data;
   const problems: string[] = [];
   const role = d.roles[0] as string;
-  if (!map.roles.some((r) => r.id === role))
-    problems.push(`roles: "${role}" is not a role in the Product Map`);
+  const multi = d.roles.length > 1;
+  d.roles.forEach((r, i) => {
+    if (!map.roles.some((x) => x.id === r))
+      problems.push(`roles.${i}: "${r}" is not a role in the Product Map`);
+  });
+  if (new Set(d.roles).size !== d.roles.length) problems.push('roles: list each Role once');
+  if (!multi && d.timeline.length) problems.push('timeline: only for Days with several roles');
+  if (multi && !d.timeline.length)
+    problems.push('timeline: a multi-user Day orders its Roles with at least one sync point');
   const ids = testIds(map);
   const downgraded: string[] = [];
   const steps = d.steps.map((s, i) => {
-    if (s.role && s.role !== role) problems.push(`steps.${i}.role: must be ${role}`);
+    if (multi && !s.role)
+      problems.push(`steps.${i}.role: say which Role does it (${d.roles.join(', ')})`);
+    else if (s.role && !d.roles.includes(s.role))
+      problems.push(`steps.${i}.role: must be one of ${d.roles.join(', ')}`);
     const known = s.routes.flatMap((r) => {
       const found = resolveRouteRef(r, map.routes);
       if (!found.length)
@@ -287,15 +349,36 @@ export async function checkDaySubmission(
     );
     return {
       id: s.id,
-      role,
+      role: s.role ?? role,
       description: s.description,
       routes: s.routes,
       testLinks: testLinks.filter((x): x is NonNullable<typeof x> => Boolean(x)),
       expectations,
     };
   });
+  // Sync points must name a step of the Role that reaches them and of the Roles they unblock.
+  const stepRole = new Map(steps.map((x) => [x.id, x.role]));
+  const names = new Set<string>();
+  d.timeline.forEach((t, i) => {
+    if (names.has(t.name)) problems.push(`timeline.${i}.name: duplicate sync point "${t.name}"`);
+    names.add(t.name);
+    if (stepRole.get(t.after) !== t.by)
+      problems.push(`timeline.${i}.after: "${t.after}" is not a step of Role "${t.by}"`);
+    t.unblocks.forEach((u, j) => {
+      if (stepRole.get(u.before) !== u.role)
+        problems.push(
+          `timeline.${i}.unblocks.${j}.before: "${u.before}" is not a step of Role "${u.role}"`,
+        );
+      if (u.role === t.by)
+        problems.push(`timeline.${i}.unblocks.${j}: a Role can't wait for itself`);
+    });
+  });
+  if (multi) {
+    const acting = new Set(steps.map((x) => x.role));
+    for (const r of d.roles) if (!acting.has(r)) problems.push(`roles: "${r}" has no step`);
+  }
   if (problems.length) return { ok: false, problems };
-  const parsed = Day.safeParse({ ...d, steps, status: 'draft', timeline: [] });
+  const parsed = Day.safeParse({ ...d, steps, status: 'draft' });
   if (!parsed.success)
     return {
       ok: false,
@@ -373,7 +456,8 @@ export const submitDayTool = defineTool({
     const before = await readFile(file, 'utf8').catch(() => undefined);
     await mkdir(dir, { recursive: true });
     await writeFile(file, text);
-    const createdRole = await ensureRoleFile(ctx, map, day.roles[0] as string);
+    const created: string[] = [];
+    for (const r of day.roles) if (await ensureRoleFile(ctx, map, r)) created.push(r);
     const links = day.steps.flatMap((s) => s.testLinks);
     const lines = [
       `Saved ${PRODUCT.specDir}/days/${day.id}.yaml (draft, ${day.steps.length} steps).`,
@@ -388,7 +472,11 @@ export const submitDayTool = defineTool({
       lines.push(
         'No expectations: add what must be true after each step, with a source, so checks can be trusted.',
       );
-    if (createdRole) lines.push(`Created ${PRODUCT.specDir}/roles/${day.roles[0]}.yaml.`);
+    for (const r of created) lines.push(`Created ${PRODUCT.specDir}/roles/${r}.yaml.`);
+    if (day.roles.length > 1)
+      lines.push(
+        `Multi-user Day: ${day.roles.length} Roles, ${day.timeline.length} sync point(s). Compile one Script per Role (compile_context { day: ${day.id}, role }). Add the invariants the collision may break with submit_invariant.`,
+      );
     if (downgraded.length)
       lines.push(
         `Marked ai (not a static candidate for the step's routes): ${downgraded.join('; ')}`,
@@ -398,11 +486,79 @@ export const submitDayTool = defineTool({
   },
 });
 
-export const PLANNER_TOOLS = [planContextTool, getRolePackTool, submitDayTool];
+const PROBE_PATH = /^\/[A-Za-z0-9_\-/.]*$/;
+
+export const submitInvariantTool = defineTool({
+  name: 'submit_invariant',
+  title: 'Submit an invariant',
+  description: `Validates a business rule checked during multi-user Runs (YAML: id, description, probe, assert, checkpoints, source) and saves ${PRODUCT.specDir}/invariants/<id>.yaml. An invariant with no source is unconfirmed: its failure is "Needs a look" until a human confirms it.`,
+  phase: 'plan',
+  input: z.strictObject({ yaml: z.string().min(1) }),
+  async run(input, ctx) {
+    let raw: unknown;
+    try {
+      raw = parse(input.yaml);
+    } catch (e) {
+      return fail(`Not valid YAML: ${(e as Error).message.split('\n')[0]}`);
+    }
+    const r = Invariant.safeParse({
+      kind: 'Invariant',
+      version: 1,
+      ...(stripReview(raw) as object),
+    });
+    if (!r.success)
+      return fail(
+        `Fix these and submit again:\n${r.error.issues.map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`).join('\n')}`,
+      );
+    const inv = r.data;
+    // Never a human's confirmation from an agent (D39, D50).
+    delete (inv as { confirmedBy?: string }).confirmedBy;
+    delete (inv as { confirmedAt?: string }).confirmedAt;
+    const problems: string[] = [];
+    if (inv.probe.type === 'http') {
+      if (!PROBE_PATH.test(inv.probe.path)) problems.push('probe.path: a plain path on the app');
+      const map = await loadProductMap(ctx);
+      const known = resolveRouteRef(`GET ${inv.probe.path}`, map.routes);
+      if (inv.probe.method === 'GET' && !known.length)
+        problems.push(
+          `probe.path: GET ${inv.probe.path} is not a route in the Product Map (probe an endpoint the app has)`,
+        );
+    }
+    if (inv.source) {
+      const project = await loadProject(ctx.specDir);
+      const bad = await checkCitation(inv.source, {
+        repoRoot: ctx.repoRoot,
+        rolepackRules: rolePackRuleIds(),
+        recordingChecks: recordingCheckIds(project),
+      });
+      if (bad) problems.push(`source: ${bad}`);
+    }
+    if (problems.length)
+      return fail(`Fix these and submit again:\n${problems.map((x) => `  - ${x}`).join('\n')}`);
+    const dir = join(ctx.specDir, 'invariants');
+    const file = join(dir, `${inv.id}.yaml`);
+    const before = await readFile(file, 'utf8').catch(() => undefined);
+    const text = `# Invariant, written by the Planner. Uncited rules are "Needs a look" until a human confirms them.\n${stringify(inv, { lineWidth: 0 })}`;
+    await mkdir(dir, { recursive: true });
+    await writeFile(file, text);
+    const state = invariantState(inv);
+    const lines = [
+      `Saved ${PRODUCT.specDir}/invariants/${inv.id}.yaml (${state}; checked at ${inv.checkpoints.join(', ')}).`,
+    ];
+    if (state === 'unconfirmed')
+      lines.push(
+        'No source: a failure is "Needs a look", not a Finding, until a human confirms the rule.',
+      );
+    if (before !== undefined) lines.push('changes:', lineDiff(before, text));
+    return ok(lines.join('\n'));
+  },
+});
+
+export const PLANNER_TOOLS = [planContextTool, getRolePackTool, submitDayTool, submitInvariantTool];
 
 export const PLAN_BRIEF: Brief = {
   id: 'plan',
-  version: '1.2.0',
+  version: '1.3.0',
   title: 'Plan the Days',
   goal: 'Write realistic Days for each Role in the Product Map: one normal day and one busy day, each a short list of user intents, linked to the existing tests that already cover them. Steps without links are coverage gaps, which is useful information.',
   inputs: [
@@ -420,16 +576,18 @@ export const PLAN_BRIEF: Brief = {
     'For each step list the `routes` it uses and the `testLinks` from the candidates that exercise the same behaviour (not just the same route). Use the t-ids. Add a test that is not a candidate only as `source: ai`. Leave links empty when nothing covers the step.',
     'For each step list `expectations`: what must be true afterwards (`says`), the exact `value` when there is one, and the `source` you took it from: `code` (`path:line` of the rule, e.g. the discount or threshold), `test` (a t-id or `path#name` of a test asserting it), `docs` (`path:line` or `path#heading`) or `rolepack` (`pack-id/rule-id`). Read the code with `read_file` to find the line. The submission is refused if a source points at nothing.',
     'If you cannot find a source, leave `source` out: the expectation is then unconfirmed, and a failing check on it is reported as "Needs a look" for a human, not as a Finding. Never invent a source.',
+    'Multi-user Days: when `plan_context` lists collisions, write one Day per collision with every Role involved: put them all in `roles`, give every step its `role`, and order who does what at the same time with `timeline` sync points (`name`, `by` after step `after`, `unblocks` the Roles that wait before their step `before`). The collision must happen in the order the timeline says, e.g. the buyer has the item in the cart before the seller changes the price, and checks out after.',
+    'For each multi-user Day, submit the invariants the collision may break with `submit_invariant`: a read-only endpoint the app already has as `probe` (a GET route from the Product Map), an `assert` (`every: { field, op, value }`, value may be `{ field: other }`), `checkpoints` (sync point names and `end`), and `source` (usually the role-pack rule listed, `rolepack` `pack-id/rule-id`). A rule with no source is reported as "Needs a look" until a human confirms it.',
     'Submit each Day with `submit_day`; fix any problems it reports. Then call `next_task`.',
   ],
   rules: [
-    'One role per Day for now. Ids are lower-case with dashes.',
+    'Normal and busy Days have one role; multi-user Days have several, with a timeline. Ids are lower-case with dashes.',
     'Never set status, approval or confirmation fields: approving and confirming are for humans.',
     'Every expected value either cites a real source or is left unconfirmed.',
     'Only routes and tests that exist in the Product Map.',
     'Keep Days short: 4 to 10 steps.',
   ],
-  tools: ['plan_context', 'get_role_pack', 'read_file', 'submit_day'],
+  tools: ['plan_context', 'get_role_pack', 'read_file', 'submit_day', 'submit_invariant'],
   output: {
     kind: 'Day',
     submitWith: 'submit_day',

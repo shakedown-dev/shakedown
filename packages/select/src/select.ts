@@ -488,7 +488,12 @@ export async function selectAffected(input: SelectInput): Promise<Selection> {
   // multi-user Day, even when the other Roles' flows did not change.
   for (const [id, reasons] of dayReasons) {
     const day = days.find((d) => d.id === id);
-    if (day && day.roles.length > 1 && !reasons.some((r) => r.startsWith('multi-user Day')))
+    if (
+      day &&
+      day.roles.length > 1 &&
+      day.timeline.length > 0 &&
+      !reasons.some((r) => r.startsWith('multi-user Day'))
+    )
       reasons.push(
         `multi-user Day: all ${day.roles.length} Roles (${day.roles.join(', ')}) re-run together`,
       );

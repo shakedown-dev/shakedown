@@ -30,7 +30,7 @@ steps:
   - id: sell-during-receipt
     role: cashier
     description: Sells 10 boxes of vitamin C while the delivery is still open.
-    routes: [POST /sales]
+    routes: [POST /sell]
   - { id: confirm-short-delivery, role: stock_manager, description: "Only 3 boxes arrived; confirms 3.", routes: [POST /receipts/:id/confirm] }
 timeline:
   - { name: receipt-open, by: stock_manager, after: open-delivery, unblocks: [{ role: cashier, before: sell-during-receipt }] }

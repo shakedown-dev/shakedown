@@ -14,6 +14,7 @@ import {
 } from '@shakedown-dev/core';
 import { PRODUCT_MAP_FILE } from '@shakedown-dev/discovery';
 import { writePlaywrightExport } from '@shakedown-dev/export';
+import { collisionHints } from '@shakedown-dev/planner';
 import { recordingsText } from '@shakedown-dev/recorder';
 import { formatAgentReport, type RunResult, toAgentReport } from '@shakedown-dev/report';
 import {
@@ -79,9 +80,28 @@ export async function nextTask(
       task: 'plan',
       why: `Roles without a normal and a busy Day: ${unplanned.join(', ')}. Plan those.`,
     };
-  const compiled = new Set([...project.scripts.values()].map((s) => s.script.day));
+  // Multi-user Days (D52): when a role pack lists collisions between Roles this app has, at least
+  // one multi-user Day.
+  if (map.ok && map.document.kind === 'ProductMap') {
+    const wanted = collisionHints(map.document.value)
+      .filter((h) => h.startsWith('collision'))
+      .map((h) => /\[([^\]]+)\]/.exec(h)?.[1]?.split(' + ') ?? [])
+      .filter((rs) => new Set(rs).size > 1);
+    if (wanted.length && !days.some((d) => d.roles.length > 1 && d.timeline.length > 0))
+      return {
+        task: 'plan',
+        why: `No multi-user Day yet. Role-pack collisions this app can have: ${wanted.map((rs) => rs.join(' + ')).join('; ')}. Write a multi-user Day for the most likely one (plan_context lists them), with a timeline, and submit the invariants it may break.`,
+      };
+  }
+  const scriptRoles = new Map<string, Set<string>>();
+  for (const { script } of project.scripts.values()) {
+    if (!script.day) continue;
+    const set = scriptRoles.get(script.day) ?? new Set<string>();
+    set.add(script.role);
+    scriptRoles.set(script.day, set);
+  }
   const uncompiled = days
-    .filter((d) => !compiled.has(d.id))
+    .filter((d) => d.roles.some((r) => !scriptRoles.get(d.id)?.has(r)))
     .map((d) => d.id)
     .sort();
   if (uncompiled.length)

@@ -47,7 +47,7 @@ describe('checkDaySubmission', async () => {
     expect(r.value.day.status).toBe('draft');
   });
 
-  it('accepts t-ids and refuses unknown routes, unknown tests and multi-role Days', async () => {
+  it('accepts t-ids and refuses unknown routes, unknown tests and multi-role Days without step roles', async () => {
     const ok = await checkDaySubmission(
       day([{ id: 'a', description: 'x', routes: ['/sell'], testLinks: [{ ref: 't1' }] }]),
       map,
@@ -70,7 +70,7 @@ describe('checkDaySubmission', async () => {
       index,
     );
     expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.problems.join('\n')).toContain('single-role');
+    if (!bad.ok) expect(bad.problems.join('\n')).toContain('say which Role does it');
     const bad2 = await checkDaySubmission(
       day([
         { id: 'a', description: 'x', routes: ['POST /nope'], testLinks: [{ ref: 'test/x.ts#y' }] },

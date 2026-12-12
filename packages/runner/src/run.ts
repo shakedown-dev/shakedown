@@ -345,8 +345,8 @@ interface World {
 }
 
 /**
- * Groups Shifts into worlds (D25, D51): the Scripts of one Day with several Roles share one
- * state; every other Script is a single-role world of its own. Within a world, Shifts are
+ * Groups Shifts into worlds (D25, D51): the Scripts of a multi-user Day (several Roles and a
+ * timeline) share one state; every other Script is a single-role world of its own. Within a world, Shifts are
  * ordered by the Day's role order, then by Script id: the order the shift clock takes turns.
  */
 export function worldsOf(shifts: PreparedShift[], project: Pick<LoadedProject, 'days'>): World[] {
@@ -354,7 +354,7 @@ export function worldsOf(shifts: PreparedShift[], project: Pick<LoadedProject, '
   const byDay = new Map<string, World>();
   for (const shift of shifts) {
     const day = shift.script.day ? project.days.get(shift.script.day) : undefined;
-    if (day && day.roles.length > 1) {
+    if (day && day.roles.length > 1 && day.timeline.length > 0) {
       let w = byDay.get(day.id);
       if (!w) {
         w = { id: day.id, day: day.id, shifts: [] };
@@ -548,7 +548,7 @@ export async function runScripts(
       const c = await checkInvariant(inv, name, world, runId, probeDeps);
       const record: InvariantCheckRecord = { ...c };
       if (c.status !== 'passed') {
-        const file = join(runDir, 'invariants', safeName(`${world}--${inv.id}--${name}`) + '.json');
+        const file = join(runDir, 'invariants', `${safeName(`${world}--${inv.id}--${name}`)}.json`);
         await mkdir(dirname(file), { recursive: true });
         await writeFile(file, `${JSON.stringify(c, null, 2)}\n`);
         record.evidence = relative(runDir, file).replaceAll('\\', '/');
@@ -837,7 +837,7 @@ async function* runShift(
           evidence: [],
         });
         // A partner that failed already has its Finding; a wait that can never end is one.
-        if (!resume || !resume.partnerFailed) {
+        if (!resume?.partnerFailed) {
           const finding: Finding = {
             id: `${shiftId}#${step.id}`,
             kind: 'error',

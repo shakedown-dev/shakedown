@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, fail, lineDiff, loadProject, ok } from '@shakedown-dev/core';
 import { RunSetupError, verifyRuns, warmDriver } from '@shakedown-dev/runner';
-import { type Brief, Id, PRODUCT, Script, stripReview } from '@shakedown-dev/spec';
+import { type Brief, type Day, Id, PRODUCT, Script, stripReview } from '@shakedown-dev/spec';
 import { isMap, parse, parseDocument, stringify } from 'yaml';
 import { z } from 'zod';
 
@@ -34,7 +34,7 @@ export const compileContextTool = defineTool({
     'The Day to compile (steps, routes, expected outcomes), its Role, the data keys Scripts can reference (values hidden) and any existing Script for it.',
   phase: 'compile',
   readOnly: true,
-  input: z.strictObject({ day: Id }),
+  input: z.strictObject({ day: Id, role: Id.optional() }),
   async run(input, ctx) {
     const project = await loadProject(ctx.specDir);
     const day = project.days.get(input.day);
@@ -42,17 +42,46 @@ export const compileContextTool = defineTool({
       return fail(
         `Unknown Day "${input.day}". Days: ${[...project.days.keys()].join(', ') || 'none'}`,
       );
-    const role = day.roles[0] as string;
-    const existing = [...project.scripts.values()].find((s) => s.script.day === day.id);
+    const multi = day.roles.length > 1;
+    if (multi && !input.role) {
+      const done = new Set(
+        [...project.scripts.values()]
+          .filter((s) => s.script.day === day.id)
+          .map((s) => s.script.role),
+      );
+      return ok(
+        `Day ${day.id} is multi-user: ${day.roles.join(', ')}. Compile one Script per Role: compile_context { day: ${day.id}, role } (still to do: ${day.roles.filter((r) => !done.has(r)).join(', ') || 'none'}).`,
+      );
+    }
+    const role = input.role ?? (day.roles[0] as string);
+    if (!day.roles.includes(role))
+      return fail(`Role "${role}" is not in Day ${day.id} (${day.roles.join(', ')}).`);
+    const existing = [...project.scripts.values()].find(
+      (s) => s.script.day === day.id && s.script.role === role,
+    );
     const keys = dataKeys(project.config?.data ?? {});
     const lines = [
       `Day ${day.id}: ${day.title} (${day.variant ?? 'normal'}, ${day.status})`,
       `role: ${role}   base URL: ${project.config?.baseUrl ?? '?'}`,
       '',
       'steps:',
-      ...day.steps.map(
-        (s) => `  ${s.id}: ${s.description}${s.routes.length ? `  [${s.routes.join(', ')}]` : ''}`,
-      ),
+      ...day.steps
+        .filter((s) => s.role === role)
+        .map(
+          (s) =>
+            `  ${s.id}: ${s.description}${s.routes.length ? `  [${s.routes.join(', ')}]` : ''}`,
+        ),
+      ...(multi
+        ? [
+            '',
+            `other Roles at the same time: ${day.steps
+              .filter((s) => s.role !== role)
+              .map((s) => `${s.role}: ${s.id}`)
+              .join('; ')}`,
+            'sync steps this Script needs (from the Day timeline):',
+            ...syncPlan(day, role).map((x) => `  ${x}`),
+          ]
+        : []),
       '',
       `data keys: ${keys.map((k) => `\${data.${k}}`).join(' ') || 'none yet'}`,
     ];
@@ -70,7 +99,7 @@ export const compileContextTool = defineTool({
       '',
       existing
         ? `existing Script: ${existing.script.id} (${existing.script.steps.length} steps, ${existing.script.status}); submitting the same id replaces it and shows the diff.`
-        : `no Script yet; use id: ${day.id}`,
+        : `no Script yet; use id: ${multi ? `${day.id}-${role.replaceAll('_', '-')}` : day.id}`,
     );
     return ok(lines.join('\n'));
   },
@@ -145,8 +174,65 @@ export async function checkScript(script: Script, specDir: string): Promise<stri
   });
   if (day) {
     const covered = new Set(script.steps.map((s) => s.dayStep));
-    const missing = day.steps.filter((d) => !covered.has(d.id)).map((d) => d.id);
+    const mine = day.steps.filter((d) => d.role === script.role);
+    const missing = mine.filter((d) => !covered.has(d.id)).map((d) => d.id);
     if (missing.length) problems.push(`Day steps not compiled: ${missing.join(', ')}`);
+    const others = script.steps.filter((x) => x.dayStep && !mine.some((d) => d.id === x.dayStep));
+    if (others.length)
+      problems.push(
+        `steps ${others.map((x) => x.id).join(', ')}: implement another Role's Day steps; each Role has its own Script`,
+      );
+    problems.push(...syncProblems(script, day));
+  }
+  return problems;
+}
+
+/** The signal/waitFor steps a Role's Script needs for its Day's timeline (D26). */
+export function syncPlan(day: Day, role: string): string[] {
+  const out: string[] = [];
+  for (const t of day.timeline) {
+    if (t.by === role)
+      out.push(
+        `after the steps of "${t.after}": { action: signal, name: ${t.name}, dayStep: ${t.after} }`,
+      );
+    for (const u of t.unblocks)
+      if (u.role === role)
+        out.push(
+          `first in "${u.before}": { action: waitFor, signal: ${t.name}, dayStep: ${u.before} }`,
+        );
+  }
+  return out;
+}
+
+function syncProblems(script: Script, day: Day): string[] {
+  const problems: string[] = [];
+  const steps = script.steps;
+  const at = (dayStep: string) =>
+    steps.map((x, i) => (x.dayStep === dayStep ? i : -1)).filter((i) => i >= 0);
+  for (const t of day.timeline) {
+    if (t.by === script.role) {
+      const i = steps.findIndex((x) => x.action === 'signal' && x.name === t.name);
+      const own = at(t.after);
+      if (i < 0)
+        problems.push(`timeline "${t.name}": add a signal step after Day step "${t.after}"`);
+      else if (own.length && i < Math.max(...own.filter((k) => k !== i)))
+        problems.push(
+          `timeline "${t.name}": the signal must come after every step of "${t.after}"`,
+        );
+    }
+    for (const u of t.unblocks) {
+      if (u.role !== script.role) continue;
+      const i = steps.findIndex((x) => x.action === 'waitFor' && x.signal === t.name);
+      const own = at(u.before).filter((k) => k !== i);
+      if (i < 0)
+        problems.push(
+          `timeline "${t.name}": add a waitFor { signal: ${t.name} } before Day step "${u.before}"`,
+        );
+      else if (own.length && i > Math.min(...own))
+        problems.push(
+          `timeline "${t.name}": the waitFor must come before the steps of "${u.before}"`,
+        );
+    }
   }
   return problems;
 }
@@ -192,11 +278,24 @@ export const submitScriptTool = defineTool({
       `Saved ${PRODUCT.specDir}/scripts/${script.id}.yaml (draft, ${script.steps.length} steps).`,
     ];
     if (before !== undefined) lines.push('changes:', lineDiff(before, text));
+    // A multi-user Day runs as one world once every Role has its Script (D51).
+    const project = await loadProject(ctx.specDir);
+    const day = script.day ? project.days.get(script.day) : undefined;
+    const siblings = day
+      ? [...project.scripts.values()]
+          .filter((x) => x.script.day === day.id)
+          .map((x) => x.script.role)
+      : [];
+    const world = day && day.roles.length > 1 && day.roles.every((r) => siblings.includes(r));
+    if (day && day.roles.length > 1 && !world)
+      lines.push(
+        `Multi-user Day ${day.id}: replaying this Script alone (its waits are skipped) until every Role has a Script (${day.roles.filter((r) => !siblings.includes(r)).join(', ')} still to do).`,
+      );
     try {
       const v = await verifyRuns(
         {
           projectDir: ctx.specDir,
-          scripts: [script.id],
+          scripts: world && day ? [day.id] : [script.id],
           mode: 'draft',
           outDir: join(ctx.stateDir, 'runs'),
           verificationCacheFile: join(ctx.stateDir, 'verification.json'),
@@ -206,7 +305,17 @@ export const submitScriptTool = defineTool({
         },
         input.runs,
       );
-      const shift = v.baseline.shifts[0];
+      const shift = v.baseline.shifts.find((x) => x.script === script.id) ?? v.baseline.shifts[0];
+      if (world) {
+        const broken = v.baseline.findings.filter((f) => f.kind === 'invariant');
+        const looks = (v.baseline.invariants ?? []).filter((c) => c.status === 'needs-look');
+        lines.push(
+          `Ran Day ${day?.id} as one world: ${v.baseline.shifts.map((x) => `${x.id} ${x.status}`).join(', ')}.`,
+          broken.length
+            ? `Invariants broken: ${broken.map((f) => f.title).join('; ')}. That is the collision: a Finding, keep the Scripts as they are.`
+            : `Invariants: ${(v.baseline.invariants ?? []).length} checks, none broken${looks.length ? ` (${looks.length} need a look)` : ''}.`,
+        );
+      }
       const failedStep = shift?.steps.find((s) => s.status === 'failed' || s.status === 'stopped');
       lines.push(
         '',
@@ -239,7 +348,7 @@ export const COMPILER_TOOLS = [compileContextTool, setTestAccountTool, submitScr
 
 export const COMPILE_BRIEF: Brief = {
   id: 'compile',
-  version: '1.2.0',
+  version: '1.3.0',
   title: 'Compile a Day into a Script',
   goal: 'Walk the Day once in the running app and write a Script: exact, replayable typed steps with stable targets and checks of the outcomes the Day expects. The deterministic engine runs it from then on, with no AI.',
   inputs: [
@@ -249,7 +358,7 @@ export const COMPILE_BRIEF: Brief = {
     },
   ],
   steps: [
-    'Pick a Day without a Script (next_task names one) and call `compile_context`.',
+    'Pick a Day without a Script (next_task names one) and call `compile_context`. A multi-user Day needs one Script per Role: call it with `role` for each, and add the signal and waitFor steps it lists exactly where it says.',
     "If `compile_context` lists recordings of the Role, read them with `get_recording`: reuse their steps and targets where the Day follows the same flow, and walk only what they don't cover.",
     'If the role signs in and has no test account in data, find the seeded test account in the repo (seed data, fixtures, README) and call `set_test_account`.',
     '`app_start` if needed and `app_reset` for a clean world, then `screen_open` with name = the role and the start path.',

@@ -16,9 +16,7 @@ describe('checkScript', () => {
     const project = await loadProject(SPEC);
     const bulk = project.scripts.get('cashier-bulk-sale')!.script;
     // The demo Script compiles only part of its Day, which the check reports.
-    expect(await checkScript(bulk, SPEC)).toEqual([
-      'Day steps not compiled: small-sale, receive-delivery',
-    ]);
+    expect(await checkScript(bulk, SPEC)).toEqual(['Day steps not compiled: small-sale']);
   });
 
   it('reports unknown Days, missing dayStep and unset data', async () => {
