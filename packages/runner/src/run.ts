@@ -14,6 +14,7 @@ import {
   type NeedsLook,
   RunEventBus,
   redact,
+  ruleSeverity,
   type Severity,
   userAgent,
   VerificationCache,
@@ -31,6 +32,7 @@ import {
 import { checkInvariant, type ProbeDeps } from '@shakedown-dev/invariants';
 import {
   type ApprovalChangesRecord,
+  type BisectRecord,
   type InvariantCheckRecord,
   type RunOptionsRecord,
   type RunResult,
@@ -103,6 +105,17 @@ export interface RunnerOptions {
    * otherwise a small capture after each step. Off by default; never changes a result.
    */
   frames?: boolean;
+  /**
+   * Bisect (D56): in multi-user worlds, probe these invariants (default: all) after every tick
+   * and record the first tick after which each one is broken. Probes only read; slower Runs.
+   */
+  bisect?: { invariants?: string[] };
+}
+
+interface BisectState {
+  probes: number;
+  lastPassed: number;
+  broken?: { tick: number; violations: BisectRecord['violations'] & {} };
 }
 
 interface Baseline {
@@ -223,12 +236,6 @@ async function uniqueDir(base: string, id: string): Promise<{ id: string; dir: s
       return { id: candidate, dir };
     }
   }
-}
-
-function severityFor(failedCheck: string | undefined, kind: Finding['kind']): Severity {
-  if (kind === 'challenge' || kind === 'guardrail') return 'blocked-workflow';
-  if (failedCheck && /^expect (text|value|count)$/.test(failedCheck)) return 'wrong-value';
-  return 'blocked-workflow';
 }
 
 /** Validates files, applies the review gate and resolves data, all before any browser opens. */
@@ -452,7 +459,8 @@ export function worldsOf(shifts: PreparedShift[], project: Pick<LoadedProject, '
 async function runWorld(
   shifts: PreparedShift[],
   argsFor: (shift: PreparedShift) => ShiftArgs,
-  onSignal: (name: string) => Promise<void>,
+  onSignal: (name: string, tick: number) => Promise<void>,
+  onTick?: (tick: number) => Promise<void>,
 ): Promise<ShiftOutcome[]> {
   const emitters = new Map<string, string[]>();
   for (const s of shifts)
@@ -528,8 +536,10 @@ async function runWorld(
         }
         lane.waiting = undefined;
       }
+      const before = ticks;
       const r = await lane.gen.next(resume);
       moved = true;
+      if (onTick && ticks > before) await onTick(ticks);
       if (r.done) {
         lane.outcome = r.value;
         continue;
@@ -537,7 +547,7 @@ async function runWorld(
       if (r.value.kind === 'wait') lane.waiting = r.value.signal;
       else if (r.value.kind === 'signal') {
         if (!reached.has(r.value.name)) reached.set(r.value.name, { by: lane.id, tick: ticks });
-        await onSignal(r.value.name);
+        await onSignal(r.value.name, ticks);
       }
     }
     if (lanes.every((l) => l.outcome)) break;
@@ -631,6 +641,7 @@ export async function runScripts(
   const findings: Finding[] = [];
   const needsLook: NeedsLook[] = [];
   const invariants: InvariantCheckRecord[] = [];
+  const bisect: BisectRecord[] = [];
   const worlds = worldsOf(shifts, project);
   const probeDeps: ProbeDeps = {
     baseUrl,
@@ -639,11 +650,11 @@ export async function runScripts(
     specDir: project.root,
     repoRoot: dirname(resolve(project.root)),
   };
-  const checkpoint = async (world: string, name: string) => {
+  const checkpoint = async (world: string, name: string, tick?: number) => {
     for (const inv of [...project.invariants.values()].sort((a, b) => a.id.localeCompare(b.id))) {
       if (!inv.checkpoints.includes(name)) continue;
       const c = await checkInvariant(inv, name, world, runId, probeDeps);
-      const record: InvariantCheckRecord = { ...c };
+      const record: InvariantCheckRecord = { ...c, ...(tick !== undefined ? { tick } : {}) };
       if (c.status !== 'passed') {
         const file = join(runDir, 'invariants', `${safeName(`${world}--${inv.id}--${name}`)}.json`);
         await mkdir(dirname(file), { recursive: true });
@@ -673,7 +684,7 @@ export async function runScripts(
         const finding: Finding = {
           id: `invariant:${inv.id}@${name}${worlds.length > 1 ? `#${world}` : ''}`,
           kind: 'invariant',
-          severity: c.status === 'error' ? 'blocked-workflow' : 'data-corruption',
+          severity: ruleSeverity({ kind: 'invariant', probeError: c.status === 'error' }),
           title:
             c.status === 'error'
               ? `Invariant "${inv.id}" could not be checked at ${name}`
@@ -720,10 +731,66 @@ export async function runScripts(
         ...(world.day ? { day: world.day } : {}),
         shifts: world.shifts.map(shiftIdOf),
       });
-      const outcomes = await runWorld(world.shifts, shiftArgs, (name) =>
-        checkpoint(world.id, name),
+      // Bisect (D56): probe the chosen rules after every tick of a multi-user world, to find the
+      // first step after which a rule is broken. Probes only read, so the world is unchanged.
+      const watch =
+        options.bisect && world.shifts.length > 1
+          ? [...project.invariants.values()]
+              .filter(
+                (inv) => !options.bisect?.invariants || options.bisect.invariants.includes(inv.id),
+              )
+              .sort((a, b) => a.id.localeCompare(b.id))
+          : [];
+      const watched = new Map(
+        watch.map((inv) => [inv.id, { probes: 0, lastPassed: 0 } as BisectState]),
       );
-      await checkpoint(world.id, 'end');
+      let lastTick = 0;
+      const onTick = watch.length
+        ? async (tick: number) => {
+            lastTick = tick;
+            for (const inv of watch) {
+              const st = watched.get(inv.id) as BisectState;
+              if (st.broken !== undefined) continue;
+              const c = await checkInvariant(inv, `tick:${tick}`, world.id, runId, probeDeps);
+              st.probes++;
+              if (c.status === 'passed') st.lastPassed = tick;
+              else if (c.status === 'failed') st.broken = { tick, violations: c.violations };
+            }
+          }
+        : undefined;
+      const outcomes = await runWorld(
+        world.shifts,
+        shiftArgs,
+        (name, tick) => checkpoint(world.id, name, tick),
+        onTick,
+      );
+      await checkpoint(
+        world.id,
+        'end',
+        world.shifts.length > 1 ? lastTick || undefined : undefined,
+      );
+      for (const [id, st] of watched) {
+        const at = st.broken
+          ? outcomes
+              .flatMap((o) => o.shift.steps.map((step) => ({ shift: o.shift.id, step })))
+              .find((x) => x.step.tick === st.broken?.tick)
+          : undefined;
+        bisect.push({
+          invariant: id,
+          world: world.id,
+          probes: st.probes,
+          lastPassedTick: st.lastPassed,
+          ...(st.broken
+            ? {
+                firstBrokenTick: st.broken.tick,
+                violations: st.broken.violations.slice(0, 3),
+                ...(at
+                  ? { step: { shift: at.shift, stepId: at.step.id, action: at.step.action } }
+                  : {}),
+              }
+            : {}),
+        });
+      }
       events.emit('world:end', { runId, world: world.id });
       for (const r of outcomes) {
         results.push(r.shift);
@@ -754,6 +821,7 @@ export async function runScripts(
     needsLook,
     ...(options.approvalChanges ? { approvalChanges: options.approvalChanges } : {}),
     invariants,
+    ...(options.bisect ? { bisect } : {}),
     worlds: worlds.map((w) => ({
       id: w.id,
       ...(w.day ? { day: w.day } : {}),
@@ -979,7 +1047,7 @@ async function* runShift(
           const finding: Finding = {
             id: `${shiftId}#${step.id}`,
             kind: 'error',
-            severity: 'blocked-workflow',
+            severity: ruleSeverity({ kind: 'error' }),
             title: `${shiftId}: step "${step.id}" waited for a signal that never came`,
             message: reason,
             shift: shiftId,
@@ -1209,7 +1277,12 @@ async function* runShift(
       const finding: Finding = {
         id: `${shiftId}#${step.id}`,
         kind,
-        severity: severityFor(outcome.failedCheck, kind),
+        severity: ruleSeverity({
+          kind,
+          ...(outcome.failedCheck ? { failedCheck: outcome.failedCheck } : {}),
+          shownWhenHidden: step.action === 'expect' && step.visible === false,
+          lastStep: index === script.steps.length - 1,
+        }),
         title: drift
           ? `${shiftId}: step "${step.id}": the screen changed, its element is gone`
           : `${shiftId}: step "${step.id}" ${status === 'stopped' ? 'stopped the Shift' : 'failed'}`,

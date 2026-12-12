@@ -14,6 +14,7 @@ export * from './node-version.js';
 export * from './project.js';
 export * from './redact.js';
 export * from './review.js';
+export * from './severity.js';
 export * from './tools/diff.js';
 export * from './tools/safe-files.js';
 export * from './tools/tool.js';

@@ -437,6 +437,9 @@ importers:
         specifier: workspace:*
         version: link:../spec
     devDependencies:
+      '@shakedown-dev/demo-marketplace':
+        specifier: workspace:*
+        version: link:../../examples/demo-marketplace
       '@shakedown-dev/demo-pharmacy':
         specifier: workspace:*
         version: link:../../examples/demo-pharmacy

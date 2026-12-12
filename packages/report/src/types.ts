@@ -90,6 +90,8 @@ export interface RunResult {
   approvalChanges?: ApprovalChangesRecord;
   /** Invariant checks at checkpoints and at the end of each world (D50). */
   invariants?: InvariantCheckRecord[];
+  /** Bisect results (D56), only in a Run started with bisect. */
+  bisect?: BisectRecord[];
   /** The worlds of this Run: Shifts that shared one reset (D25, D51). */
   worlds?: { id: string; day?: string; shifts: string[] }[];
 }
@@ -106,6 +108,23 @@ export interface InvariantCheckRecord {
   error?: string;
   /** The probe's answer, kept as evidence when the check did not pass. */
   evidence?: string;
+  /** In a multi-user world: the shift clock's tick when the rule was checked (D56). */
+  tick?: number;
+}
+
+/**
+ * Where an invariant first broke (D56): the rule was probed after every tick of the world, and
+ * `step` is the step that ran at `firstBrokenTick`. No `firstBrokenTick`: it never broke.
+ */
+export interface BisectRecord {
+  invariant: string;
+  world: string;
+  probes: number;
+  /** The last tick after which the rule still held (0: before any step). */
+  lastPassedTick: number;
+  firstBrokenTick?: number;
+  step?: { shift: string; stepId: string; action: string };
+  violations?: { index: number; field: string; actual: unknown; expected: string }[];
 }
 
 export interface ApprovalChangesRecord {

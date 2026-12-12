@@ -1,6 +1,7 @@
 import { relative } from 'node:path';
 import type { LoadedProject } from '@shakedown-dev/core';
 import { PRODUCT } from '@shakedown-dev/core';
+import { plainSummary, roleOf } from './summary.js';
 import type { RunResult, ShiftResult, StepResult } from './types.js';
 
 /**
@@ -20,8 +21,10 @@ export interface AgentIssue {
   step: string;
   day?: string;
   dayStep?: string;
-  /** One line: what went wrong. */
+  /** One line: what went wrong (the raw message). */
   what: string;
+  /** Plain-language summary from the evidence, no AI (D55). */
+  summary: string;
   expected?: string;
   actual?: string;
   /** The expectation the check asserts, and where its value comes from. */
@@ -34,6 +37,13 @@ export interface AgentIssue {
     world: string;
     source?: string;
     state: string;
+    /**
+     * Each Role's last few steps before the check (D56), oldest first:
+     * "seller: click #save-price (step raise-price, tick 12)".
+     */
+    before?: string[];
+    /** From a bisect (D56): the step after which the rule first broke. */
+    firstBroken?: string;
   };
   /** The action just before, for context. */
   after?: string;
@@ -63,7 +73,7 @@ function describe(step: StepResult | undefined, scriptStep: unknown): string | u
       ? s.target.testid
       : `${s.target.role} "${s.target.name}"`
     : (s?.url ?? '');
-  return `${step.action} ${target}${s?.value !== undefined && step.action !== 'fill' ? ` = ${s.value}` : ''} (step "${step.id}")`;
+  return `${step.action}${target ? ` ${target}` : ''}${s?.value !== undefined && step.action !== 'fill' ? ` = ${s.value}` : ''} (step "${step.id}")`;
 }
 
 export interface AgentReportOptions {
@@ -74,6 +84,45 @@ export interface AgentReportOptions {
   cwd?: string;
   /** The spec folder as the user would type it in a command. Default: PRODUCT.specDir. */
   specDir?: string;
+  /** How many of each Role's steps to show before a broken invariant (D56). Default 3. */
+  recentSteps?: number;
+}
+
+/**
+ * Each Role's last `n` steps up to the check's tick, oldest first (D56). Crowds are folded: of
+ * a crowd's members only the latest steps count, so 50 followers don't drown the main Roles.
+ */
+function lastStepsBefore(
+  run: RunResult,
+  c: NonNullable<RunResult['invariants']>[number],
+  project: LoadedProject | undefined,
+  n: number,
+): string[] {
+  const world = run.worlds?.find((w) => w.id === c.world);
+  if (!world || world.shifts.length < 2) return [];
+  const limit = c.tick ?? Number.POSITIVE_INFINITY;
+  const byRole = new Map<string, { tick: number; line: string }[]>();
+  for (const shift of run.shifts.filter((s) => world.shifts.includes(s.id))) {
+    const script = project?.scripts.get(shift.script)?.script;
+    for (const step of shift.steps) {
+      if (step.tick === undefined || step.tick > limit) continue;
+      if (step.action === 'signal' || step.action === 'waitFor') continue;
+      const list = byRole.get(shift.role) ?? [];
+      const target = describe(
+        step,
+        script?.steps.find((s) => s.id === step.id),
+      );
+      list.push({
+        tick: step.tick,
+        line: `${roleOf(shift.id)}: ${target?.replace(/\)$/, `, tick ${step.tick})`) ?? step.id}`,
+      });
+      byRole.set(shift.role, list);
+    }
+  }
+  return [...byRole.values()]
+    .flatMap((l) => l.sort((a, b) => a.tick - b.tick).slice(-n))
+    .sort((a, b) => a.tick - b.tick)
+    .map((x) => x.line);
 }
 
 export function toAgentReport(run: RunResult, options: AgentReportOptions = {}): AgentReport {
@@ -143,10 +192,16 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
         )
         .join('; ');
     const likely = [...new Set((day?.steps ?? []).flatMap((s) => s.routes))];
+    const before = lastStepsBefore(run, c, project, options.recentSteps ?? 3);
+    const b = (run.bisect ?? []).find((x) => x.invariant === c.id && x.world === c.world);
+    const firstBroken = b?.step
+      ? `${b.step.shift}: ${b.step.action} (step ${b.step.stepId}, tick ${b.firstBrokenTick})`
+      : undefined;
     if (inv?.source && (inv.source.kind === 'code' || inv.source.kind === 'docs'))
       likely.push(`rule: ${inv.source.ref}`);
     return {
       ref,
+      summary: '',
       kind,
       ...(severity ? { severity } : {}),
       shift: '',
@@ -161,6 +216,8 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
         world: c.world,
         ...(inv?.source ? { source: `${inv.source.kind} ${inv.source.ref}` } : {}),
         state: c.state,
+        ...(before.length ? { before } : {}),
+        ...(firstBroken ? { firstBroken } : {}),
       },
       likely,
       repro: `${PRODUCT.bin} run ${specDir} ${c.world}`,
@@ -184,6 +241,7 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
     if (!shift || !f.stepId) {
       issues.push({
         ref: `F${i + 1}`,
+        summary: '',
         kind: 'finding',
         severity: f.severity,
         shift: f.shift ?? '',
@@ -198,6 +256,7 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
     const c = context(shift, f.stepId);
     issues.push({
       ref: `F${i + 1}`,
+      summary: '',
       kind: 'finding',
       severity: f.severity,
       ...(f.kind === 'drift' ? { drift: true as const } : {}),
@@ -233,6 +292,7 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
     const c = shift ? context(shift, n.stepId) : undefined;
     issues.push({
       ref: `L${i + 1}`,
+      summary: '',
       kind: 'needs-look',
       shift: n.shift,
       script: shift?.script ?? '',
@@ -256,6 +316,7 @@ export function toAgentReport(run: RunResult, options: AgentReportOptions = {}):
       issues.push(invariantIssue(c, `L${(run.needsLook ?? []).length + i + 1}`, 'needs-look'));
     });
 
+  for (const i of issues) i.summary = plainSummary(i);
   return {
     status: run.status,
     mode: run.options.mode,
@@ -281,6 +342,8 @@ export function formatAgentReport(r: AgentReport): string {
       );
       lines.push(`  rule: ${v.says} (${v.source ?? v.state})`);
       lines.push(`  what: ${i.what}`);
+      if (v.firstBroken) lines.push(`  first broke after: ${v.firstBroken}`);
+      else if (v.before?.length) lines.push(`  just before: ${v.before.join(' · ')}`);
       if (i.likely.length) lines.push(`  look at: ${i.likely.join('; ')}`);
       lines.push(`  repro: ${i.repro}`);
       if (i.evidence) lines.push(`  evidence: ${i.evidence}`);
