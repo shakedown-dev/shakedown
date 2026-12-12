@@ -5,6 +5,7 @@ import { extname, join, relative, resolve, sep } from 'node:path';
 import { loadProject, RunEventBus, type RunEventMap, type RunEventType } from '@shakedown-dev/core';
 import type { RunResult } from '@shakedown-dev/report';
 import { RunSetupError, runScripts } from '@shakedown-dev/runner';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { livePage, page, reportPage } from './render.js';
 
 export interface StudioOptions {
@@ -58,8 +59,8 @@ async function latestRun(stateDir: string): Promise<RunResult | undefined> {
  * the Runner's read-only event source; watching never changes a Run.
  */
 export async function startStudio(options: StudioOptions): Promise<Studio> {
-  const specDir = options.specDir ?? join(options.repoRoot, 'shakedown');
-  const stateDir = options.stateDir ?? join(options.repoRoot, '.shakedown');
+  const specDir = options.specDir ?? join(options.repoRoot, PRODUCT.specDir);
+  const stateDir = options.stateDir ?? join(options.repoRoot, PRODUCT.stateDir);
   const runsDir = join(stateDir, 'runs');
   const clients = new Set<ServerResponse>();
   let running = false;

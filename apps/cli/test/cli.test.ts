@@ -2,6 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { createProgram, type Io } from '../src/index.js';
 
@@ -14,10 +15,13 @@ function captureIo(cwd = repoRoot) {
   return { io, out, err };
 }
 
-describe('shakedown validate', () => {
+describe(`${PRODUCT.bin} validate`, () => {
   it('passes on the demo-pharmacy example and reports coverage gaps', async () => {
     const { io, out, err } = captureIo();
-    const code = await createProgram(io).run(['validate', 'examples/demo-pharmacy/shakedown']);
+    const code = await createProgram(io).run([
+      'validate',
+      `examples/demo-pharmacy/${PRODUCT.specDir}`,
+    ]);
     expect(err).toEqual([]);
     expect(code).toBe(0);
     expect(out[0]).toMatch(/is valid \(1 Project, 3 Roles, 2 Days, 3 Scripts, 1 Invariant\)/);
@@ -25,7 +29,7 @@ describe('shakedown validate', () => {
   });
 
   it('fails with file, line and field for a broken file', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'shakedown-cli-'));
+    const dir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-cli-`));
     await writeFile(join(dir, 'role.yaml'), 'kind: Role\nversion: 1\nid: Cashier\nname: x\n');
     const { io, err } = captureIo(dir);
     const code = await createProgram(io).run(['validate', '.']);
@@ -81,13 +85,13 @@ describe('other commands', () => {
   });
 });
 
-describe('shakedown export', () => {
+describe(`${PRODUCT.bin} export`, () => {
   it('writes Playwright specs with a regenerate header', async () => {
-    const out = await mkdtemp(join(tmpdir(), 'shakedown-export-'));
+    const out = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-export-`));
     const { io, out: lines } = captureIo();
     const code = await createProgram(io).run([
       'export',
-      'examples/demo-pharmacy/shakedown',
+      `examples/demo-pharmacy/${PRODUCT.specDir}`,
       '--playwright',
       '--out',
       out,
@@ -98,13 +102,15 @@ describe('shakedown export', () => {
     const { readFile } = await import('node:fs/promises');
     const spec = await readFile(join(out, 'cashier-small-sale.spec.ts'), 'utf8');
     expect(spec).toContain(
-      `// Regenerate with: shakedown export --playwright examples/demo-pharmacy/shakedown --out ${out}`,
+      `// Regenerate with: ${PRODUCT.bin} export --playwright examples/demo-pharmacy/${PRODUCT.specDir} --out ${out}`,
     );
   });
 
   it('asks for a format', async () => {
     const { io, err } = captureIo();
-    expect(await createProgram(io).run(['export', 'examples/demo-pharmacy/shakedown'])).toBe(2);
+    expect(
+      await createProgram(io).run(['export', `examples/demo-pharmacy/${PRODUCT.specDir}`]),
+    ).toBe(2);
     expect(err[0]).toContain('--playwright');
   });
 });

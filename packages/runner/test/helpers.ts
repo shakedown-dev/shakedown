@@ -4,12 +4,13 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from '@shakedown-dev/spec';
 
 export const DEMO_SPEC = fileURLToPath(
-  new URL('../../../examples/demo-pharmacy/shakedown', import.meta.url),
+  new URL(`../../../examples/demo-pharmacy/${PRODUCT.specDir}`, import.meta.url),
 );
 
-export async function tempDir(prefix = 'shakedown-runner-'): Promise<string> {
+export async function tempDir(prefix = `${PRODUCT.slug}-runner-`): Promise<string> {
   return mkdtemp(join(tmpdir(), prefix));
 }
 
@@ -29,7 +30,7 @@ export async function fixtureProject(options: {
   const dir = await tempDir();
   await mkdir(join(dir, 'scripts'), { recursive: true });
   await writeFile(
-    join(dir, 'shakedown.yaml'),
+    join(dir, PRODUCT.configFile),
     `kind: Project
 version: 1
 name: fixture

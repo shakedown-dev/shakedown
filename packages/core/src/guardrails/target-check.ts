@@ -1,4 +1,4 @@
-import type { TargetsConfig } from '@shakedown-dev/spec';
+import { PRODUCT, type TargetsConfig } from '@shakedown-dev/spec';
 import { classifyHost, matchesAllowedHost, normalizeHost } from './hosts.js';
 import {
   DNS_TXT_PREFIX,
@@ -29,19 +29,19 @@ export class TargetRefusedError extends Error {
 
 function refusal(host: string, token: string | undefined): string {
   const lines = [
-    `Refusing to run against "${host}": it is a public host and Shakedown could not verify that you own it.`,
-    'Shakedown only tests apps you build or own. To continue, do one of the following:',
+    `Refusing to run against "${host}": it is a public host and ${PRODUCT.name} could not verify that you own it.`,
+    `${PRODUCT.name} only tests apps you build or own. To continue, do one of the following:`,
   ];
   if (!token) {
     lines.push(
-      '  0. First set targets.verificationToken in shakedown.yaml (a random string of 16+ characters).',
+      `  0. First set targets.verificationToken in ${PRODUCT.configFile} (a random string of 16+ characters).`,
     );
   }
   const t = token ?? '<your token>';
   lines.push(
     `  1. Serve https://${host}${WELL_KNOWN_PATH} containing the line: ${t}`,
     `  2. Or add a DNS TXT record on ${host} (or a parent domain): ${DNS_TXT_PREFIX}${t}`,
-    '  3. Or, if this is your own non-public environment, add it to targets.allowedHosts in shakedown.yaml.',
+    `  3. Or, if this is your own non-public environment, add it to targets.allowedHosts in ${PRODUCT.configFile}.`,
   );
   return lines.join('\n');
 }

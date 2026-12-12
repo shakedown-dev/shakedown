@@ -2,6 +2,7 @@
 
 import { type RunningServer, startServer } from '@shakedown-dev/demo-pharmacy';
 import { createDriver, type Driver, type DriverSession } from '@shakedown-dev/drivers';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { estimateTokens, Perceiver } from '../src/index.js';
 
@@ -16,7 +17,7 @@ beforeAll(async () => {
   session = await driver.openSession({
     name: 'perception',
     baseUrl: demo.url,
-    userAgent: 'Shakedown/test',
+    userAgent: `${PRODUCT.name}/test`,
     timeoutMs: 5000,
     network: { checkNavigation: async () => ({ allowed: true }), beforeRequest: async () => {} },
   });

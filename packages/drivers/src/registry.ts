@@ -1,3 +1,4 @@
+import { PRODUCT } from '@shakedown-dev/core';
 import { type Driver, type DriverKind, DriverUnavailableError } from './types.js';
 import { createWebDriver, type WebLaunch } from './web/driver.js';
 
@@ -22,7 +23,7 @@ export function assertDriverAvailable(kind: DriverKind): void {
   if (kind === 'web') return;
   throw new DriverUnavailableError(
     kind,
-    `The "${kind}" driver is not available in this version of Shakedown. ${PLANNED[kind]}`,
+    `The "${kind}" driver is not available in this version of ${PRODUCT.name}. ${PLANNED[kind]}`,
   );
 }
 

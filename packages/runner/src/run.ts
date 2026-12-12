@@ -3,6 +3,7 @@ import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import {
   type Clock,
+  CORE_VERSION,
   checkTarget,
   collectSecrets,
   detectChallenge,
@@ -13,7 +14,6 @@ import {
   RunEventBus,
   redact,
   type Severity,
-  SHAKEDOWN_VERSION,
   userAgent,
   VerificationCache,
   type VerificationDeps,
@@ -39,6 +39,7 @@ import {
   effectiveRunConfig,
   formatIssue,
   linksForStep,
+  PRODUCT,
   type ProjectConfig,
   type RunMode,
   resolveRunMode,
@@ -118,7 +119,7 @@ async function prepare(project: LoadedProject, options: RunnerOptions, mode: Run
   if (project.issues.length > 0) {
     throw new RunSetupError(
       'spec',
-      `Fix these problems first (see \`shakedown validate\`):\n${project.issues.map(formatIssue).join('\n')}`,
+      `Fix these problems first (see \`${PRODUCT.bin} validate\`):\n${project.issues.map(formatIssue).join('\n')}`,
     );
   }
   const config = project.config;
@@ -268,7 +269,7 @@ export async function runScripts(
 
   const limiter = new HostRateLimiter(config.rateLimit, options.clock);
   const events = options.events ?? new RunEventBus();
-  const outBase = resolve(options.outDir ?? join(process.cwd(), '.shakedown', 'runs'));
+  const outBase = resolve(options.outDir ?? join(process.cwd(), PRODUCT.stateDir, 'runs'));
   const { id: runId, dir: runDir } = await uniqueDir(outBase, runIdFor(shifts));
   await mkdir(runDir, { recursive: true });
 
@@ -323,9 +324,9 @@ export async function runScripts(
   }
 
   const result: RunResult = {
-    schema: 'shakedown.run/v1',
+    schema: `${PRODUCT.slug}.run/v1`,
     runId,
-    shakedownVersion: SHAKEDOWN_VERSION,
+    toolVersion: CORE_VERSION,
     project: config.name,
     baseUrl,
     target: { host: target.host, reason: target.reason },
@@ -491,7 +492,7 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
         outcome = {
           ok: false,
           failedCheck: 'guardrail challenge',
-          error: `Stopped: ${challenge.provider} detected (${challenge.reason}). Shakedown never solves or bypasses CAPTCHAs or bot challenges. Allow-list Shakedown's user-agent on your staging environment, or test an environment without bot protection.`,
+          error: `Stopped: ${challenge.provider} detected (${challenge.reason}). ${PRODUCT.name} never solves or bypasses CAPTCHAs or bot challenges. Allow-list ${PRODUCT.name}'s user-agent on your staging environment, or test an environment without bot protection.`,
         };
         kind = 'challenge';
         status = 'stopped';

@@ -7,7 +7,7 @@
  */
 import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -15,9 +15,10 @@ import { loadProject } from '@shakedown-dev/core';
 import { startServer as startMarketplace } from '@shakedown-dev/demo-marketplace';
 import { startServer as startPharmacy } from '@shakedown-dev/demo-pharmacy';
 import type { RunResult } from '@shakedown-dev/report';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { createShakedownServer, readLedger, summarizeLedger } from '../src/index.js';
+import { createMcpServer, readLedger, summarizeLedger } from '../src/index.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -45,16 +46,17 @@ for (const app of APPS) {
   describe(`eval: ${app.name}`, () => {
     it('goes from a clean repo to a graded report with zero hand-written files', async () => {
       const server = await app.start({ port: 0, allowReset: true });
-      const repo = await mkdtemp(join(tmpdir(), `shakedown-eval-${app.name}-`));
+      const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-eval-${app.name}-`));
       await cp(join(ROOT, 'examples', app.name), repo, {
         recursive: true,
         filter: (src) =>
-          !/node_modules|[\\/]dist$|[\\/]shakedown$|[\\/]\.shakedown$|[\\/]eval$/.test(src),
+          !/node_modules|[\\/]dist$|[\\/]eval$/.test(src) &&
+          !([PRODUCT.specDir, PRODUCT.stateDir] as string[]).includes(basename(src)),
       });
-      const shakedown = createShakedownServer({ repoRoot: repo });
+      const mcp = createMcpServer({ repoRoot: repo });
       const [a, b] = InMemoryTransport.createLinkedPair();
       const client = new Client({ name: 'recorded-agent', version: '0.0.0' });
-      await Promise.all([shakedown.server.connect(a), client.connect(b)]);
+      await Promise.all([mcp.server.connect(a), client.connect(b)]);
       try {
         const text = (
           await readFile(join(ROOT, 'packages/mcp/test/eval', `${app.name}.yaml`), 'utf8')
@@ -74,9 +76,9 @@ for (const app of APPS) {
         }
 
         // 2. Discovery: the right role pack and the full test inventory, all static.
-        const project = await loadProject(join(repo, 'shakedown'));
+        const project = await loadProject(join(repo, PRODUCT.specDir));
         expect(project.issues).toEqual([]);
-        const map = parse(await readFile(join(repo, 'shakedown', 'product-map.yaml'), 'utf8'));
+        const map = parse(await readFile(join(repo, PRODUCT.specDir, 'product-map.yaml'), 'utf8'));
         expect(map.rolePacks[0].id).toBe(key.rolePack);
         expect(map.tests).toHaveLength(key.tests);
         expect(map.tests.every((t: { provenance: string }) => t.provenance === 'static')).toBe(
@@ -112,10 +114,12 @@ for (const app of APPS) {
         expect([...project.days.keys()].sort()).toEqual(
           [...project.scripts.values()].map((s) => s.script.day).sort(),
         );
-        const runs = (await import('node:fs/promises')).readdir(join(repo, '.shakedown', 'runs'));
+        const runs = (await import('node:fs/promises')).readdir(
+          join(repo, PRODUCT.stateDir, 'runs'),
+        );
         const last = (await runs).sort().at(-1) as string;
         const run = JSON.parse(
-          await readFile(join(repo, '.shakedown', 'runs', last, 'run.json'), 'utf8'),
+          await readFile(join(repo, PRODUCT.stateDir, 'runs', last, 'run.json'), 'utf8'),
         ) as RunResult;
         expect(run.options.mode).toBe('draft');
         expect(run.shifts).toHaveLength(project.scripts.size);
@@ -130,7 +134,7 @@ for (const app of APPS) {
         }
 
         // 5. Size of everything Shakedown returned to the agent, by task.
-        const byTask = summarizeLedger(await readLedger(join(repo, '.shakedown')));
+        const byTask = summarizeLedger(await readLedger(join(repo, PRODUCT.stateDir)));
         const total = Object.values(byTask).reduce((t, x) => t + x.tokens, 0);
         // Written for the exit-check report (test/.out is git-ignored).
         const out = fileURLToPath(new URL('./.out', import.meta.url));
@@ -142,7 +146,7 @@ for (const app of APPS) {
         expect(total).toBeLessThan(FIRST_RUN_BUDGET);
       } finally {
         await client.close();
-        await shakedown.close();
+        await mcp.close();
         await server.close();
       }
     }, 600_000);

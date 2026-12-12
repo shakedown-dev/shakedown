@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadProject } from '@shakedown-dev/core';
-import { formatIssue } from '@shakedown-dev/spec';
+import { formatIssue, PRODUCT } from '@shakedown-dev/spec';
 import { exportPlaywright, type PlaywrightExport } from './playwright.js';
 
 export interface ExportCommandOptions {
@@ -20,7 +20,7 @@ export async function writePlaywrightExport(
   const project = await loadProject(resolve(options.projectDir));
   if (project.issues.length) {
     throw new Error(
-      `Fix these problems first (see \`shakedown validate\`):\n${project.issues.map(formatIssue).join('\n')}`,
+      `Fix these problems first (see \`${PRODUCT.bin} validate\`):\n${project.issues.map(formatIssue).join('\n')}`,
     );
   }
   const result = exportPlaywright(project, {

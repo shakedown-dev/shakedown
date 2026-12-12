@@ -3,10 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { coverageGaps, documentsOf, loadSpecProject } from '../src/index.js';
+import { coverageGaps, documentsOf, loadSpecProject, PRODUCT } from '../src/index.js';
 
 const example = fileURLToPath(
-  new URL('../../../examples/demo-pharmacy/shakedown', import.meta.url),
+  new URL(`../../../examples/demo-pharmacy/${PRODUCT.specDir}`, import.meta.url),
 );
 
 describe('loadSpecProject', () => {
@@ -27,7 +27,7 @@ describe('loadSpecProject', () => {
   });
 
   it('reports broken references between files', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'shakedown-spec-'));
+    const dir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-spec-`));
     await writeFile(
       join(dir, 'script.yaml'),
       'kind: Script\nversion: 1\nid: s\nrole: ghost\nday: nope\nsteps:\n  - { id: a, action: goto, url: /, dayStep: x }\n',

@@ -2,6 +2,8 @@ import type { LoadedProject } from '@shakedown-dev/core';
 import type { RunResult, ShiftResult, StepResult } from '@shakedown-dev/report';
 import type { Day, TestLink } from '@shakedown-dev/spec';
 
+import { PRODUCT } from '@shakedown-dev/spec';
+
 /** Server-rendered pages. Everything from files or the app is escaped. */
 
 const ESC: Record<string, string> = {
@@ -33,9 +35,9 @@ button{font:inherit;padding:.4rem .8rem;border-radius:.35rem;border:0;background
 
 export function page(title: string, body: string, script = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · Shakedown Studio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)} · ${PRODUCT.studioTitle}</title>
 <style>${CSS}</style><link rel="icon" href="data:,"></head><body>
-<header><strong>Shakedown Studio</strong><a href="/">Report</a><a href="/live">Live</a><span class="spacer"></span>
+<header><strong>${PRODUCT.studioTitle}</strong><a href="/">Report</a><a href="/live">Live</a><span class="spacer"></span>
 <span class="muted">local · read-only</span></header>
 <main>${body}</main>${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
@@ -120,7 +122,7 @@ ${step && run ? evidenceLinks(run.runId, step) : ''}${step?.evidence.screenshot 
   }
   if (!days.length)
     parts.push(
-      '<p class="muted">No Days yet. Ask your coding agent to shake down the app, or run <code>shakedown build</code>.</p>',
+      `<p class="muted">No Days yet. Ask your coding agent to shake down the app, or run <code>${PRODUCT.bin} build</code>.</p>`,
     );
   return page('Report', parts.join('\n'));
 }

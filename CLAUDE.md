@@ -116,7 +116,8 @@ pnpm install
 pnpm build                 # turbo: tsc for every package (+ JSON Schema export)
 pnpm test                  # turbo: vitest in every package
 pnpm typecheck
-pnpm lint                  # biome check .   (pnpm lint:fix to auto-fix)
+pnpm lint                  # biome check . + stray product names   (pnpm lint:fix to auto-fix)
+pnpm rename-product --name "X" --slug x --scope @x   # rename the product (D38)
 pnpm shakedown validate examples/demo-pharmacy/shakedown
 pnpm shakedown run examples/demo-pharmacy/shakedown cashier-bulk-sale   # needs the demo app running
 pnpm --filter @shakedown-dev/demo-pharmacy dev                          # demo app on :4310
@@ -129,7 +130,12 @@ pnpm --filter @shakedown-dev/drivers exec playwright install chromium    # once,
 
 ## Conventions
 
-- TypeScript strict, ESM only (`module: nodenext`, `.js` in relative imports), no bundler.
+- TypeScript strict, ESM only (`module: nodenext`, `.js` in relative imports), no bundler
+  (one exception: the publish-time CLI bundle, D44).
+- **Product names come from `PRODUCT`** (`packages/spec/src/product.ts`, D38). Never hard-code
+  the name, binary, config file, folders, env prefix or URLs in code; `pnpm lint` and
+  `packages/core/test/product-names.test.ts` fail on strays. `pnpm rename-product` renames
+  everything ("Shakedown" is a working name).
 - Node >= 22.13 (24 recommended). pnpm 10. Biome for lint + format. Vitest for tests.
 - Each package: `package.json`, `tsconfig.json` (typecheck, includes tests),
   `tsconfig.build.json` (emits `dist/`), `src/index.ts`, `README.md`, tests in `test/`.

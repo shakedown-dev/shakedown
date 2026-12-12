@@ -15,7 +15,7 @@ import {
   type DriverSession,
 } from '@shakedown-dev/drivers';
 import { Perceiver } from '@shakedown-dev/perception';
-import { Target } from '@shakedown-dev/spec';
+import { envName, Target } from '@shakedown-dev/spec';
 import { z } from 'zod';
 import { loadConfig } from '../project.js';
 
@@ -35,7 +35,7 @@ class Screens {
   readonly sessions = new Map<string, ScreenSession>();
 
   driver(): Promise<Driver> {
-    this.#driver ??= createDriver('web', { headless: process.env.SHAKEDOWN_HEADED !== '1' });
+    this.#driver ??= createDriver('web', { headless: process.env[envName('HEADED')] !== '1' });
     return this.#driver;
   }
 

@@ -9,12 +9,13 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { parse } from 'yaml';
-import { createShakedownServer, readLedger, summarizeLedger } from '../dist/index.js';
+import { createMcpServer, readLedger, summarizeLedger } from '../dist/index.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const WORK = process.argv[2];
@@ -80,16 +81,19 @@ for (const app of ['demo-pharmacy', 'demo-marketplace']) {
   await cp(join(ROOT, 'examples', app), repo, {
     recursive: true,
     filter: (src) =>
-      !/node_modules|[\\/]dist$|[\\/]shakedown$|[\\/]\.shakedown$|[\\/]eval$/.test(src),
+      !/node_modules|[\\/]dist$|[\\/]eval$/.test(src) &&
+      ![PRODUCT.specDir, PRODUCT.stateDir].includes(basename(src)),
   });
-  r.handWrittenFilesAtStart = existsSync(join(repo, 'shakedown')) ? 'shakedown/ exists' : 0;
+  r.handWrittenFilesAtStart = existsSync(join(repo, PRODUCT.specDir))
+    ? `${PRODUCT.specDir}/ exists`
+    : 0;
 
   // 1. First run: the recorded agent session over MCP.
   t0 = performance.now();
-  const shakedown = createShakedownServer({ repoRoot: repo });
+  const mcp = createMcpServer({ repoRoot: repo });
   const [a, b] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'recorded-agent', version: '0' });
-  await Promise.all([shakedown.server.connect(a), client.connect(b)]);
+  await Promise.all([mcp.server.connect(a), client.connect(b)]);
   const raw = await readFile(join(ROOT, 'packages/mcp/test/eval', `${app}.yaml`), 'utf8');
   const text = raw.replaceAll(['$', '{BASE_URL}'].join(''), server.url);
   for (const call of parse(text).calls) {
@@ -97,9 +101,9 @@ for (const app of ['demo-pharmacy', 'demo-marketplace']) {
     if (res.isError) throw new Error(`${app}: ${call.tool} failed: ${res.content?.[0]?.text}`);
   }
   await client.close();
-  await shakedown.close();
-  r.firstRunShakedownSecs = secs(t0);
-  const byTask = summarizeLedger(await readLedger(join(repo, '.shakedown')));
+  await mcp.close();
+  r.firstRunToolSecs = secs(t0);
+  const byTask = summarizeLedger(await readLedger(join(repo, PRODUCT.stateDir)));
   r.toolOutputByTask = Object.fromEntries(
     Object.entries(byTask).map(([k, v]) => [
       k,
@@ -112,25 +116,26 @@ for (const app of ['demo-pharmacy', 'demo-marketplace']) {
   );
 
   // 2. Second run: `npx shakedown` from the packed CLI, no AI.
-  const ledgerBefore = (await readFile(join(repo, '.shakedown', 'agent-ledger.jsonl'), 'utf8'))
+  const ledgerBefore = (await readFile(join(repo, PRODUCT.stateDir, 'agent-ledger.jsonl'), 'utf8'))
     .length;
   t0 = performance.now();
-  const second = await run(npx, ['--prefix', install, 'shakedown', '--mode', 'draft'], {
+  const second = await run(npx, ['--prefix', install, PRODUCT.bin, '--mode', 'draft'], {
     cwd: repo,
   });
   r.secondRunSecs = secs(t0);
   r.secondRunOutput = second.stdout.split('\n').filter((l) => /^[✓✗■]|Mode|no AI/.test(l));
-  r.secondRunModelCalls = existsSync(join(repo, '.shakedown', 'model-ledger.jsonl'))
+  r.secondRunModelCalls = existsSync(join(repo, PRODUCT.stateDir, 'model-ledger.jsonl'))
     ? 'model ledger exists'
     : 0;
   r.secondRunAgentLedgerGrowth =
-    (await readFile(join(repo, '.shakedown', 'agent-ledger.jsonl'), 'utf8')).length - ledgerBefore;
+    (await readFile(join(repo, PRODUCT.stateDir, 'agent-ledger.jsonl'), 'utf8')).length -
+    ledgerBefore;
 
   // 3. Determinism: 10 runs.
   t0 = performance.now();
   const verify = await run(
     npx,
-    ['--prefix', install, 'shakedown', 'run', 'shakedown', '--verify', '10', '--mode', 'draft'],
+    ['--prefix', install, PRODUCT.bin, 'run', PRODUCT.specDir, '--verify', '10', '--mode', 'draft'],
     { cwd: repo },
   );
   r.verify10Secs = secs(t0);
@@ -141,7 +146,7 @@ for (const app of ['demo-pharmacy', 'demo-marketplace']) {
   // 4. Export and plain Playwright.
   const exp = await run(
     npx,
-    ['--prefix', install, 'shakedown', 'export', 'shakedown', '--playwright'],
+    ['--prefix', install, PRODUCT.bin, 'export', PRODUCT.specDir, '--playwright'],
     { cwd: repo },
   );
   r.export = exp.stdout.split('\n').find((l) => l.includes('Exported'));
@@ -149,14 +154,10 @@ for (const app of ['demo-pharmacy', 'demo-marketplace']) {
   await run(npm, ['install', '--no-save', '--no-audit', '--no-fund', '@playwright/test@1.66.0'], {
     cwd: repo,
   });
-  const pw = await run(
-    npx,
-    ['playwright', 'test', '-c', join('e2e', 'shakedown'), '--reporter=line'],
-    {
-      cwd: repo,
-      env: { ...process.env, SHAKEDOWN_BASE_URL: server.url, FORCE_COLOR: '0' },
-    },
-  );
+  const pw = await run(npx, ['playwright', 'test', '-c', PRODUCT.exportDir, '--reporter=line'], {
+    cwd: repo,
+    env: { ...process.env, [`${PRODUCT.envPrefix}BASE_URL`]: server.url, FORCE_COLOR: '0' },
+  });
   r.playwright = (pw.stdout.match(/\d+ (passed|failed)/g) ?? []).join(', ');
   r.playwrightFailures = (pw.stdout.match(/^\s+\d+\) .*$/gm) ?? []).map((l) =>
     l.trim().replace(/\s*─+$/, ''),

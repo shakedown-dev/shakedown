@@ -11,6 +11,21 @@
     "test": {
       "dependsOn": ["^build", "build"],
       "outputs": []
+    },
+    "@shakedown-dev/core#test": {
+      "dependsOn": ["^build", "build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/examples/*/package.json",
+        "$TURBO_ROOT$/scripts/**",
+        "$TURBO_ROOT$/bench/**",
+        "$TURBO_ROOT$/integrations/**",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/dist/**"
+      ],
+      "outputs": []
     }
   }
 }

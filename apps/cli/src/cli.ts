@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
-import { SHAKEDOWN_VERSION } from '@shakedown-dev/core';
+import { CORE_VERSION } from '@shakedown-dev/core';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { Command, CommanderError, Option } from 'commander';
 import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
@@ -31,9 +32,9 @@ export type RunCommand = (
 export function createProgram(io: Io = processIo, runCommand: RunCommand = runnerCommand) {
   let exitCode = 0;
   const program = new Command()
-    .name('shakedown')
+    .name(PRODUCT.bin)
     .description('Runs a realistic day of real users on your app, the same way every time.')
-    .version(SHAKEDOWN_VERSION)
+    .version(CORE_VERSION)
     .enablePositionalOptions()
     .exitOverride()
     .configureOutput({
@@ -41,9 +42,9 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
       writeErr: (s) => io.err(s.replace(/\n$/, '')),
     });
 
-  // `shakedown` with no command: run what exists (no AI), or explain how to create it.
+  // The bare command: run what exists (no AI), or explain how to create it.
   program
-    .option('--dir <dir>', 'folder with Shakedown files (no command given)', 'shakedown')
+    .option('--dir <dir>', `folder with ${PRODUCT.name} files (no command given)`, PRODUCT.specDir)
     .addOption(
       new Option('--mode <mode>', 'review gate for the run (no command given)').choices([
         'draft',
@@ -69,7 +70,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
 
   program
     .command('init')
-    .description('create a Shakedown folder for your app (not implemented yet)')
+    .description(`create a ${PRODUCT.name} folder for your app (not implemented yet)`)
     .action(() => {
       exitCode = init(io);
     });
@@ -77,7 +78,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   program
     .command('validate')
     .description('check every Role, Day, Script and Invariant file in a folder')
-    .argument('[dir]', 'folder with Shakedown files', 'shakedown')
+    .argument('[dir]', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
     .action(async (dir: string) => {
       exitCode = await validate(dir, io);
     });
@@ -85,7 +86,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   program
     .command('run')
     .description('run approved Scripts against your app')
-    .argument('[dir]', 'folder with Shakedown files', 'shakedown')
+    .argument('[dir]', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
     .argument('[scripts...]', 'Script ids to run (default: all)')
     .addOption(
       new Option('--screenshots <policy>', 'when to take screenshots').choices([
@@ -115,19 +116,15 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .option('--verify <n>', 'rerun N times and fail if any step result differs', (v) => {
       const n = Number.parseInt(v, 10);
       if (!Number.isInteger(n) || n < 2)
-        throw new CommanderError(
-          2,
-          'shakedown.verify',
-          '--verify needs a whole number of 2 or more',
-        );
+        throw new CommanderError(2, 'cli.verify', '--verify needs a whole number of 2 or more');
       return n;
     })
     .option('--headed', 'show the browser', false)
     .option(
       '--base-url <url>',
-      'override baseUrl from shakedown.yaml (the target check still applies)',
+      `override baseUrl from ${PRODUCT.configFile} (the target check still applies)`,
     )
-    .option('--out <dir>', 'where to write Run output (default: .shakedown/runs)')
+    .option('--out <dir>', `where to write Run output (default: ${PRODUCT.stateDir}/runs)`)
     .action(async (dir: string, scripts: string[], options: RunOptions) => {
       exitCode = await runCommand(dir, scripts, options, io);
     });
@@ -135,7 +132,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   program
     .command('export')
     .description('export single-role Scripts as plain Playwright tests')
-    .argument('[dir]', 'folder with Shakedown files', 'shakedown')
+    .argument('[dir]', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
     .argument('[scripts...]', 'Script ids to export (default: all that are not rejected)')
     .option('--playwright', 'write .spec.ts files that run with npx playwright test', false)
     .option('--out <dir>', 'where to write the files', DEFAULT_EXPORT_DIR)
@@ -148,7 +145,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
   program
     .command('mcp')
     .description(
-      'serve Shakedown to your coding agent over MCP (stdio); the agent does the reasoning',
+      `serve ${PRODUCT.name} to your coding agent over MCP (stdio); the agent does the reasoning`,
     )
     .option('--repo <dir>', 'the app repository (default: current folder)')
     .action(async (options: { repo?: string }) => {
@@ -165,7 +162,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .action(async (options: { port?: number; open: boolean }) => {
       const { startStudio } = await import('@shakedown-dev/studio');
       const studio = await startStudio({ repoRoot: io.cwd, port: options.port ?? 4400 });
-      io.out(`Shakedown Studio: ${studio.url}  (Ctrl+C to stop)`);
+      io.out(`${PRODUCT.studioTitle}: ${studio.url}  (Ctrl+C to stop)`);
       if (options.open) {
         const { spawn } = await import('node:child_process');
         const [cmd, args] =
@@ -197,7 +194,7 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
         if (error instanceof CommanderError) {
           if (error.code === 'commander.helpDisplayed' || error.code === 'commander.version')
             return 0;
-          if (error.code === 'shakedown.verify') io.err(error.message);
+          if (error.code === 'cli.verify') io.err(error.message);
           return error.exitCode || 2;
         }
         throw error;

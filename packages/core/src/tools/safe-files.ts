@@ -1,5 +1,6 @@
 import { realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { PRODUCT } from '@shakedown-dev/spec';
 
 /**
  * Files no tool may read or return: secrets and credentials, whatever the agent asks for.
@@ -7,8 +8,9 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
  */
 const SECRET_FILE =
   /(^|[\\/])(\.env(\..*)?|\.npmrc|\.pypirc|\.netrc|id_[a-z0-9]+|.*\.(pem|key|p12|pfx|jks|keystore)|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|service-account.*\.json)$/i;
-const SKIP_DIR =
-  /(^|[\\/])(node_modules|\.git|dist|build|out|coverage|\.next|\.nuxt|\.turbo|\.shakedown|vendor|venv|\.venv|__pycache__|target)([\\/]|$)/;
+const SKIP_DIR = new RegExp(
+  `(^|[\\\\/])(node_modules|\\.git|dist|build|out|coverage|\\.next|\\.nuxt|\\.turbo|${PRODUCT.stateDir.replace('.', '\\.')}|vendor|venv|\\.venv|__pycache__|target)([\\\\/]|$)`,
+);
 
 export function isSecretFile(path: string): boolean {
   return SECRET_FILE.test(path) && !/\.example$|\.sample$|\.template$/i.test(path);

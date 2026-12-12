@@ -1,3 +1,4 @@
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { detectChallenge, userAgent } from '../src/index.js';
 
@@ -40,12 +41,15 @@ describe('detectChallenge', () => {
 });
 
 describe('userAgent', () => {
-  it('identifies Shakedown with a project link', () => {
+  it(`identifies ${PRODUCT.name} with a project link`, () => {
+    // A user-agent product token has no spaces, whatever the display name.
     expect(userAgent('1.2.3')).toBe(
-      'Shakedown/1.2.3 (+https://github.com/shakedown-dev/shakedown)',
+      `${PRODUCT.name.replace(/\s+/g, '')}/1.2.3 (+${PRODUCT.projectUrl})`,
     );
     expect(userAgent()).toMatch(
-      /^Shakedown\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\/shakedown-dev\/shakedown\)$/,
+      new RegExp(
+        `^${PRODUCT.name.replace(/\s+/g, '')}/\\d+\\.\\d+\\.\\d+ \\(\\+${PRODUCT.projectUrl.replace(/[./]/g, '\\$&')}\\)$`,
+      ),
     );
   });
 });

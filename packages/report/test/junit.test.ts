@@ -1,10 +1,11 @@
+import { PRODUCT } from '@shakedown-dev/core';
 import { describe, expect, it } from 'vitest';
 import { type RunResult, toJUnit } from '../src/index.js';
 
 const run: RunResult = {
-  schema: 'shakedown.run/v1',
+  schema: `${PRODUCT.slug}.run/v1`,
   runId: 'r1',
-  shakedownVersion: '0.0.0',
+  toolVersion: '0.0.0',
   project: 'demo',
   baseUrl: 'http://127.0.0.1:1',
   target: { host: '127.0.0.1', reason: 'loopback' },
@@ -18,7 +19,7 @@ const run: RunResult = {
     allowUnapproved: true,
     unapprovedScripts: ['s'],
     rateLimit: { requestsPerSecond: 10, burst: 20 },
-    userAgent: 'Shakedown/0.0.0',
+    userAgent: `${PRODUCT.name}/0.0.0`,
   },
   shifts: [
     {
@@ -84,7 +85,7 @@ describe('toJUnit', () => {
 
   it('labels a draft Run in the suite names', () => {
     const draft = toJUnit({ ...run, options: { ...run.options, mode: 'draft' } });
-    expect(draft).toContain('<testsuites name="DRAFT shakedown r1"');
+    expect(draft).toContain(`<testsuites name="DRAFT ${PRODUCT.slug} r1"`);
     expect(draft).toContain('<testsuite name="[draft] cashier/s"');
     expect(draft).toContain('<property name="mode" value="draft"/>');
   });

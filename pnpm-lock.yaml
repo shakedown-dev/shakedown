@@ -132,6 +132,9 @@ importers:
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -261,6 +264,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: 1.20.0
         version: 1.20.0(zod@4.6.7)
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
 
   packages/perception:
     dependencies:

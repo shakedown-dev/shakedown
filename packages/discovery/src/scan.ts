@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { isSecretFile, isSkippedPath } from '@shakedown-dev/core';
+import { PRODUCT } from '@shakedown-dev/spec';
 
 /**
  * Pattern-based repo scanners. Static analysis only: every finding has a file:line source and
@@ -57,7 +58,7 @@ async function listFiles(root: string): Promise<string[]> {
   for (const e of entries) {
     if (!e.isFile()) continue;
     const rel = relative(root, join(e.parentPath, e.name)).replaceAll('\\', '/');
-    if (isSkippedPath(rel) || isSecretFile(rel) || rel.startsWith('shakedown/')) continue;
+    if (isSkippedPath(rel) || isSecretFile(rel) || rel.startsWith(`${PRODUCT.specDir}/`)) continue;
     if (CODE.test(rel) || DOC.test(rel)) files.push(rel);
   }
   return files.sort().slice(0, MAX_FILES);

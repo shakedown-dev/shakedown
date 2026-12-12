@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProject } from '@shakedown-dev/core';
-import { Brief } from '@shakedown-dev/spec';
+import { Brief, PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { COMPILE_BRIEF, checkScript } from '../src/index.js';
 
-const SPEC = fileURLToPath(new URL('../../../examples/demo-pharmacy/shakedown', import.meta.url));
+const SPEC = fileURLToPath(
+  new URL(`../../../examples/demo-pharmacy/${PRODUCT.specDir}`, import.meta.url),
+);
 
 describe('checkScript', () => {
   it('accepts the demo Scripts', async () => {
@@ -20,7 +22,7 @@ describe('checkScript', () => {
   });
 
   it('reports unknown Days, missing dayStep and unset data', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'shakedown-compile-'));
+    const dir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-compile-`));
     await cp(SPEC, dir, { recursive: true });
     const project = await loadProject(dir);
     const base = project.scripts.get('cashier-small-sale')!.script;

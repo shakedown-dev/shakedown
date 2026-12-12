@@ -55,9 +55,10 @@ export interface RunOptionsRecord {
 }
 
 export interface RunResult {
-  schema: 'shakedown.run/v1';
+  /** `<slug>.run/v1` (the slug comes from PRODUCT). */
+  schema: string;
   runId: string;
-  shakedownVersion: string;
+  toolVersion: string;
   project: string;
   baseUrl: string;
   target: { host: string; reason: string };

@@ -3,6 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RunEventBus } from '@shakedown-dev/core';
 import { type RunningServer, startServer } from '@shakedown-dev/demo-pharmacy';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RunSetupError, runScripts, verifyRuns } from '../src/index.js';
 import { copyDemoSpec, DEMO_SPEC, tempDir } from './helpers.js';
@@ -193,7 +194,7 @@ describe('review gate', () => {
     expect(result.options.allowUnapproved).toBe(false);
     expect(result.options.unapprovedScripts).toEqual(['stock-manager-receive']);
     const junit = await readFile(join(runDir, 'junit.xml'), 'utf8');
-    expect(junit).toContain('<testsuites name="DRAFT shakedown');
+    expect(junit).toContain(`<testsuites name="DRAFT ${PRODUCT.slug}`);
     const json = JSON.parse(await readFile(join(runDir, 'run.json'), 'utf8'));
     expect(json.options.mode).toBe('draft');
   });

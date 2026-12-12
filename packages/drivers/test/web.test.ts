@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { PRODUCT } from '@shakedown-dev/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   assertDriverAvailable,
@@ -50,7 +51,7 @@ afterAll(async () => {
 const options = (extra: Partial<SessionOptions> = {}): SessionOptions => ({
   name: 'test',
   baseUrl: url,
-  userAgent: 'Shakedown/test',
+  userAgent: `${PRODUCT.name}/test`,
   timeoutMs: 5000,
   network: { checkNavigation: async () => ({ allowed: true }), beforeRequest: async () => {} },
   ...extra,

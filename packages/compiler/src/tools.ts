@@ -2,11 +2,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, fail, lineDiff, loadProject, ok } from '@shakedown-dev/core';
 import { RunSetupError, verifyRuns } from '@shakedown-dev/runner';
-import { type Brief, Id, Script } from '@shakedown-dev/spec';
+import { type Brief, Id, PRODUCT, Script } from '@shakedown-dev/spec';
 import { isMap, parse, parseDocument, stringify } from 'yaml';
 import { z } from 'zod';
 
-const PROJECT_FILE = 'shakedown.yaml';
+const PROJECT_FILE = PRODUCT.configFile;
 const DATA_REF = /\$\{\s*data\.([A-Za-z0-9_.-]+)\s*\}/g;
 
 function lookup(data: unknown, path: string): unknown {
@@ -73,15 +73,13 @@ export const compileContextTool = defineTool({
 export const setTestAccountTool = defineTool({
   name: 'set_test_account',
   title: 'Save a seeded test account',
-  description:
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a Script data reference, shown to the agent
-    "Stores a seeded test account (from the app's seed data or docs) in shakedown.yaml under data.users.<role>, so Scripts can use ${data.users.<role>.username} and .password. Never use a real person's credentials.",
+  description: `Stores a seeded test account (from the app's seed data or docs) in ${PRODUCT.configFile} under data.users.<role>, so Scripts can use \${data.users.<role>.username} and .password. Never use a real person's credentials.`,
   phase: 'compile',
   input: z.strictObject({ role: Id, username: z.string().min(1), password: z.string().min(1) }),
   async run(input, ctx) {
     const file = join(ctx.specDir, PROJECT_FILE);
     const text = await readFile(file, 'utf8').catch(() => undefined);
-    if (text === undefined) return fail('No shakedown.yaml yet: call next_task.');
+    if (text === undefined) return fail(`No ${PRODUCT.configFile} yet: call next_task.`);
     const doc = parseDocument(text);
     if (!isMap(doc.get('data'))) doc.set('data', doc.createNode({}));
     doc.setIn(
@@ -90,7 +88,7 @@ export const setTestAccountTool = defineTool({
     );
     await writeFile(file, doc.toString({ lineWidth: 0 }));
     return ok(
-      `Saved data.users.${input.role} (username, password) in shakedown.yaml. Use \${data.users.${input.role}.username} and \${data.users.${input.role}.password}.`,
+      `Saved data.users.${input.role} (username, password) in ${PRODUCT.configFile}. Use \${data.users.${input.role}.username} and \${data.users.${input.role}.password}.`,
     );
   },
 });
@@ -128,8 +126,7 @@ export async function checkScript(script: Script, specDir: string): Promise<stri
 export const submitScriptTool = defineTool({
   name: 'submit_script',
   title: 'Submit a Script',
-  description:
-    'Validates a compiled Script (YAML), saves shakedown/scripts/<id>.yaml as a draft, shows the diff against the previous version, then runs it 3 times with the deterministic engine and reports results and repeatability.',
+  description: `Validates a compiled Script (YAML), saves ${PRODUCT.specDir}/scripts/<id>.yaml as a draft, shows the diff against the previous version, then runs it 3 times with the deterministic engine and reports results and repeatability.`,
   phase: 'compile',
   input: z.strictObject({
     yaml: z.string().min(1),
@@ -154,7 +151,7 @@ export const submitScriptTool = defineTool({
     const dir = join(ctx.specDir, 'scripts');
     const file = join(dir, `${script.id}.yaml`);
     const before = await readFile(file, 'utf8').catch(() => undefined);
-    const text = `# Script, compiled by Shakedown. status: draft until a human approves it.\n${stringify(script, { lineWidth: 0 })}`;
+    const text = `# Script, compiled by ${PRODUCT.name}. status: draft until a human approves it.\n${stringify(script, { lineWidth: 0 })}`;
     await mkdir(dir, { recursive: true });
     await writeFile(file, text);
     const problems = await checkScript(script, ctx.specDir);
@@ -164,7 +161,7 @@ export const submitScriptTool = defineTool({
       );
     }
     const lines = [
-      `Saved shakedown/scripts/${script.id}.yaml (draft, ${script.steps.length} steps).`,
+      `Saved ${PRODUCT.specDir}/scripts/${script.id}.yaml (draft, ${script.steps.length} steps).`,
     ];
     if (before !== undefined) lines.push('changes:', lineDiff(before, text));
     try {

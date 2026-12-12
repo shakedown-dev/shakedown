@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { loadProject } from '@shakedown-dev/core';
-import { formatIssue } from '@shakedown-dev/spec';
+import { formatIssue, PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -11,11 +11,11 @@ export async function validate(dir: string, io: Io): Promise<number> {
   const root = resolve(io.cwd, dir);
   try {
     if (!(await stat(root)).isDirectory()) {
-      io.err(`shakedown validate: ${dir} is not a folder`);
+      io.err(`${PRODUCT.bin} validate: ${dir} is not a folder`);
       return 2;
     }
   } catch {
-    io.err(`shakedown validate: folder not found: ${dir}`);
+    io.err(`${PRODUCT.bin} validate: folder not found: ${dir}`);
     return 2;
   }
 
@@ -37,7 +37,7 @@ export async function validate(dir: string, io: Io): Promise<number> {
   io.out(`✓ ${dir} is valid (${parts.join(', ')})`);
 
   if (!project.config) {
-    io.out('  note: no Project file (kind: Project) found; `shakedown run` will need one.');
+    io.out(`  note: no Project file (kind: Project) found; \`${PRODUCT.bin} run\` will need one.`);
   }
 
   for (const day of project.days.values()) {

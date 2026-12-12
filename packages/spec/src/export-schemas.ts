@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { DOCUMENT_KINDS, SCHEMAS } from './document.js';
+import { PRODUCT } from './product.js';
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'schema');
 
@@ -21,7 +22,7 @@ export async function exportSchemas(dir = outDir): Promise<string[]> {
     );
     await writeFile(
       file,
-      `${JSON.stringify({ $id: `https://github.com/shakedown-dev/shakedown/schema/${kind}`, title: kind, ...schema }, null, 2)}\n`,
+      `${JSON.stringify({ $id: `${PRODUCT.projectUrl}/schema/${kind}`, title: kind, ...schema }, null, 2)}\n`,
     );
     written.push(file);
   }

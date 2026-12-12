@@ -2,6 +2,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import {
   AnthropicProvider,
@@ -60,7 +61,7 @@ describe('hashes and cost', () => {
 
 describe('RecordingProvider', () => {
   it('records every call in the ledger and serves repeats from the cache with zero tokens', async () => {
-    const stateDir = await mkdtemp(join(tmpdir(), 'shakedown-models-'));
+    const stateDir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-models-`));
     const inner = {
       id: 'stub',
       calls: 0,

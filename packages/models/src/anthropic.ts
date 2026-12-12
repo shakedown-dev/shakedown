@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { DEFAULT_MODEL } from './pricing.js';
 import type {
   ContentBlock,
@@ -19,7 +20,7 @@ export interface AnthropicProviderOptions {
 export class MissingApiKeyError extends Error {
   constructor(envName: string) {
     super(
-      `Built-in mode needs an Anthropic API key in ${envName}. Shakedown supports API keys only (never subscription or OAuth tokens). Without a key, use agent-hosted mode instead: ask your coding agent to shake down the app over MCP (see docs/agents.md).`,
+      `Built-in mode needs an Anthropic API key in ${envName}. ${PRODUCT.name} supports API keys only (never subscription or OAuth tokens). Without a key, use agent-hosted mode instead: ask your coding agent to shake down the app over MCP (see docs/agents.md).`,
     );
     this.name = 'MissingApiKeyError';
   }

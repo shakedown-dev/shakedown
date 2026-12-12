@@ -2,27 +2,28 @@ import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
+  CORE_VERSION,
   collectSecrets,
   createToolContext,
   redact,
   redactSecretPatterns,
-  SHAKEDOWN_VERSION,
   type ToolContext,
   type ToolDefinition,
   type ToolResult,
 } from '@shakedown-dev/core';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { appendLedger, imageTokens, measure } from './ledger.js';
 import { loadConfig } from './project.js';
 import { allTools } from './registry.js';
 import { currentTask } from './tools/project.js';
 
-export const INSTRUCTIONS = `Shakedown runs realistic days of real users on this app and reports what broke.
-You do the reasoning; Shakedown gives you task briefs and deterministic tools, validates what you submit and saves it.
+export const INSTRUCTIONS = `${PRODUCT.name} runs realistic days of real users on this app and reports what broke.
+You do the reasoning; ${PRODUCT.name} gives you task briefs and deterministic tools, validates what you submit and saves it.
 Start with next_task, follow its brief, and call next_task again after each submit.
 Never mark anything approved: approving Days and Scripts is for humans. Runs use draft mode.
 Prefer compact tools: screen_act returns a diff; use screen_query before screen_look; images are a last resort.`;
 
-export interface ShakedownServerOptions {
+export interface McpServerOptions {
   repoRoot: string;
   specDir?: string;
   stateDir?: string;
@@ -76,18 +77,18 @@ export async function callTool(
     imageTokens: imgTokens,
     isError: Boolean(result.isError),
   });
-  const footer = `\n[shakedown: ${size.chars} chars ≈ ${size.tokens} tokens${images.length ? ` + ${images.length} image(s) ≈ ${imgTokens} tokens` : ''}]`;
+  const footer = `\n[${PRODUCT.slug}: ${size.chars} chars ≈ ${size.tokens} tokens${images.length ? ` + ${images.length} image(s) ≈ ${imgTokens} tokens` : ''}]`;
   return { ...result, text: text + footer };
 }
 
-export function createShakedownServer(options: ShakedownServerOptions) {
+export function createMcpServer(options: McpServerOptions) {
   const ctx = createToolContext({
     repoRoot: options.repoRoot,
-    specDir: options.specDir ?? join(options.repoRoot, 'shakedown'),
-    stateDir: options.stateDir ?? join(options.repoRoot, '.shakedown'),
+    specDir: options.specDir ?? join(options.repoRoot, PRODUCT.specDir),
+    stateDir: options.stateDir ?? join(options.repoRoot, PRODUCT.stateDir),
   });
   const server = new McpServer(
-    { name: 'shakedown', version: SHAKEDOWN_VERSION },
+    { name: PRODUCT.mcpServerName, version: CORE_VERSION },
     { instructions: INSTRUCTIONS },
   );
   for (const tool of allTools()) {
@@ -126,8 +127,8 @@ export function createShakedownServer(options: ShakedownServerOptions) {
 }
 
 /** `shakedown mcp`: serve over stdio until the client disconnects. */
-export async function startStdioServer(options: ShakedownServerOptions): Promise<void> {
-  const { server, close } = createShakedownServer(options);
+export async function startStdioServer(options: McpServerOptions): Promise<void> {
+  const { server, close } = createMcpServer(options);
   const transport = new StdioServerTransport();
   transport.onclose = () => {
     void close();

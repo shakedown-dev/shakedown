@@ -1,5 +1,6 @@
 import { relative, resolve } from 'node:path';
 import { writePlaywrightExport } from '@shakedown-dev/export';
+import { PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
 
 export interface ExportOptions {
@@ -19,7 +20,7 @@ export async function exportCommand(
     return 2;
   }
   const regenerate = [
-    'shakedown export --playwright',
+    `${PRODUCT.bin} export --playwright`,
     dir,
     ...scripts,
     ...(options.out !== DEFAULT_EXPORT_DIR ? ['--out', options.out] : []),
@@ -48,4 +49,4 @@ export async function exportCommand(
   }
 }
 
-export const DEFAULT_EXPORT_DIR = 'e2e/shakedown';
+export const DEFAULT_EXPORT_DIR = PRODUCT.exportDir;

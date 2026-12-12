@@ -18,11 +18,13 @@
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
-    "lint": "biome check .",
+    "lint": "biome check . && node scripts/product-names.mjs",
     "format": "biome format --write .",
     "lint:fix": "biome check --write .",
     "shakedown": "node apps/cli/dist/bin.js",
-    "changeset": "changeset"
+    "changeset": "changeset",
+    "rename-product": "node scripts/rename-product.mjs",
+    "check-names": "node scripts/product-names.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

@@ -1,3 +1,4 @@
+import { PRODUCT } from '@shakedown-dev/core';
 import type { RunResult } from './types.js';
 
 const xml = (s: string | number) =>
@@ -44,13 +45,13 @@ ${cases.join('\n')}
   </testsuite>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="${run.options.mode === 'draft' ? 'DRAFT ' : ''}shakedown ${xml(run.runId)}" tests="${totals.tests}" failures="${totals.failures}" skipped="${totals.skipped}" time="${seconds(totals.time)}">
+<testsuites name="${run.options.mode === 'draft' ? 'DRAFT ' : ''}${PRODUCT.slug} ${xml(run.runId)}" tests="${totals.tests}" failures="${totals.failures}" skipped="${totals.skipped}" time="${seconds(totals.time)}">
   <properties>
     <property name="mode" value="${run.options.mode}"/>
     <property name="allowUnapproved" value="${run.options.allowUnapproved}"/>
     <property name="screenshots" value="${run.options.screenshots}"/>
     <property name="evidence" value="${run.options.evidence}"/>
-    <property name="shakedownVersion" value="${xml(run.shakedownVersion)}"/>
+    <property name="toolVersion" value="${xml(run.toolVersion)}"/>
   </properties>
 ${suites.join('\n')}
 </testsuites>

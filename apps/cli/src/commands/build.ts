@@ -7,6 +7,7 @@ import {
   readModelLedger,
   summarizeModelLedger,
 } from '@shakedown-dev/models';
+import { PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
 
 export interface BuildOptions {
@@ -31,7 +32,7 @@ export async function build(options: BuildOptions, io: Io): Promise<number> {
   }
   const model = options.model ?? DEFAULT_MODEL;
   io.out(
-    `Built-in mode with ${model}. Every model call is recorded in .shakedown/model-ledger.jsonl.`,
+    `Built-in mode with ${model}. Every model call is recorded in ${PRODUCT.stateDir}/model-ledger.jsonl.`,
   );
   const t0 = performance.now();
   const result = await runBuiltIn({
@@ -42,7 +43,7 @@ export async function build(options: BuildOptions, io: Io): Promise<number> {
     onTurn: (turn, task, tools) =>
       io.out(`  ${String(turn).padStart(3)} ${task.padEnd(9)} ${tools.join(', ') || '(done)'}`),
   });
-  const byTask = summarizeModelLedger(await readModelLedger(join(io.cwd, '.shakedown')));
+  const byTask = summarizeModelLedger(await readModelLedger(join(io.cwd, PRODUCT.stateDir)));
   io.out('');
   io.out(
     `Stopped: ${result.stopped} after ${result.turns} turns, ${Math.round((performance.now() - t0) / 1000)}s.`,

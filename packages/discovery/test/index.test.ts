@@ -1,9 +1,9 @@
 import { cp, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createToolContext } from '@shakedown-dev/core';
-import { Brief, ProductMap } from '@shakedown-dev/spec';
+import { Brief, PRODUCT, ProductMap } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
@@ -67,10 +67,10 @@ describe('scanRepo on demo-pharmacy', async () => {
 
 describe('discovery tools', () => {
   it('scan, read and submit a Product Map that keeps static and ai entries apart', async () => {
-    const repo = await mkdtemp(join(tmpdir(), 'shakedown-disc-'));
+    const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-disc-`));
     await cp(PHARMACY, repo, {
       recursive: true,
-      filter: (src) => !/node_modules|[\\/]dist|[\\/]shakedown$/.test(src),
+      filter: (src) => !/node_modules|[\\/]dist/.test(src) && basename(src) !== PRODUCT.specDir,
     });
     const ctx = createToolContext({ repoRoot: repo });
     expect((await submitProductMapTool.run({ yaml: 'x: 1' }, ctx)).isError).toBe(true);
@@ -107,7 +107,7 @@ rolePacks: [{ id: erp-backoffice, confidence: 0.8 }]
     );
     expect(good.isError).toBeUndefined();
     const saved = ProductMap.parse(
-      parse(await readFile(join(repo, 'shakedown', 'product-map.yaml'), 'utf8')),
+      parse(await readFile(join(repo, PRODUCT.specDir, 'product-map.yaml'), 'utf8')),
     );
     expect(saved.roles.find((r) => r.id === 'cashier')).toMatchObject({
       name: 'Cashier',

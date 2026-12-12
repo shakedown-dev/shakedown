@@ -1,5 +1,6 @@
 import { relative, resolve } from 'node:path';
 import type { RunResult } from '@shakedown-dev/report';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { RunSetupError } from './errors.js';
 import { runScripts } from './run.js';
 import { verifyRuns } from './verify.js';
@@ -74,8 +75,8 @@ export async function runCommand(
     allowUnapproved: options.allowUnapproved,
     ...(options.mode ? { mode: options.mode } : {}),
     headless: !options.headed,
-    outDir: resolve(io.cwd, options.out ?? '.shakedown/runs'),
-    verificationCacheFile: resolve(io.cwd, '.shakedown/verification.json'),
+    outDir: resolve(io.cwd, options.out ?? `${PRODUCT.stateDir}/runs`),
+    verificationCacheFile: resolve(io.cwd, `${PRODUCT.stateDir}/verification.json`),
     ...(options.screenshots ? { screenshots: options.screenshots } : {}),
     ...(options.evidence ? { evidence: options.evidence } : {}),
     ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),

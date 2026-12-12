@@ -2,7 +2,15 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, fail, lineDiff, ok, type ToolContext } from '@shakedown-dev/core';
 import { describeRolePack, getRolePack, loadRolePacks } from '@shakedown-dev/rolepacks';
-import { type Brief, Day, Id, type ProductMap, parseSpec, Role } from '@shakedown-dev/spec';
+import {
+  type Brief,
+  Day,
+  Id,
+  PRODUCT,
+  type ProductMap,
+  parseSpec,
+  Role,
+} from '@shakedown-dev/spec';
 import {
   buildTestIndex,
   type Candidate,
@@ -22,7 +30,7 @@ export async function loadProductMap(ctx: ToolContext): Promise<ProductMap> {
   const r = parseSpec(text, PRODUCT_MAP_FILE);
   if (!r.ok || r.document.kind !== 'ProductMap')
     throw new Error(
-      `shakedown/${PRODUCT_MAP_FILE} is invalid: ${r.issues.map((i) => i.message).join('; ')}`,
+      `${PRODUCT.specDir}/${PRODUCT_MAP_FILE} is invalid: ${r.issues.map((i) => i.message).join('; ')}`,
     );
   return r.document.value;
 }
@@ -290,8 +298,7 @@ async function ensureRoleFile(ctx: ToolContext, map: ProductMap, roleId: string)
 export const submitDayTool = defineTool({
   name: 'submit_day',
   title: 'Submit a Day',
-  description:
-    "Validates a single-role Day (YAML) against the Product Map: routes must exist, test links must be existing tests (t-ids ok); a static link that is not a candidate for the step's routes becomes ai. Saves shakedown/days/<id>.yaml as a draft and reports gaps and the diff.",
+  description: `Validates a single-role Day (YAML) against the Product Map: routes must exist, test links must be existing tests (t-ids ok); a static link that is not a candidate for the step's routes becomes ai. Saves ${PRODUCT.specDir}/days/<id>.yaml as a draft and reports gaps and the diff.`,
   phase: 'plan',
   input: z.strictObject({ yaml: z.string().min(1) }),
   async run(input, ctx) {
@@ -318,10 +325,10 @@ export const submitDayTool = defineTool({
     const createdRole = await ensureRoleFile(ctx, map, day.roles[0] as string);
     const links = day.steps.flatMap((s) => s.testLinks);
     const lines = [
-      `Saved shakedown/days/${day.id}.yaml (draft, ${day.steps.length} steps).`,
+      `Saved ${PRODUCT.specDir}/days/${day.id}.yaml (draft, ${day.steps.length} steps).`,
       `test links: ${links.filter((l) => l.source === 'static').length} static, ${links.filter((l) => l.source === 'ai').length} ai; gaps: ${gaps.join(', ') || 'none'}`,
     ];
-    if (createdRole) lines.push(`Created shakedown/roles/${day.roles[0]}.yaml.`);
+    if (createdRole) lines.push(`Created ${PRODUCT.specDir}/roles/${day.roles[0]}.yaml.`);
     if (downgraded.length)
       lines.push(
         `Marked ai (not a static candidate for the step's routes): ${downgraded.join('; ')}`,

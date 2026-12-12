@@ -1,13 +1,17 @@
+import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type RunningServer, startServer } from '@shakedown-dev/demo-pharmacy';
 import { runScripts } from '@shakedown-dev/runner';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Studio, startStudio } from '../src/index.js';
 
-const SPEC = fileURLToPath(new URL('../../../examples/demo-pharmacy/shakedown', import.meta.url));
+const SPEC = fileURLToPath(
+  new URL(`../../../examples/demo-pharmacy/${PRODUCT.specDir}`, import.meta.url),
+);
 
 let demo: RunningServer;
 let studio: Studio;
@@ -17,16 +21,22 @@ let runId = '';
 
 beforeAll(async () => {
   demo = await startServer({ port: 0, allowReset: true });
-  repo = await mkdtemp(join(tmpdir(), 'shakedown-studio-'));
-  await cp(SPEC, join(repo, 'shakedown'), { recursive: true });
-  const yaml = (await readFile(join(repo, 'shakedown/shakedown.yaml'), 'utf8')).replace(
-    /baseUrl: .*/,
-    `baseUrl: ${demo.url}`,
-  );
-  await writeFile(join(repo, 'shakedown/shakedown.yaml'), yaml);
+  repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-studio-`));
+  // Reviews are recorded as the repo's git user; ignore the machine's global git config.
+  await writeFile(join(repo, '.gitconfig-empty'), '');
+  process.env.GIT_CONFIG_GLOBAL = join(repo, '.gitconfig-empty');
+  process.env.GIT_CONFIG_NOSYSTEM = '1';
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  execFileSync('git', ['config', 'user.name', 'Studio Tester'], { cwd: repo });
+  execFileSync('git', ['config', 'user.email', 'tester@example.test'], { cwd: repo });
+  await cp(SPEC, join(repo, PRODUCT.specDir), { recursive: true });
+  const yaml = (
+    await readFile(join(repo, `${PRODUCT.specDir}/${PRODUCT.configFile}`), 'utf8')
+  ).replace(/baseUrl: .*/, `baseUrl: ${demo.url}`);
+  await writeFile(join(repo, `${PRODUCT.specDir}/${PRODUCT.configFile}`), yaml);
   const { result } = await runScripts({
-    projectDir: join(repo, 'shakedown'),
-    outDir: join(repo, '.shakedown/runs'),
+    projectDir: join(repo, PRODUCT.specDir),
+    outDir: join(repo, `${PRODUCT.stateDir}/runs`),
     mode: 'draft',
   });
   runId = result.runId;
@@ -66,7 +76,8 @@ describe('Studio report', () => {
     );
     expect(dom.headers.get('content-type')).toContain('text/plain');
     expect(
-      (await fetch(`${studio.url}/evidence/..%2F..%2Fshakedown%2Fshakedown.yaml`)).status,
+      (await fetch(`${studio.url}/evidence/..%2F..%2F${PRODUCT.specDir}%2F${PRODUCT.configFile}`))
+        .status,
     ).toBe(404);
   });
 });

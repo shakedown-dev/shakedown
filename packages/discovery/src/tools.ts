@@ -9,7 +9,7 @@ import {
   type ToolContext,
 } from '@shakedown-dev/core';
 import { describeRolePack, loadRolePacks, suggestRolePacks } from '@shakedown-dev/rolepacks';
-import { type Brief, ProductMap } from '@shakedown-dev/spec';
+import { type Brief, PRODUCT, ProductMap } from '@shakedown-dev/spec';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
 import {
@@ -103,8 +103,7 @@ export const readFileTool = defineTool({
 export const submitProductMapTool = defineTool({
   name: 'submit_product_map',
   title: 'Submit the Product Map',
-  description:
-    'Validates your additions (description, features, role names, extra routes/roles/entities, role packs) as YAML, merges them with the static scan and saves shakedown/product-map.yaml. Returns problems to fix if any.',
+  description: `Validates your additions (description, features, role names, extra routes/roles/entities, role packs) as YAML, merges them with the static scan and saves ${PRODUCT.specDir}/product-map.yaml. Returns problems to fix if any.`,
   phase: 'discovery',
   input: z.strictObject({ yaml: z.string().min(1) }),
   async run(input, ctx) {
@@ -136,8 +135,8 @@ export const submitProductMapTool = defineTool({
     if (!checked.success) return fail(`The merged map is invalid:\n${issueLines(checked.error)}`);
     await mkdir(ctx.specDir, { recursive: true });
     const header = [
-      '# Product Map, written by Shakedown Discovery. Review it like code.',
-      '# provenance: static = found in the code by Shakedown (with a source); ai = inferred, unconfirmed.',
+      `# Product Map, written by ${PRODUCT.name} Discovery. Review it like code.`,
+      `# provenance: static = found in the code by ${PRODUCT.name} (with a source); ai = inferred, unconfirmed.`,
       '',
     ].join('\n');
     await writeFile(
@@ -149,7 +148,7 @@ export const submitProductMapTool = defineTool({
       `${xs.filter((x) => x.provenance === 'static').length} static + ${xs.filter((x) => x.provenance === 'ai').length} ai`;
     return ok(
       [
-        `Saved shakedown/${PRODUCT_MAP_FILE}.`,
+        `Saved ${PRODUCT.specDir}/${PRODUCT_MAP_FILE}.`,
         `roles: ${count(m.roles)}; routes: ${count(m.routes)}; entities: ${count(m.dataModel)}; features: ${m.features.length}; tests: ${m.tests.length}; role packs: ${m.rolePacks.map((p) => p.id).join(', ') || 'none'}`,
       ].join('\n'),
     );
@@ -203,7 +202,7 @@ export const DISCOVER_BRIEF: Brief = {
   id: 'discover',
   version: '1.1.0',
   title: 'Discover the app',
-  goal: 'Write the Product Map: what this app does, for which kinds of users, through which routes and data. Shakedown found the static facts; you add what only reading and looking can tell.',
+  goal: `Write the Product Map: what this app does, for which kinds of users, through which routes and data. ${PRODUCT.name} found the static facts; you add what only reading and looking can tell.`,
   inputs: [],
   steps: [
     'Call `scan_repo`. It lists routes (with role checks), roles, the data model, existing tests and docs found by static analysis. These are kept automatically; do not repeat them.',

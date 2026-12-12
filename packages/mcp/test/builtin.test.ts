@@ -12,6 +12,7 @@ import {
   responsesFromToolCalls,
   summarizeModelLedger,
 } from '@shakedown-dev/models';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { runBuiltIn, toolSpecs } from '../src/index.js';
@@ -29,7 +30,7 @@ describe('built-in mode', () => {
 
   it('runs the briefs headlessly on recorded responses and records every call', async () => {
     const server = await startServer({ port: 0, allowReset: true });
-    const repo = await mkdtemp(join(tmpdir(), 'shakedown-builtin-'));
+    const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-builtin-`));
     await cp(join(ROOT, 'examples/demo-marketplace'), repo, {
       recursive: true,
       filter: (src) => !/node_modules|[\\/]dist$|[\\/]eval$/.test(src),
@@ -49,9 +50,9 @@ describe('built-in mode', () => {
       const last = fake.requests.at(-1);
       expect(last?.tools.length).toBeGreaterThan(20);
       expect(last?.promptVersion).toMatch(/^builtin@1\.0\.0\/run@-$/);
-      const project = await loadProject(join(repo, 'shakedown'));
+      const project = await loadProject(join(repo, PRODUCT.specDir));
       expect(project.scripts.size).toBe(6);
-      const byTask = summarizeModelLedger(await readModelLedger(join(repo, '.shakedown')));
+      const byTask = summarizeModelLedger(await readModelLedger(join(repo, PRODUCT.stateDir)));
       expect(Object.keys(byTask).sort()).toEqual(['compile', 'discover', 'plan', 'run', 'setup']);
       expect(Object.values(byTask).reduce((t, x) => t + x.calls, 0)).toBe(
         recording.calls.length + 1,

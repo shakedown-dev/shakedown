@@ -10,7 +10,7 @@ import {
   type StartCandidate,
 } from '@shakedown-dev/core';
 import { RunSetupError, runScripts, summarize } from '@shakedown-dev/runner';
-import { AppConfig } from '@shakedown-dev/spec';
+import { AppConfig, PRODUCT } from '@shakedown-dev/spec';
 import { isMap, parseDocument } from 'yaml';
 import type { Io } from '../io.js';
 
@@ -28,13 +28,14 @@ export function detectAgents(
   return found;
 }
 
+const SERVER = PRODUCT.mcpServerName;
+const NPX = `npx -y ${PRODUCT.cliPackage} mcp`;
+
 export const SETUP_LINES: Record<string, string> = {
-  'claude-code': 'claude mcp add shakedown -- npx -y @shakedown-dev/cli mcp',
-  codex: 'codex mcp add shakedown -- npx -y @shakedown-dev/cli mcp',
-  cursor:
-    'add to .cursor/mcp.json: { "mcpServers": { "shakedown": { "command": "npx", "args": ["-y", "@shakedown-dev/cli", "mcp"] } } }',
-  antigravity:
-    'in the MCP servers panel, add "shakedown" with command: npx -y @shakedown-dev/cli mcp',
+  'claude-code': `claude mcp add ${SERVER} -- ${NPX}`,
+  codex: `codex mcp add ${SERVER} -- ${NPX}`,
+  cursor: `add to .cursor/mcp.json: { "mcpServers": { "${SERVER}": { "command": "npx", "args": ["-y", "${PRODUCT.cliPackage}", "mcp"] } } }`,
+  antigravity: `in the MCP servers panel, add "${SERVER}" with command: ${NPX}`,
 };
 
 export function explainOptions(repoRoot: string, missing: string, io: Io): void {
@@ -49,7 +50,7 @@ export function explainOptions(repoRoot: string, missing: string, io: Io): void 
   io.out('     Then ask it: "Shake down this app."');
   io.out('');
   io.out('  2. Built-in mode with your own Anthropic API key (headless, billed to that key).');
-  io.out('     Set ANTHROPIC_API_KEY, then run: shakedown build');
+  io.out(`     Set ANTHROPIC_API_KEY, then run: ${PRODUCT.bin} build`);
   io.out('     (API keys only; subscription or OAuth logins are never used.)');
   io.out('');
   io.out('More: docs/agents.md');
@@ -71,7 +72,7 @@ async function ask(question: string, choices: string[], io: Io): Promise<number 
 
 /** Saves app.start in shakedown.yaml, keeping comments and layout. */
 async function saveStart(specDir: string, c: StartCandidate): Promise<void> {
-  const file = join(specDir, 'shakedown.yaml');
+  const file = join(specDir, PRODUCT.configFile);
   const doc = parseDocument(await readFile(file, 'utf8'));
   if (!isMap(doc.get('app'))) doc.set('app', doc.createNode({}));
   doc.setIn(['app', 'start'], c.command);
@@ -93,13 +94,17 @@ export interface HomeOptions {
 export async function home(options: HomeOptions, io: Io): Promise<number> {
   const repoRoot = io.cwd;
   const specDir = join(repoRoot, options.dir);
-  if (!existsSync(join(specDir, 'shakedown.yaml'))) {
-    explainOptions(repoRoot, `No Shakedown project here yet (${options.dir}/shakedown.yaml).`, io);
+  if (!existsSync(join(specDir, PRODUCT.configFile))) {
+    explainOptions(
+      repoRoot,
+      `No ${PRODUCT.name} project here yet (${options.dir}/${PRODUCT.configFile}).`,
+      io,
+    );
     return 0;
   }
   const project = await loadProject(specDir);
   if (project.issues.length || !project.config) {
-    io.err('Some Shakedown files are invalid; run `shakedown validate` to see them.');
+    io.err(`Some ${PRODUCT.name} files are invalid; run \`${PRODUCT.bin} validate\` to see them.`);
     return 2;
   }
   if (project.scripts.size === 0) {
@@ -130,15 +135,17 @@ export async function home(options: HomeOptions, io: Io): Promise<number> {
       }
       if (!pick) {
         io.err(
-          `Nothing answers at ${config.baseUrl}, and Shakedown doesn't know how to start the app.`,
+          `Nothing answers at ${config.baseUrl}, and ${PRODUCT.name} doesn't know how to start the app.`,
         );
         if (found.length) io.err(`Detected: ${found.map((c) => c.command).join(', ')}.`);
-        io.err('Start it yourself, or add app.start to shakedown.yaml, and run shakedown again.');
+        io.err(
+          `Start it yourself, or add app.start to ${PRODUCT.configFile}, and run ${PRODUCT.bin} again.`,
+        );
         return 2;
       }
       await saveStart(specDir, pick);
       io.out(
-        `Saved app.start: "${pick.command}" in ${relative(repoRoot, join(specDir, 'shakedown.yaml'))}.`,
+        `Saved app.start: "${pick.command}" in ${relative(repoRoot, join(specDir, PRODUCT.configFile))}.`,
       );
       start = AppConfig.parse({ start: pick.command, cwd: pick.cwd });
     }
@@ -155,13 +162,13 @@ export async function home(options: HomeOptions, io: Io): Promise<number> {
   try {
     const { result, runDir } = await runScripts({
       projectDir: specDir,
-      outDir: join(repoRoot, '.shakedown', 'runs'),
-      verificationCacheFile: join(repoRoot, '.shakedown', 'verification.json'),
+      outDir: join(repoRoot, PRODUCT.stateDir, 'runs'),
+      verificationCacheFile: join(repoRoot, PRODUCT.stateDir, 'verification.json'),
       ...(options.mode ? { mode: options.mode } : {}),
     });
     summarize(result, runDir, io);
     io.out(`  ${Math.round((performance.now() - t0) / 100) / 10}s, no AI used.`);
-    io.out('  See the report: shakedown studio');
+    io.out(`  See the report: ${PRODUCT.bin} studio`);
     return result.status === 'passed' ? 0 : 1;
   } catch (e) {
     if (e instanceof RunSetupError) {

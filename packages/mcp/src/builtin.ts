@@ -10,6 +10,7 @@ import {
   type ToolResultBlock,
   type ToolSpec,
 } from '@shakedown-dev/models';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { z } from 'zod';
 import { BRIEFS, type TaskId } from './briefs.js';
 import { allTools } from './registry.js';
@@ -26,7 +27,7 @@ import { currentTask } from './tools/project.js';
 export const BUILTIN_VERSION = '1.0.0';
 
 const SYSTEM = `${INSTRUCTIONS}
-You are running headless in Shakedown's built-in mode: no human is watching.
+You are running headless in ${PRODUCT.name}'s built-in mode: no human is watching.
 Work through next_task until it says to run, then call run_scripts and report, and finish with a two-line summary.
 Batch several actions per screen_act call. Keep every submission small and valid.`;
 
@@ -60,10 +61,10 @@ export function toolSpecs(): ToolSpec[] {
 }
 
 export async function runBuiltIn(options: BuiltInOptions): Promise<BuiltInResult> {
-  const stateDir = options.stateDir ?? join(options.repoRoot, '.shakedown');
+  const stateDir = options.stateDir ?? join(options.repoRoot, PRODUCT.stateDir);
   const ctx = createToolContext({
     repoRoot: options.repoRoot,
-    specDir: options.specDir ?? join(options.repoRoot, 'shakedown'),
+    specDir: options.specDir ?? join(options.repoRoot, PRODUCT.specDir),
     stateDir,
   });
   const recorder = new RecordingProvider(options.provider, {

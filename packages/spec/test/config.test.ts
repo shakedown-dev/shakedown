@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_REQUESTS_PER_SECOND,
   effectiveRunConfig,
+  PRODUCT,
   parseSpec,
   resolveRunMode,
 } from '../src/index.js';
@@ -53,7 +54,7 @@ describe('Project config', () => {
     expect(resolveRunMode('draft', { CI: 'true' })).toBe('draft');
   });
 
-  it('mode is not a shakedown.yaml setting', () => {
+  it(`mode is not a ${PRODUCT.configFile} setting`, () => {
     const r = parseSpec(
       'kind: Project\nversion: 1\nname: app\nbaseUrl: http://localhost\nrun: { mode: draft }\n',
       'p.yaml',

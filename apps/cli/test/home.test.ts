@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import { detectAgents } from '../src/commands/home.js';
 import { createProgram, type Io } from '../src/index.js';
@@ -27,32 +28,34 @@ async function freePort(): Promise<number> {
   });
 }
 
-describe('bare shakedown', () => {
+describe(`bare ${PRODUCT.slug}`, () => {
   it('explains the two options and prints the setup line for the agent it detects', async () => {
-    const repo = await mkdtemp(join(tmpdir(), 'shakedown-home-'));
+    const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-home-`));
     await writeFile(join(repo, 'CLAUDE.md'), '# notes\n');
     const { io, out } = capture(repo);
     expect(await createProgram(io).run([])).toBe(0);
     const text = out.join('\n');
-    expect(text).toContain('No Shakedown project here yet');
-    expect(text).toContain('claude mcp add shakedown -- npx -y @shakedown-dev/cli mcp');
+    expect(text).toContain(`No ${PRODUCT.name} project here yet`);
+    expect(text).toContain(`claude mcp add ${PRODUCT.slug} -- npx -y @shakedown-dev/cli mcp`);
     expect(text).not.toContain('codex mcp add');
-    expect(text).toContain('shakedown build');
+    expect(text).toContain(`${PRODUCT.bin} build`);
     expect(detectAgents(repo, {})).toEqual(['claude-code']);
   });
 
   it('starts the app from app.start, runs every Script with no AI, and stops the app', async () => {
-    const repo = await mkdtemp(join(tmpdir(), 'shakedown-home-'));
-    await cp(join(ROOT, 'examples/demo-pharmacy/shakedown'), join(repo, 'shakedown'), {
+    const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-home-`));
+    await cp(join(ROOT, `examples/demo-pharmacy/${PRODUCT.specDir}`), join(repo, PRODUCT.specDir), {
       recursive: true,
     });
     const port = await freePort();
     const server = join(ROOT, 'examples/demo-pharmacy/dist/server.js').replaceAll('\\', '/');
-    const yaml = (await readFile(join(repo, 'shakedown/shakedown.yaml'), 'utf8')).replace(
+    const yaml = (
+      await readFile(join(repo, `${PRODUCT.specDir}/${PRODUCT.configFile}`), 'utf8')
+    ).replace(
       /baseUrl: .*/,
       `baseUrl: http://127.0.0.1:${port}\napp:\n  start: '"${process.execPath.replaceAll('\\', '/')}" "${server}"'\n  env: { DEMO_PHARMACY_PORT: "${port}" }`,
     );
-    await writeFile(join(repo, 'shakedown/shakedown.yaml'), yaml);
+    await writeFile(join(repo, `${PRODUCT.specDir}/${PRODUCT.configFile}`), yaml);
     const { io, out, err } = capture(repo);
     const code = await createProgram(io).run(['--mode', 'ci']);
     const text = out.join('\n');

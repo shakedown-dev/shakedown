@@ -468,3 +468,32 @@ origin, and serves evidence inertly (captured DOM as text, strict content securi
 live view subscribes to the Runner's read-only event source, so watching never changes a Run.
 Considered: Preact with Vite (nicer as Studio grows into review and approval in Phase 10, at the
 cost of dependencies and a build step).
+
+## D38. One source of product names, and a rename script (2026-12-12)
+
+"Shakedown" is a working name (the npm scope and the name are used by others). Until the final
+name is picked, nothing is published, and renaming must be one command.
+
+- **One place:** `packages/spec/src/product.ts` holds four literals (display name, slug, npm
+  scope, GitHub org). Everything a user sees or types is derived from them in `PRODUCT`: CLI
+  binary, CLI package, config file (`<slug>.yaml`), spec folder (`<slug>/`), state folder
+  (`.<slug>/`), env prefix (`<SLUG>_`), MCP server name, Studio title, project URL, user-agent,
+  `/.well-known/<slug>.txt`, DNS TXT prefix and export folder. `spec` is the lowest package, so
+  every other package (and `core`, which re-exports it) can read it.
+- **Code never hard-codes a name.** Identifiers were made neutral (`CORE_VERSION`,
+  `createMcpServer`, the run.json field `toolVersion`, the exported fixture `appReset`).
+  `scripts/product-names.mjs` strips comments and reports any name left in code outside
+  `product.ts` and `@scope/package` specifiers; it runs in `pnpm lint` and in
+  `packages/core/test/product-names.test.ts`. Prose (comments, Markdown, YAML/JSON fixtures)
+  may say the name: the rename script rewrites it.
+- **Rename:** `pnpm rename-product --name "New Name" --slug newname --scope @newscope [--org x]`
+  rewrites scope, org, env prefix, name and slug (in that order) in every text file except
+  this log, renames paths containing the slug, then checks for leftovers.
+  `node scripts/prove-rename.mjs` copies the repo to a temp folder, renames it to a dummy name,
+  and runs install, lint, build and test there.
+- MCP tool names (`next_task`, `run_scripts`, ...) carry no product name, so agents' habits
+  survive a rename.
+
+Considered: keeping identifiers like `createShakedownServer` and letting the script rewrite
+them (breaks with names that contain spaces, and hides real hard-coded strings among
+thousands of harmless ones).

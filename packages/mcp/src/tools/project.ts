@@ -22,7 +22,7 @@ import {
   summarize,
   verifyRuns,
 } from '@shakedown-dev/runner';
-import { Id, parseSpec, RunMode } from '@shakedown-dev/spec';
+import { Id, PRODUCT, parseSpec, RunMode } from '@shakedown-dev/spec';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import { renderTask, type TaskId } from '../briefs.js';
@@ -44,14 +44,14 @@ export async function nextTask(
   ctx: ToolContext,
 ): Promise<{ task: TaskId | 'setup' | 'run'; why: string }> {
   if (!(await exists(join(ctx.specDir, PROJECT_FILE))))
-    return { task: 'setup', why: 'There is no shakedown/shakedown.yaml yet.' };
+    return { task: 'setup', why: `There is no ${PRODUCT.specDir}/${PRODUCT.configFile} yet.` };
   if (!(await exists(join(ctx.specDir, PRODUCT_MAP_FILE))))
     return { task: 'discover', why: 'There is no Product Map yet.' };
   const project = await loadProject(ctx.specDir);
   if (project.issues.length)
     return {
       task: 'setup',
-      why: `Some Shakedown files are invalid; fix them first:\n${project.issues
+      why: `Some ${PRODUCT.name} files are invalid; fix them first:\n${project.issues
         .slice(0, 10)
         .map((i) => `  - ${i.file} ${i.field}: ${i.message}`)
         .join('\n')}`,
@@ -92,7 +92,7 @@ export async function nextTask(
 async function setupText(ctx: ToolContext): Promise<string> {
   const found = await detectStartCommands(ctx.repoRoot);
   const lines = [
-    'Task: set up Shakedown for this app (once).',
+    `Task: set up ${PRODUCT.name} for this app (once).`,
     '',
     'Find how the app starts and where it listens, then call `init_project` with:',
     '  baseUrl: the local URL the app serves (localhost or a private address only)',
@@ -144,9 +144,8 @@ export const getBriefTool = defineTool({
 
 export const initProjectTool = defineTool({
   name: 'init_project',
-  title: 'Create shakedown.yaml',
-  description:
-    'Writes shakedown/shakedown.yaml: the app name, its local base URL, how to start it (a detected command only) and an optional reset endpoint. Refuses public hosts and existing files.',
+  title: `Create ${PRODUCT.configFile}`,
+  description: `Writes ${PRODUCT.specDir}/${PRODUCT.configFile}: the app name, its local base URL, how to start it (a detected command only) and an optional reset endpoint. Refuses public hosts and existing files.`,
   phase: 'setup',
   input: z.strictObject({
     name: Id.optional(),
@@ -160,7 +159,7 @@ export const initProjectTool = defineTool({
     const file = join(ctx.specDir, PROJECT_FILE);
     if (await exists(file))
       return fail(
-        `shakedown/${PROJECT_FILE} already exists; edit it by hand if it needs changing.`,
+        `${PRODUCT.specDir}/${PROJECT_FILE} already exists; edit it by hand if it needs changing.`,
       );
     const cache = new VerificationCache({ file: join(ctx.stateDir, 'verification.json') });
     const target = await checkTarget(input.baseUrl, { targets: { allowedHosts: [] }, cache });
@@ -172,7 +171,7 @@ export const initProjectTool = defineTool({
       const found = await detectStartCommands(ctx.repoRoot, input.cwd);
       if (!found.some((c) => c.command === input.start))
         return fail(
-          `"${input.start}" is not a start command Shakedown detected. Use one of: ${found.map((c) => c.command).join(', ') || '(none found)'}; or start the app yourself, omit start, and a human can add app.start to shakedown.yaml later.`,
+          `"${input.start}" is not a start command ${PRODUCT.name} detected. Use one of: ${found.map((c) => c.command).join(', ') || '(none found)'}; or start the app yourself, omit start, and a human can add app.start to ${PRODUCT.configFile} later.`,
         );
     }
     const name =
@@ -196,12 +195,14 @@ export const initProjectTool = defineTool({
       run: { screenshots: 'issues', evidence: 'failures' },
       data: {},
     };
-    const text = `# Shakedown project file. Written by init_project; review it like code.\n${stringify(doc, { lineWidth: 0 })}`;
+    const text = `# ${PRODUCT.name} project file. Written by init_project; review it like code.\n${stringify(doc, { lineWidth: 0 })}`;
     const parsed = parseSpec(text, PROJECT_FILE);
     if (!parsed.ok) return fail(parsed.issues.map((i) => `${i.field}: ${i.message}`).join('\n'));
     await mkdir(ctx.specDir, { recursive: true });
     await writeFile(file, text);
-    return ok(`Wrote shakedown/${PROJECT_FILE} (${name}, ${input.baseUrl}). Call next_task.`);
+    return ok(
+      `Wrote ${PRODUCT.specDir}/${PROJECT_FILE} (${name}, ${input.baseUrl}). Call next_task.`,
+    );
   },
 });
 
@@ -216,8 +217,7 @@ function app(ctx: ToolContext): AppProcess {
 export const appStartTool = defineTool({
   name: 'app_start',
   title: 'Start the app',
-  description:
-    'Starts the app with app.start from shakedown.yaml and waits until it answers. Does nothing if the app already answers at baseUrl.',
+  description: `Starts the app with app.start from ${PRODUCT.configFile} and waits until it answers. Does nothing if the app already answers at baseUrl.`,
   phase: 'setup',
   input: z.strictObject({}),
   async run(_input, ctx) {
@@ -226,7 +226,7 @@ export const appStartTool = defineTool({
       return ok(`The app already answers at ${config.baseUrl}.`);
     if (!config.app)
       return fail(
-        `Nothing answers at ${config.baseUrl} and shakedown.yaml has no app.start. Start the app yourself (or ask the user to), then continue.`,
+        `Nothing answers at ${config.baseUrl} and ${PRODUCT.configFile} has no app.start. Start the app yourself (or ask the user to), then continue.`,
       );
     try {
       const status = await app(ctx).start(ctx.repoRoot, config.app, config.baseUrl);
@@ -241,7 +241,7 @@ export const appStartTool = defineTool({
 export const appStatusTool = defineTool({
   name: 'app_status',
   title: 'Is the app running?',
-  description: 'Whether the app answers, and the last lines it printed if Shakedown started it.',
+  description: `Whether the app answers, and the last lines it printed if ${PRODUCT.name} started it.`,
   phase: 'setup',
   readOnly: true,
   input: z.strictObject({}),
@@ -253,8 +253,8 @@ export const appStatusTool = defineTool({
       [
         `${config.baseUrl}: ${answers ? 'answering' : 'not answering'}`,
         s.command
-          ? `started by Shakedown: ${s.command} (${s.running ? 'running' : `exited ${s.exitCode}`})`
-          : 'not started by Shakedown',
+          ? `started by ${PRODUCT.name}: ${s.command} (${s.running ? 'running' : `exited ${s.exitCode}`})`
+          : `not started by ${PRODUCT.name}`,
         ...(s.output.length ? ['last output:', ...s.output.slice(-8)] : []),
       ].join('\n'),
     );
@@ -272,7 +272,7 @@ export const appResetTool = defineTool({
     const config = await loadConfig(ctx);
     if (config.reset.type === 'none')
       return fail(
-        'shakedown.yaml has no reset hook (reset: none); walk the Day from the current state instead.',
+        `${PRODUCT.configFile} has no reset hook (reset: none); walk the Day from the current state instead.`,
       );
     try {
       await resetState(
@@ -290,20 +290,19 @@ export const appResetTool = defineTool({
 export const appStopTool = defineTool({
   name: 'app_stop',
   title: 'Stop the app',
-  description: 'Stops the app if Shakedown started it.',
+  description: `Stops the app if ${PRODUCT.name} started it.`,
   phase: 'setup',
   input: z.strictObject({}),
   async run(_input, ctx) {
     await app(ctx).stop();
-    return ok('Stopped (if Shakedown had started it).');
+    return ok(`Stopped (if ${PRODUCT.name} had started it).`);
   },
 });
 
 export const validateYamlTool = defineTool({
   name: 'validate_yaml',
   title: 'Validate a spec file',
-  description:
-    'Checks YAML for any Shakedown file kind (Project, ProductMap, Role, Day, Script, Invariant) and returns problems with line and field. Writes nothing.',
+  description: `Checks YAML for any ${PRODUCT.name} file kind (Project, ProductMap, Role, Day, Script, Invariant) and returns problems with line and field. Writes nothing.`,
   phase: 'setup',
   readOnly: true,
   input: z.strictObject({ yaml: z.string().min(1) }),
@@ -399,16 +398,15 @@ export const reportTool = defineTool({
 export const exportPlaywrightTool = defineTool({
   name: 'export_playwright',
   title: 'Export Playwright specs',
-  description:
-    'Writes plain Playwright .spec.ts files for every single-role Script (default folder e2e/shakedown).',
+  description: `Writes plain Playwright .spec.ts files for every single-role Script (default folder ${PRODUCT.exportDir}).`,
   phase: 'report',
-  input: z.strictObject({ out: z.string().default('e2e/shakedown') }),
+  input: z.strictObject({ out: z.string().default(PRODUCT.exportDir) }),
   async run(input, ctx) {
     try {
       const r = await writePlaywrightExport({
         projectDir: ctx.specDir,
         outDir: join(ctx.repoRoot, input.out),
-        regenerate: `shakedown export --playwright shakedown --out ${input.out}`,
+        regenerate: `${PRODUCT.bin} export --playwright ${PRODUCT.specDir} --out ${input.out}`,
       });
       return ok(
         `Wrote ${r.files.length} file(s) to ${input.out}. Run with: npx playwright test -c ${input.out}${r.skipped.length ? `\nSkipped: ${r.skipped.map((s) => `${s.script} (${s.reason})`).join(', ')}` : ''}`,

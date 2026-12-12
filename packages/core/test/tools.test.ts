@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it } from 'vitest';
 import {
   AppProcess,
@@ -12,7 +13,7 @@ import {
   safeRepoPath,
 } from '../src/index.js';
 
-const temp = () => mkdtemp(join(tmpdir(), 'shakedown-core-'));
+const temp = () => mkdtemp(join(tmpdir(), `${PRODUCT.slug}-core-`));
 
 async function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -140,7 +141,7 @@ describe('createToolContext', () => {
     });
     await ctx.close();
     expect(order).toEqual(['second', 'first']);
-    expect(ctx.specDir).toBe('/r/shakedown');
+    expect(ctx.specDir).toBe(`/r/${PRODUCT.slug}`);
   });
 });
 

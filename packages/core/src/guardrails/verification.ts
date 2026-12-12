@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { resolveTxt as dnsResolveTxt } from 'node:dns/promises';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { hostAndParents, normalizeHost } from './hosts.js';
 import { userAgent } from './user-agent.js';
 
-export const WELL_KNOWN_PATH = '/.well-known/shakedown.txt';
-export const DNS_TXT_PREFIX = 'shakedown-verification=';
+export const WELL_KNOWN_PATH = PRODUCT.wellKnownPath;
+export const DNS_TXT_PREFIX = PRODUCT.dnsTxtPrefix;
 /** Successful verifications are rechecked after this long. */
 export const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
 

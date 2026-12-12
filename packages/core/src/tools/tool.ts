@@ -1,3 +1,4 @@
+import { PRODUCT } from '@shakedown-dev/spec';
 import type { z } from 'zod';
 
 /**
@@ -68,8 +69,8 @@ export function createToolContext(options: {
   const closers: Array<() => Promise<void> | void> = [];
   return {
     repoRoot: options.repoRoot,
-    specDir: options.specDir ?? `${options.repoRoot}/shakedown`,
-    stateDir: options.stateDir ?? `${options.repoRoot}/.shakedown`,
+    specDir: options.specDir ?? `${options.repoRoot}/${PRODUCT.specDir}`,
+    stateDir: options.stateDir ?? `${options.repoRoot}/${PRODUCT.stateDir}`,
     service<T>(key: string, create: () => T): T {
       if (!services.has(key)) services.set(key, create());
       return services.get(key) as T;

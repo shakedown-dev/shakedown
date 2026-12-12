@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadSpecProject, parseSpec } from '../src/index.js';
+import { loadSpecProject, PRODUCT, parseSpec } from '../src/index.js';
 
 const script = (steps: string, extra = '') => `kind: Script
 version: 1
@@ -72,7 +72,7 @@ timeline:
 ${timeline}`;
 
   async function load(timeline: string) {
-    const dir = await mkdtemp(join(tmpdir(), 'shakedown-spec-'));
+    const dir = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-spec-`));
     await writeFile(join(dir, 'day.yaml'), day(timeline));
     for (const r of ['cashier', 'stock_manager'])
       await writeFile(join(dir, `${r}.yaml`), `kind: Role\nversion: 1\nid: ${r}\nname: ${r}\n`);

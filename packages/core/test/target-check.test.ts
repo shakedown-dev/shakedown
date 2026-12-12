@@ -1,3 +1,4 @@
+import { PRODUCT } from '@shakedown-dev/spec';
 import { describe, expect, it, vi } from 'vitest';
 import {
   assertTargetAllowed,
@@ -54,8 +55,8 @@ describe('checkTarget', () => {
     expect(r.allowed).toBe(false);
     if (r.allowed) return;
     expect(r.message).toContain('could not verify that you own it');
-    expect(r.message).toContain('https://example.com/.well-known/shakedown.txt');
-    expect(r.message).toContain(`shakedown-verification=${TOKEN}`);
+    expect(r.message).toContain(`https://example.com${PRODUCT.wellKnownPath}`);
+    expect(r.message).toContain(`${PRODUCT.dnsTxtPrefix}${TOKEN}`);
   });
 
   it('refuses a public host when no token is configured, and says how to set one', async () => {
@@ -77,8 +78,8 @@ describe('checkTarget', () => {
 
   it('allows a host verified by the well-known token file', async () => {
     const fetch = vi.fn(async (url: string, _init: RequestInit) =>
-      url === 'https://app.example.com/.well-known/shakedown.txt'
-        ? new Response(`# shakedown\n${TOKEN}\n`, { status: 200 })
+      url === `https://app.example.com${PRODUCT.wellKnownPath}`
+        ? new Response(`# ${PRODUCT.slug}\n${TOKEN}\n`, { status: 200 })
         : new Response('', { status: 404 }),
     );
     const r = await checkTarget('https://app.example.com/login', {
@@ -102,7 +103,7 @@ describe('checkTarget', () => {
 
   it('allows a host verified by a DNS TXT record on a parent domain', async () => {
     const resolveTxt = vi.fn(async (name: string) => {
-      if (name === 'example.com') return [['v=spf1 -all'], ['shakedown-verification=', TOKEN]];
+      if (name === 'example.com') return [['v=spf1 -all'], [`${PRODUCT.dnsTxtPrefix}`, TOKEN]];
       throw new Error('ENODATA');
     });
     const r = await checkTarget('https://a.b.example.com', {
@@ -119,7 +120,7 @@ describe('checkTarget', () => {
 
   it('caches a successful verification per host until it expires', async () => {
     let now = 0;
-    const resolveTxt = vi.fn(async () => [[`shakedown-verification=${TOKEN}`]]);
+    const resolveTxt = vi.fn(async () => [[`${PRODUCT.dnsTxtPrefix}${TOKEN}`]]);
     const cache = new VerificationCache({ ttlMs: 1000 });
     const opts = {
       targets: { allowedHosts: [], verificationToken: TOKEN },

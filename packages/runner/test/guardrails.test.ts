@@ -1,5 +1,6 @@
 // Guardrails enforced by the runner, against tiny local fixture servers.
 import { userAgent, type VerificationDeps } from '@shakedown-dev/core';
+import { PRODUCT } from '@shakedown-dev/spec';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RunSetupError, runScripts } from '../src/index.js';
 import { fixtureProject, fixtureServer, html, tempDir } from './helpers.js';
@@ -34,8 +35,8 @@ describe('target check', () => {
     }).catch((e) => e);
     expect(err).toBeInstanceOf(RunSetupError);
     expect(err.kind).toBe('target');
-    expect(err.message).toContain('https://example.com/.well-known/shakedown.txt');
-    expect(err.message).toContain(`shakedown-verification=${TOKEN}`);
+    expect(err.message).toContain(`https://example.com${PRODUCT.wellKnownPath}`);
+    expect(err.message).toContain(`${PRODUCT.dnsTxtPrefix}${TOKEN}`);
     expect(launch).not.toHaveBeenCalled();
   });
 
@@ -51,7 +52,7 @@ describe('target check', () => {
     const deps: VerificationDeps = {
       ...noNetwork,
       resolveTxt: async (name) => {
-        if (name === 'example.com') return [[`shakedown-verification=${TOKEN}`]];
+        if (name === 'example.com') return [[`${PRODUCT.dnsTxtPrefix}${TOKEN}`]];
         throw new Error('ENODATA');
       },
     };
@@ -73,7 +74,7 @@ describe('target check', () => {
     const deps: VerificationDeps = {
       ...noNetwork,
       fetch: async (url) =>
-        url === 'https://app.example.com/.well-known/shakedown.txt'
+        url === `https://app.example.com${PRODUCT.wellKnownPath}`
           ? new Response(TOKEN, { status: 200 })
           : new Response('', { status: 404 }),
     };
@@ -124,7 +125,7 @@ describe('target check', () => {
 });
 
 describe('user-agent', () => {
-  it('sends the Shakedown user-agent on every browser request', async () => {
+  it(`sends the ${PRODUCT.name} user-agent on every browser request`, async () => {
     const server = await fixtureServer({
       '/': { html: html('<img src="/pixel"><a data-testid="next" href="/next">next</a>') },
       '/next': { html: html('<p>next</p>') },
