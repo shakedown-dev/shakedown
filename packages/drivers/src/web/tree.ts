@@ -1,18 +1,9 @@
 /**
- * Builds the structured tree (UiNode) for a web page, inside the page. Kept as a source string
- * because this package compiles without DOM types; the code runs in the browser.
- *
- * What it keeps: interactive elements, elements with a data-testid, headings, landmarks, table
- * cells and short visible text. Hidden elements (display:none, visibility:hidden, aria-hidden,
- * zero-size) are dropped and layout wrappers are collapsed. Refs (e1, e2, ...) follow document
- * order, so the same page gives the same refs.
+ * Accessibility helpers shared by the tree script and the human-capture script (Recorder), so a
+ * recorded target is named exactly the way the tree and the Runner see it. Browser code, kept as
+ * a source string. Defines clean, hidden, roleOf, nameOf, INTERACTIVE and NAMED_BY_TEXT.
  */
-export const WEB_TREE_SCRIPT = String.raw`(() => {
-  const MAX_TEXT = 120;
-  let n = 0;
-  const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
-  const cut = (s) => (s.length > MAX_TEXT ? s.slice(0, MAX_TEXT - 1) + '…' : s);
-
+export const A11Y_HELPERS = String.raw`const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const hidden = (el) => {
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return true;
     // Options of a closed select have no layout box but are still choices a user can make.
@@ -81,6 +72,23 @@ export const WEB_TREE_SCRIPT = String.raw`(() => {
     return clean(el.getAttribute('title') || el.getAttribute('placeholder') || '');
   };
 
+`;
+
+/**
+ * Builds the structured tree (UiNode) for a web page, inside the page. Kept as a source string
+ * because this package compiles without DOM types; the code runs in the browser.
+ *
+ * What it keeps: interactive elements, elements with a data-testid, headings, landmarks, table
+ * cells and short visible text. Hidden elements (display:none, visibility:hidden, aria-hidden,
+ * zero-size) are dropped and layout wrappers are collapsed. Refs (e1, e2, ...) follow document
+ * order, so the same page gives the same refs.
+ */
+export const WEB_TREE_SCRIPT = `(() => {
+  const MAX_TEXT = 120;
+  let n = 0;
+  const cut = (s) => (s.length > MAX_TEXT ? s.slice(0, MAX_TEXT - 1) + '…' : s);
+
+  ${A11Y_HELPERS}
   const statesOf = (el, role) => {
     const s = [];
     if (el.disabled || el.getAttribute('aria-disabled') === 'true') s.push('disabled');

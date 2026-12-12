@@ -140,6 +140,56 @@ export interface DriverCapabilities {
   logs: boolean;
   /** Enforces a NetworkPolicy on every request. */
   networkPolicy: boolean;
+  /** Can watch a person use the surface and report typed intent (Recorder, S11). */
+  humanCapture: boolean;
+}
+
+/** The accessibility info around an element a person acted on. */
+export interface HumanContext {
+  role?: string;
+  name?: string;
+  label?: string;
+  landmark?: string;
+  heading?: string;
+}
+
+/**
+ * What a person did, as intent (S11, D49). Never coordinates. A secret field's value is never
+ * reported: `secret: true` and no `value`.
+ */
+export type HumanEvent = (
+  | { kind: 'open'; location: string }
+  | {
+      kind: 'click' | 'fill' | 'select';
+      location: string;
+      /** Absent when the element has no test id and no unique role + name. */
+      target?: ElementTarget;
+      context: HumanContext;
+      value?: string;
+      secret?: boolean;
+    }
+  | {
+      /** A value the person marked as expected ("Check this"). */
+      kind: 'check';
+      location: string;
+      target?: ElementTarget;
+      context: HumanContext;
+      property: 'text' | 'value' | 'visible';
+      value?: string;
+    }
+  /** The person pressed Stop, or closed the window. */
+  | { kind: 'stop'; location: string }
+) & {
+  /**
+   * The screen right before this event, i.e. the result of the previous action. Lets the
+   * Recorder attribute every screen change to the step that caused it, with no timing guesses.
+   */
+  before?: UiNode;
+};
+
+export interface HumanCaptureOptions {
+  /** Shown in the recording toolbar, e.g. "Recording: cashier". */
+  title: string;
 }
 
 export interface SessionOptions {
@@ -191,6 +241,11 @@ export interface DriverSession {
    * resolves false (and keeps nothing) if it could not be scrubbed.
    */
   stopRecording(save?: { path: string; secrets: ReadonlySet<string> }): Promise<boolean>;
+  /**
+   * Starts reporting what a person does in this session (only with `capabilities.humanCapture`,
+   * on a session opened for a person, e.g. headed). Events arrive in order. Guardrails stay on.
+   */
+  captureHuman?(options: HumanCaptureOptions, listener: (event: HumanEvent) => void): Promise<void>;
   close(): Promise<void>;
 }
 

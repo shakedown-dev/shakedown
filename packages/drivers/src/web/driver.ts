@@ -20,10 +20,13 @@ import type {
   ElementProperty,
   ElementReading,
   ElementTarget,
+  HumanCaptureOptions,
+  HumanEvent,
   ScreenInfo,
   SessionOptions,
   UiNode,
 } from '../types.js';
+import { CAPTURE_BINDING, captureScript } from './capture.js';
 import { redactTraceZip } from './trace-redact.js';
 import { WEB_TREE_SCRIPT } from './tree.js';
 
@@ -65,6 +68,7 @@ const WEB_CAPABILITIES: DriverCapabilities = {
   recording: true,
   logs: true,
   networkPolicy: true,
+  humanCapture: true,
 };
 
 /** The `web` driver: Playwright, one fresh browser context per Shift. */
@@ -329,6 +333,33 @@ export class WebSession implements DriverSession {
       await rm(save.path, { force: true });
       return false;
     }
+  }
+
+  async captureHuman(
+    options: HumanCaptureOptions,
+    listener: (event: HumanEvent) => void,
+  ): Promise<void> {
+    const page = this.#page;
+    let stopped = false;
+    const emit = (e: HumanEvent) => {
+      if (stopped) return;
+      if (e.kind === 'stop') stopped = true;
+      listener(e);
+    };
+    await page.exposeBinding(CAPTURE_BINDING, (_source, raw: unknown) => {
+      const e = raw as HumanEvent;
+      if (!e || typeof e !== 'object' || typeof e.kind !== 'string') return;
+      // Defence in depth: a secret field's value is dropped even if a page script sent one.
+      if ((e.kind === 'fill' || e.kind === 'select') && e.secret) delete e.value;
+      emit(e);
+    });
+    const script = captureScript({ title: options.title });
+    await page.addInitScript({ content: script });
+    await page.evaluate(script).catch(() => {});
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) emit({ kind: 'open', location: frame.url() });
+    });
+    page.on('close', () => emit({ kind: 'stop', location: page.url() }));
   }
 
   async close(): Promise<void> {
