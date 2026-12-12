@@ -60,7 +60,7 @@ async function ask(question: string, choices: string[], io: Io): Promise<number 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     io.out(question);
-    choices.forEach((c, i) => io.out(`  ${i + 1}. ${c}`));
+    for (const [i, c] of choices.entries()) io.out(`  ${i + 1}. ${c}`);
     const answer = (await rl.question('Number (or Enter to cancel): ')).trim();
     const n = Number(answer);
     return Number.isInteger(n) && n >= 1 && n <= choices.length ? n - 1 : undefined;
