@@ -29,11 +29,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@shakedown-dev/compiler": "workspace:*",
     "@shakedown-dev/core": "workspace:*",
     "@shakedown-dev/discovery": "workspace:*",
     "@shakedown-dev/drivers": "workspace:*",
     "@shakedown-dev/export": "workspace:*",
     "@shakedown-dev/perception": "workspace:*",
+    "@shakedown-dev/planner": "workspace:*",
     "@shakedown-dev/report": "workspace:*",
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",

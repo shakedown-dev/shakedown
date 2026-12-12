@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/planner",
   "version": "0.0.0",
   "private": true,
-  "description": "AI: writes Days per Role from the Product Map, with test links on every step. Interface only for now.",
+  "description": "Planner: the plan brief and its tools. Days per Role (normal and busy) with static and AI test links and coverage gaps. Makes no model calls itself.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -28,7 +28,14 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/rolepacks": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
-    "@shakedown-dev/models": "workspace:*"
+    "@shakedown-dev/testlinks": "workspace:*",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@shakedown-dev/discovery": "workspace:*"
   }
 }

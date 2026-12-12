@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/compiler",
   "version": "0.0.0",
   "private": true,
-  "description": "AI: explores the app once and compiles an approved Day into a Script. Interface only for now.",
+  "description": "Compiler: the compile brief and its tools. Validates Scripts, shows diffs, replays them with the deterministic engine. Makes no model calls itself.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -28,7 +28,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
-    "@shakedown-dev/models": "workspace:*"
-  }
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {}
 }

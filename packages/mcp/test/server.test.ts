@@ -102,7 +102,10 @@ roles:
     expect(submit.text).toMatch(/\[shakedown: \d+ chars ≈ \d+ tokens\]$/);
 
     const after = await call('next_task');
-    expect(after.text).toContain('no Days yet');
+    expect(after.text).toContain(
+      'Roles without a normal and a busy Day: cashier, pharmacist, stock_manager',
+    );
+    expect(after.text).toContain('brief plan@');
 
     const ledger = await readLedger(join(repo, '.shakedown'));
     const byTask = summarizeLedger(ledger);

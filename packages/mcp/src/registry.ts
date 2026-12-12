@@ -1,5 +1,7 @@
+import { COMPILER_TOOLS } from '@shakedown-dev/compiler';
 import type { ToolDefinition } from '@shakedown-dev/core';
 import { DISCOVERY_TOOLS } from '@shakedown-dev/discovery';
+import { PLANNER_TOOLS } from '@shakedown-dev/planner';
 import { PROJECT_TOOLS } from './tools/project.js';
 import { SCREEN_TOOLS } from './tools/screen.js';
 
@@ -11,6 +13,8 @@ export function allTools(): ToolDefinition<never>[] {
   return [
     ...PROJECT_TOOLS,
     ...DISCOVERY_TOOLS,
+    ...PLANNER_TOOLS,
     ...SCREEN_TOOLS,
+    ...COMPILER_TOOLS,
   ] as unknown as ToolDefinition<never>[];
 }

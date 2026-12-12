@@ -68,12 +68,21 @@ importers:
 
   packages/compiler:
     dependencies:
-      '@shakedown-dev/models':
+      '@shakedown-dev/core':
         specifier: workspace:*
-        version: link:../models
+        version: link:../core
+      '@shakedown-dev/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/core:
     dependencies:
@@ -157,6 +166,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
+      '@shakedown-dev/compiler':
+        specifier: workspace:*
+        version: link:../compiler
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../core
@@ -172,6 +184,9 @@ importers:
       '@shakedown-dev/perception':
         specifier: workspace:*
         version: link:../perception
+      '@shakedown-dev/planner':
+        specifier: workspace:*
+        version: link:../planner
       '@shakedown-dev/report':
         specifier: workspace:*
         version: link:../report
@@ -209,12 +224,28 @@ importers:
 
   packages/planner:
     dependencies:
-      '@shakedown-dev/models':
+      '@shakedown-dev/core':
         specifier: workspace:*
-        version: link:../models
+        version: link:../core
+      '@shakedown-dev/rolepacks':
+        specifier: workspace:*
+        version: link:../rolepacks
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      '@shakedown-dev/testlinks':
+        specifier: workspace:*
+        version: link:../testlinks
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@shakedown-dev/discovery':
+        specifier: workspace:*
+        version: link:../discovery
 
   packages/recorder:
     dependencies:
@@ -273,6 +304,10 @@ importers:
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+    devDependencies:
+      '@shakedown-dev/discovery':
+        specifier: workspace:*
+        version: link:../discovery
 
   packages/triage:
     dependencies:

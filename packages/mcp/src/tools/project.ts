@@ -6,6 +6,7 @@ import {
   defineTool,
   detectStartCommands,
   fail,
+  loadProject,
   ok,
   type ToolContext,
   VerificationCache,
@@ -17,7 +18,7 @@ import { RunSetupError, runScripts, summarize, verifyRuns } from '@shakedown-dev
 import { Id, parseSpec, RunMode } from '@shakedown-dev/spec';
 import { stringify } from 'yaml';
 import { z } from 'zod';
-import { BRIEFS, renderTask, type TaskId } from '../briefs.js';
+import { renderTask, type TaskId } from '../briefs.js';
 import { loadConfig, PROJECT_FILE } from '../project.js';
 
 const exists = (p: string) =>
@@ -31,11 +32,6 @@ export function currentTask(ctx: ToolContext): { id: string } {
   return ctx.service('task', () => ({ id: 'setup' }));
 }
 
-async function yamlFiles(dir: string): Promise<string[]> {
-  if (!(await exists(dir))) return [];
-  return (await readdir(dir)).filter((f) => /\.ya?ml$/.test(f));
-}
-
 /** What comes next, derived from the files alone: stateless and repeatable. */
 export async function nextTask(
   ctx: ToolContext,
@@ -44,11 +40,46 @@ export async function nextTask(
     return { task: 'setup', why: 'There is no shakedown/shakedown.yaml yet.' };
   if (!(await exists(join(ctx.specDir, PRODUCT_MAP_FILE))))
     return { task: 'discover', why: 'There is no Product Map yet.' };
-  if ((await yamlFiles(join(ctx.specDir, 'days'))).length === 0)
-    return { task: 'plan', why: 'The Product Map exists but there are no Days yet.' };
-  if ((await yamlFiles(join(ctx.specDir, 'scripts'))).length === 0)
-    return { task: 'compile', why: 'Days exist but no Scripts are compiled yet.' };
-  return { task: 'run', why: 'Scripts exist: run them (no AI needed).' };
+  const project = await loadProject(ctx.specDir);
+  if (project.issues.length)
+    return {
+      task: 'setup',
+      why: `Some Shakedown files are invalid; fix them first:\n${project.issues
+        .slice(0, 10)
+        .map((i) => `  - ${i.file} ${i.field}: ${i.message}`)
+        .join('\n')}`,
+    };
+  const map = parseSpec(
+    await readFile(join(ctx.specDir, PRODUCT_MAP_FILE), 'utf8'),
+    PRODUCT_MAP_FILE,
+  );
+  const roles =
+    map.ok && map.document.kind === 'ProductMap'
+      ? [...new Set(map.document.value.features.flatMap((f) => f.roles))].sort()
+      : [];
+  const days = [...project.days.values()];
+  const unplanned = roles.filter(
+    (r) =>
+      !(['normal', 'busy'] as const).every((v) =>
+        days.some((d) => d.roles.includes(r) && d.variant === v),
+      ),
+  );
+  if (unplanned.length)
+    return {
+      task: 'plan',
+      why: `Roles without a normal and a busy Day: ${unplanned.join(', ')}. Plan those.`,
+    };
+  const compiled = new Set([...project.scripts.values()].map((s) => s.script.day));
+  const uncompiled = days
+    .filter((d) => !compiled.has(d.id))
+    .map((d) => d.id)
+    .sort();
+  if (uncompiled.length)
+    return {
+      task: 'compile',
+      why: `Days without a Script: ${uncompiled.join(', ')}. Compile them one at a time, starting with ${uncompiled[0]}.`,
+    };
+  return { task: 'run', why: 'Every Day has a Script: run them (no AI needed).' };
 }
 
 async function setupText(ctx: ToolContext): Promise<string> {
@@ -86,10 +117,6 @@ export const nextTaskTool = defineTool({
       return ok(
         `${next.why}\nCall \`run_scripts\` (draft mode by default), then \`report\`. Export plain Playwright specs with \`export_playwright\`.`,
       );
-    if (!BRIEFS[next.task])
-      return ok(
-        `${next.why}\nThe "${next.task}" brief is not available in this version of Shakedown yet.`,
-      );
     return ok(`${next.why}\n\n${renderTask(next.task)}`);
   },
 });
@@ -103,8 +130,6 @@ export const getBriefTool = defineTool({
   readOnly: true,
   input: z.strictObject({ id: z.enum(['discover', 'plan', 'compile']) }),
   async run(input, ctx) {
-    if (!BRIEFS[input.id])
-      return fail(`The "${input.id}" brief is not available in this version yet.`);
     currentTask(ctx).id = input.id;
     return ok(renderTask(input.id));
   },
