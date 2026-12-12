@@ -763,3 +763,48 @@ Implements S11.
 Considered: recording raw Playwright codegen output (coordinates and text selectors, no
 accessibility context, no marked checks) and reading the screen after a fixed settle delay
 (fast actions mix effects between steps; it failed in tests).
+
+## D50. Invariant probes, checkpoints and cited invariants (2026-12-12)
+
+Implements D27 and answers the Phase 3 question on multi-user Days.
+
+- **Probes:** `invariants` runs HTTP probes (through the Run's rate limiter and user-agent, on the
+  Project's base URL) and custom-function probes (a JS module in the repo, or TS on Node 23.6+,
+  resolved against the spec folder and refused outside the repo; it receives base URL, Run id,
+  checkpoint and a rate-limited fetch). No SQL in core (D27).
+- **When:** after a `signal` step whose name is in the invariant's `checkpoints`, and at the end
+  of every world (`end`), always between steps, never while a Shift acts: same state read on
+  every run. Single-role worlds check `end` too.
+- **Assertion:** `every: { field op value }`, where `value` may now be `{ field }` (compare two
+  fields of the same row, e.g. charged = recorded).
+- **Cited invariants:** an invariant gets `source` (same citation kinds as expectations) and the
+  human-only `confirmedBy`/`confirmedAt`. Cited or confirmed: a failure is a Finding (kind
+  `invariant`, severity data-corruption, the probe's answer kept as evidence) and fails the Run.
+  Neither (a model-written rule): the failure is **Needs a look**, never a Finding, never fails
+  the Run, until a human runs `confirm invariant:<id>`. A probe that can't run is a Finding for a
+  cited rule and Needs a look for an unconfirmed one.
+- **Outputs:** `run.json` `invariants` (every check, with world and checkpoint), an `invariant`
+  event, an "Invariants" section in the terminal, an `invariants` JUnit suite (skipped for Needs
+  a look), and agent records that name the broken rule, its source and the Day's routes. The
+  `--verify` signature includes every check and the values that broke it.
+
+## D51. Multi-user Runs on the shift clock (2026-12-12)
+
+Implements D25 and D26 for Phase 4 (option B1a, chosen 2026-12-12).
+
+- **Worlds:** the Scripts of a Day with several Roles form one world: one state reset, one
+  shared app. Every other Script is a single-role world. `run <day id>` runs all of a Day's
+  Scripts; naming Scripts of the same multi-user Day also puts them in one world.
+- **Scheduled, never raced:** one step runs at a time across the world. Shifts take turns in the
+  Day's role order (then Script id), **one step per turn (round-robin)**. A `waitFor: { signal }`
+  holds its Shift until a partner's `signal` step passes; a signal no partner can reach any more
+  releases the wait as a stopped step (no extra Finding when the partner already failed; a
+  Finding when the world is deadlocked). Every executed step gets a `tick`, the global order,
+  which is part of `--verify`. The Runner implements a Shift as an async generator that yields
+  after each step, so the clock owns ordering and drivers never know about each other.
+- **Selection:** a change that reaches any route of a multi-user Day selects the whole Day and
+  all its Scripts, with the reason "multi-user Day: all N Roles re-run together".
+
+Considered: run-to-block (B1b: a Shift runs until it waits; fewer interleavings, misses
+collisions the Planner didn't place in the timeline) and real concurrency between sync points
+(raced: different results on different machines).

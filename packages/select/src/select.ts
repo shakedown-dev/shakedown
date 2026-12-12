@@ -484,6 +484,15 @@ export async function selectAffected(input: SelectInput): Promise<Selection> {
   if (all) {
     for (const d of days) if (!dayReasons.has(d.id)) pickDay(d.id, 'everything runs: see "unsure"');
   }
+  // A collision needs every Role (D51): a change that reaches one Role's route re-runs the whole
+  // multi-user Day, even when the other Roles' flows did not change.
+  for (const [id, reasons] of dayReasons) {
+    const day = days.find((d) => d.id === id);
+    if (day && day.roles.length > 1 && !reasons.some((r) => r.startsWith('multi-user Day')))
+      reasons.push(
+        `multi-user Day: all ${day.roles.length} Roles (${day.roles.join(', ')}) re-run together`,
+      );
+  }
   for (const [id, reasons] of dayReasons)
     for (const s of scripts.filter((x) => x.day === id))
       for (const r of reasons) pickScript(s.id, r);
