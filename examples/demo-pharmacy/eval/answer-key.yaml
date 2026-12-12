@@ -25,3 +25,9 @@ gaps:
   - stock-manager-normal/receive-full
   - stock-manager-busy/short-delivery
   - stock-manager-busy/sell-refused
+# The planted collision (bug 2): only a multi-user Run reaches it. The recorded session reaches it
+# by extending the developer's recording of one cashier sale (S11).
+collision:
+  day: busy-evening
+  invariant: stock-non-negative
+  checkpoint: sale-done

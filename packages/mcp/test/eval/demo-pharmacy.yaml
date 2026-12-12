@@ -334,6 +334,95 @@ calls:
           - { id: confirmed, dayStep: receive-full, action: expect, target: { testid: receipt-status }, text: confirmed, expectation: receipt-confirmed }
           - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
           - { id: vitc-25, dayStep: check-stock, action: expect, target: { testid: stock-qty-VITC-1000 }, text: "25", expectation: vitc-25 }
+  # Teach and extend (S11): the developer recorded one cashier sale before asking. The agent
+  # grows it into a busy evening where the sale collides with an open stock receipt (D52).
+  - { tool: next_task }
+  - { tool: list_recordings }
+  - { tool: get_brief, args: { id: extend, recordings: [cashier-sale] } }
+  - { tool: plan_context, args: { role: stock_manager } }
+  - tool: submit_day
+    args:
+      yaml: |
+        id: busy-evening
+        title: A busy evening sale while a vitamin C delivery is still open
+        description: The recorded cashier sale (recording cashier-sale), on a busy evening, while the stock manager has a vitamin C delivery open.
+        variant: busy
+        roles: [cashier, stock_manager]
+        steps:
+          - { id: manager-signs-in, role: stock_manager, description: The stock manager signs in., routes: [POST /login] }
+          - id: open-vitc-delivery
+            role: stock_manager
+            description: Opens a delivery of 20 Vitamin C (5 on hand) and has not counted it yet.
+            routes: [POST /receipts]
+          - id: cashier-signs-in
+            role: cashier
+            description: The cashier signs in and lands on the Sell page, as in the recording.
+            routes: [POST /login]
+            expectations:
+              - { id: lands-on-sell, says: "A cashier lands on the Sell page", value: "/sell", source: { kind: test, ref: "test/app.test.ts#login with valid credentials redirects to the role home" } }
+          - id: sell-8-vitc
+            role: cashier
+            description: Sells 8 Vitamin C the way the recording sells paracetamol; only 5 are physically on hand. Below 10 units there is no discount.
+            routes: [POST /sell]
+            expectations:
+              - { id: total-120, says: "8 x 15.00 with no discount below 10 units", value: "120.00", source: { kind: code, ref: "src/pricing.ts:11-15" } }
+          - id: confirm-short
+            role: stock_manager
+            description: Counts the delivery; only 3 arrived, and confirms 3.
+            routes: [POST /receipts/:id/confirm]
+        timeline:
+          - { name: receipt-open, by: stock_manager, after: open-vitc-delivery, unblocks: [{ role: cashier, before: sell-8-vitc }] }
+          - { name: sale-done, by: cashier, after: sell-8-vitc, unblocks: [{ role: stock_manager, before: confirm-short }] }
+  - tool: submit_invariant
+    args:
+      yaml: |
+        id: stock-non-negative
+        description: No product may ever have negative stock on hand.
+        probe: { type: http, method: GET, path: /api/stock, select: products }
+        assert:
+          every: { field: onHand, op: gte, value: 0 }
+        checkpoints: [sale-done, end]
+        source: { kind: rolepack, ref: erp-backoffice/stock-non-negative }
+  - { tool: next_task }
+  - { tool: compile_context, args: { day: busy-evening, role: cashier } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: busy-evening-cashier
+        role: cashier
+        day: busy-evening
+        steps:
+          - { id: open-login, dayStep: cashier-signs-in, action: goto, url: /login }
+          - { id: username, dayStep: cashier-signs-in, action: fill, target: { testid: login-username }, value: "${data.users.cashier.username}" }
+          - { id: password, dayStep: cashier-signs-in, action: fill, target: { testid: login-password }, value: "${data.users.cashier.password}" }
+          - { id: submit-login, dayStep: cashier-signs-in, action: click, target: { testid: login-submit } }
+          - { id: on-sell, dayStep: cashier-signs-in, action: expect, url: /sell, expectation: lands-on-sell }
+          - { id: wait-receipt, dayStep: sell-8-vitc, action: waitFor, signal: receipt-open }
+          - { id: pick-vitc, dayStep: sell-8-vitc, action: select, target: { testid: sell-product }, value: VITC-1000 }
+          - { id: qty-8, dayStep: sell-8-vitc, action: fill, target: { testid: sell-qty }, value: "8" }
+          - { id: sell, dayStep: sell-8-vitc, action: click, target: { testid: sell-submit } }
+          - { id: total, dayStep: sell-8-vitc, action: expect, target: { testid: sale-total }, text: "120.00", expectation: total-120 }
+          - { id: sale-done, dayStep: sell-8-vitc, action: signal, name: sale-done }
+  - { tool: compile_context, args: { day: busy-evening, role: stock_manager } }
+  - tool: submit_script
+    args:
+      yaml: |
+        id: busy-evening-stock-manager
+        role: stock_manager
+        day: busy-evening
+        steps:
+          - { id: open-login, dayStep: manager-signs-in, action: goto, url: /login }
+          - { id: username, dayStep: manager-signs-in, action: fill, target: { testid: login-username }, value: "${data.users.stock_manager.username}" }
+          - { id: password, dayStep: manager-signs-in, action: fill, target: { testid: login-password }, value: "${data.users.stock_manager.password}" }
+          - { id: submit-login, dayStep: manager-signs-in, action: click, target: { testid: login-submit } }
+          - { id: supplier, dayStep: open-vitc-delivery, action: fill, target: { testid: receive-supplier }, value: MedSupply }
+          - { id: pick-vitc, dayStep: open-vitc-delivery, action: select, target: { testid: receive-product }, value: VITC-1000 }
+          - { id: expected-20, dayStep: open-vitc-delivery, action: fill, target: { testid: receive-expected-qty }, value: "20" }
+          - { id: open-receipt, dayStep: open-vitc-delivery, action: click, target: { testid: receive-open } }
+          - { id: receipt-open, dayStep: open-vitc-delivery, action: signal, name: receipt-open }
+          - { id: wait-sale, dayStep: confirm-short, action: waitFor, signal: sale-done }
+          - { id: received-3, dayStep: confirm-short, action: fill, target: { testid: receipt-received-qty }, value: "3" }
+          - { id: confirm, dayStep: confirm-short, action: click, target: { testid: receipt-confirm } }
   - { tool: next_task }
   - { tool: run_scripts, args: { verify: 3 } }
   - { tool: report }

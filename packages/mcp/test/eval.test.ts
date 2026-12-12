@@ -31,16 +31,24 @@ interface AnswerKey {
   tests: number;
   /** The planted single-role bug, if the app has one (the agent-loop demo branch removes it). */
   bug?: { script: string; step: string; failedCheck: string };
+  /** The planted collision (Phase 4): the multi-user Day and the invariant that must catch it. */
+  collision?: { day: string; invariant: string; checkpoint: string };
   links: Record<string, string[]>;
   gaps: string[];
 }
 
 /** First-run budget for everything Shakedown returns to the agent, in estimated tokens. */
-const FIRST_RUN_BUDGET = 12_000; // measured ~7.2k (pharmacy) and ~6.2k (marketplace)
+// Since Phase 4 a first run also plans and compiles one multi-user Day (and, on the pharmacy,
+// extends a recording): measured ~13.3k (pharmacy) and ~11.9k (marketplace).
+const FIRST_RUN_BUDGET = 15_000;
 
+/**
+ * `keep`: spec files a developer made before asking the agent (S11): the pharmacy session starts
+ * from one recorded cashier sale, and the agent extends it into the collision Day.
+ */
 const APPS = [
-  { name: 'demo-pharmacy', start: startPharmacy },
-  { name: 'demo-marketplace', start: startMarketplace },
+  { name: 'demo-pharmacy', start: startPharmacy, keep: ['recordings'] },
+  { name: 'demo-marketplace', start: startMarketplace, keep: [] as string[] },
 ];
 
 for (const app of APPS) {
@@ -54,6 +62,14 @@ for (const app of APPS) {
           !/node_modules|[\\/]dist$|[\\/]eval$/.test(src) &&
           !([PRODUCT.specDir, PRODUCT.stateDir] as string[]).includes(basename(src)),
       });
+      for (const dir of app.keep)
+        await cp(
+          join(ROOT, 'examples', app.name, PRODUCT.specDir, dir),
+          join(repo, PRODUCT.specDir, dir),
+          {
+            recursive: true,
+          },
+        );
       const mcp = createMcpServer({ repoRoot: repo });
       const [a, b] = InMemoryTransport.createLinkedPair();
       const client = new Client({ name: 'recorded-agent', version: '0.0.0' });
@@ -113,8 +129,16 @@ for (const app of APPS) {
         // 4. Compiling and running: every Day has a Script, the planted bug is reached, and
         //    nothing else fails. The last run.json is from run_scripts.
         expect([...project.days.keys()].sort()).toEqual(
-          [...project.scripts.values()].map((s) => s.script.day).sort(),
+          [...new Set([...project.scripts.values()].map((s) => s.script.day))].sort(),
         );
+        for (const day of project.days.values())
+          for (const role of day.roles)
+            expect(
+              [...project.scripts.values()].some(
+                (s) => s.script.day === day.id && s.script.role === role,
+              ),
+              `${day.id} has a Script for ${role}`,
+            ).toBe(true);
         const runs = (await import('node:fs/promises')).readdir(
           join(repo, PRODUCT.stateDir, 'runs'),
         );
@@ -133,8 +157,31 @@ for (const app of APPS) {
         expect(exps.filter((e) => !e.source)).toEqual([]);
         expect(run.needsLook).toEqual([]);
         const bug = key.bug;
-        if (bug) expect(run.findings.map((f) => f.stepId)).toContain(bug.step);
-        else expect(run.findings).toEqual([]);
+        const collision = key.collision;
+        const appFindings = run.findings.filter((f) => f.kind !== 'invariant');
+        if (bug) expect(appFindings.map((f) => f.stepId)).toContain(bug.step);
+        else expect(appFindings).toEqual([]);
+        // The collision is caught by its invariant in its multi-user world, and nowhere else:
+        // never by a single-role world.
+        const broken = (run.invariants ?? []).filter((c) => c.status !== 'passed');
+        if (collision) {
+          expect(broken.map((c) => `${c.world}:${c.id}@${c.checkpoint}`)).toContain(
+            `${collision.day}:${collision.invariant}@${collision.checkpoint}`,
+          );
+          expect(
+            broken.every((c) => c.world === collision.day),
+            'only the multi-user world',
+          ).toBe(true);
+          expect(
+            broken.every((c) => c.status === 'failed'),
+            'a cited rule: a Finding',
+          ).toBe(true);
+          expect(
+            run.findings.some(
+              (f) => f.kind === 'invariant' && f.title.includes(collision.invariant),
+            ),
+          ).toBe(true);
+        } else expect(broken).toEqual([]);
         // A planted bug is about the app, never "the UI changed" (D43), even when its symptom
         // is a missing element.
         if (bug) expect(run.findings.find((f) => f.stepId === bug.step)?.kind).not.toBe('drift');
