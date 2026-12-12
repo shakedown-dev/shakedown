@@ -1,0 +1,100 @@
+kind: RolePack
+version: 1
+id: erp-backoffice
+name: ERP and back-office
+description: Business systems for selling, stock, purchasing and accounts, often with point-of-sale, warehouses and approvals.
+signals:
+  routes:
+    [
+      sale,
+      sell,
+      pos,
+      invoice,
+      receipt,
+      stock,
+      inventory,
+      warehouse,
+      purchase,
+      supplier,
+      ledger,
+      journal,
+      payroll,
+      delivery,
+    ]
+  entities:
+    [
+      sale,
+      invoice,
+      receipt,
+      product,
+      stock,
+      warehouse,
+      supplier,
+      purchase_order,
+      ledger,
+      journal,
+      account,
+      payment,
+    ]
+  roles: [cashier, stock_manager, storekeeper, accountant, pharmacist, clerk, buyer, manager]
+roles:
+  - id: cashier
+    name: Cashier
+    aliases: [sales clerk, till operator]
+    goals: [sell items, take payment, handle a refund]
+    habits: [sells in bulk to a regular customer, voids a line, sells the last unit]
+  - id: stock_manager
+    name: Stock manager
+    aliases: [storekeeper, warehouse clerk]
+    goals: [receive deliveries, count stock, transfer between locations]
+    habits: [receives a short delivery, corrects a count]
+  - id: accountant
+    name: Accountant
+    aliases: [bookkeeper, finance clerk]
+    goals: [post invoices and payments, reconcile, close the period]
+    habits: [posts to the same ledger as a colleague, reverses an entry]
+days:
+  - role: cashier
+    variant: normal
+    title: A normal morning at the till
+    story: A few small sales of one or two units, one card payment.
+  - role: cashier
+    variant: busy
+    title: A busy shift with a bulk order
+    story: Many sales including a bulk sale that triggers a volume discount, a refund, and selling the last unit of an item.
+    edges:
+      [
+        quantity exactly at a discount threshold,
+        the last unit in stock,
+        an item needing extra permission,
+      ]
+  - role: stock_manager
+    variant: normal
+    title: A delivery arrives in full
+    story: Opens a receipt for an expected delivery and confirms it in full.
+  - role: stock_manager
+    variant: busy
+    title: A short delivery and a recount
+    story: Confirms a delivery short, corrects a count, checks the stock screen.
+    edges: [received less than expected, received zero]
+  - role: accountant
+    variant: normal
+    title: Posting the day's invoices
+    story: Posts invoices and payments, checks the ledger balances.
+collisions:
+  - title: Sale during stock receipt
+    roles: [cashier, stock_manager]
+    story: The cashier sells an item while its delivery is open but not confirmed; stock on hand must never go negative.
+  - title: Two postings to one ledger
+    roles: [accountant, accountant]
+    story: Two accountants post to the same account at once; the ledger must still balance.
+rules:
+  - id: stock-non-negative
+    description: "Stock on hand never goes below zero"
+    check: "every product has on_hand >= 0"
+  - id: ledger-balances
+    description: "Debits equal credits"
+    check: "sum(debits) == sum(credits)"
+  - id: sales-match-payments
+    description: "Every completed sale has payments equal to its total"
+    check: "sale.total == sum(payments where sale)"

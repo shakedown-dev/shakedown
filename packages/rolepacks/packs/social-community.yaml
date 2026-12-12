@@ -1,0 +1,81 @@
+kind: RolePack
+version: 1
+id: social-community
+name: Social and community apps
+description: Apps where people post, follow, react and reply, with feeds, counters, notifications and moderation.
+signals:
+  routes:
+    [
+      post,
+      feed,
+      follow,
+      like,
+      comment,
+      reply,
+      profile,
+      timeline,
+      community,
+      thread,
+      notification,
+      moderation,
+      report,
+    ]
+  entities:
+    [post, comment, like, follow, follower, reaction, thread, notification, community, membership]
+  roles: [creator, follower, member, moderator, author, admin]
+roles:
+  - id: creator
+    name: Creator
+    aliases: [author, poster, page owner]
+    goals: [publish a post, edit or delete it, reply to comments, grow followers]
+    habits: [edits a post right after publishing, pins a post, deletes a reply]
+  - id: follower
+    name: Follower
+    aliases: [member, reader, fan]
+    goals: [read the feed, like and reply, follow and unfollow, get notified]
+    habits: [likes then unlikes, replies to a reply, follows and unfollows quickly]
+  - id: moderator
+    name: Moderator
+    aliases: [community admin, page admin]
+    goals: [remove harmful content, handle reports, ban or mute users]
+    habits: [removes a reply in a busy thread, restores a removed post]
+days:
+  - role: creator
+    variant: normal
+    title: A creator publishes and answers
+    story: Publishes a post, edits a typo, replies to two comments.
+  - role: creator
+    variant: busy
+    title: A creator's post takes off
+    story: Publishes, pins the post, deletes an abusive reply, edits the post while replies come in.
+    edges: [empty post, maximum length, edit after replies]
+  - role: follower
+    variant: normal
+    title: A follower catches up
+    story: Reads the feed, likes two posts, replies once.
+  - role: follower
+    variant: busy
+    title: A follower is very active
+    story: Likes and unlikes, replies to replies, follows then unfollows a creator, checks notifications.
+    edges: [like the same post twice, reply to a deleted post]
+  - role: moderator
+    variant: normal
+    title: A moderator clears the report queue
+    story: Reviews three reports, removes one reply, dismisses two.
+collisions:
+  - title: Reply removed while being liked
+    roles: [moderator, follower]
+    story: A moderator removes a reply while followers like it; the like count and notifications must stay consistent.
+  - title: Post edited during a reply storm
+    roles: [creator, follower]
+    story: The creator edits the post while followers reply; replies must stay attached and counted.
+rules:
+  - id: counters-match-rows
+    description: "Like and reply counters equal the rows they count"
+    check: "post.likes == count(likes where post)"
+  - id: no-notifications-for-removed
+    description: "Removed content generates no new notifications"
+    check: "no notification created after removal for that item"
+  - id: follow-is-symmetric-in-counts
+    description: "Follower and following counts agree"
+    check: "sum(followers) == sum(following)"

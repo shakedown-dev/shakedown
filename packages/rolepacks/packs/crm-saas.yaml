@@ -1,0 +1,92 @@
+kind: RolePack
+version: 1
+id: crm-saas
+name: CRM and SaaS
+description: Team software with accounts, deals, tickets or projects, where members share records and admins manage access and billing.
+signals:
+  routes:
+    [
+      deal,
+      lead,
+      contact,
+      account,
+      pipeline,
+      ticket,
+      project,
+      task,
+      workspace,
+      team,
+      invite,
+      billing,
+      subscription,
+      seat,
+    ]
+  entities:
+    [
+      deal,
+      lead,
+      contact,
+      account,
+      opportunity,
+      ticket,
+      project,
+      task,
+      workspace,
+      team,
+      subscription,
+      invoice,
+      seat,
+    ]
+  roles: [sales, rep, manager, agent, owner, admin, member, viewer]
+roles:
+  - id: rep
+    name: Sales rep
+    aliases: [agent, member, contributor]
+    goals: [create and update records, move a deal through stages, log activity]
+    habits: [edits a record someone else is viewing, bulk-updates, imports a CSV]
+  - id: manager
+    name: Manager
+    aliases: [team lead, owner]
+    goals: [reassign work, review a pipeline or queue, report on the period]
+    habits: [reassigns a deal while the rep edits it, changes a stage in bulk]
+  - id: admin
+    name: Workspace admin
+    aliases: [owner, billing admin]
+    goals: [invite and remove members, set permissions, manage the plan and seats]
+    habits: [removes access from someone mid-task, downgrades the plan]
+days:
+  - role: rep
+    variant: normal
+    title: A rep works the pipeline
+    story: Creates a contact, opens a deal, moves it one stage, logs a call.
+  - role: rep
+    variant: busy
+    title: End-of-quarter push
+    story: Updates many deals, closes two as won, edits amounts with cents, filters and sorts the pipeline.
+    edges: [amount with cents, a zero amount, closing date today]
+  - role: manager
+    variant: normal
+    title: A manager reviews the week
+    story: Opens the pipeline report, reassigns one deal, comments on another.
+  - role: admin
+    variant: normal
+    title: An admin onboards a member
+    story: Invites a member, sets their role, checks the seat count.
+    edges: [last free seat, inviting an existing member]
+collisions:
+  - title: Reassigned while editing
+    roles: [rep, manager]
+    story: The manager reassigns a deal while the rep is saving changes to it; nobody's change may silently vanish.
+  - title: Access removed mid-task
+    roles: [admin, rep]
+    story: The admin removes the rep's access while the rep has a record open; the next save must be refused.
+rules:
+  - id: one-owner-per-record
+    description: "Every record has exactly one owner who is still a member"
+    check: "owner exists and is active"
+  - id: seats-within-plan
+    description: "Active members never exceed paid seats"
+    check: "count(active members) <= seats"
+  - id: pipeline-totals
+    description: "Pipeline totals equal the sum of open deal amounts"
+    check: "report.total == sum(open deals)"

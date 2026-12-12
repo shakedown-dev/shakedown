@@ -8,6 +8,7 @@ import {
   safeRepoPath,
   type ToolContext,
 } from '@shakedown-dev/core';
+import { describeRolePack, loadRolePacks, suggestRolePacks } from '@shakedown-dev/rolepacks';
 import { type Brief, ProductMap } from '@shakedown-dev/spec';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
@@ -124,6 +125,12 @@ export const submitProductMapTool = defineTool({
       return fail(
         `Features use roles that are neither found statically nor listed under roles: ${[...new Set(unknownRoles)].join(', ')}. Add them to roles (they will be marked ai) or fix the ids.`,
       );
+    const packIds = new Set(loadRolePacks().map((p) => p.id));
+    const unknownPacks = sub.data.rolePacks.filter((p) => !packIds.has(p.id)).map((p) => p.id);
+    if (unknownPacks.length)
+      return fail(
+        `Unknown role packs: ${unknownPacks.join(', ')}. Known: ${[...packIds].join(', ')}.`,
+      );
     const map = mergeProductMap(base, sub.data);
     const checked = ProductMap.safeParse(map);
     if (!checked.success) return fail(`The merged map is invalid:\n${issueLines(checked.error)}`);
@@ -149,11 +156,52 @@ export const submitProductMapTool = defineTool({
   },
 });
 
-export const DISCOVERY_TOOLS = [scanRepoTool, readFileTool, submitProductMapTool];
+/** Signals for role-pack suggestions, from a scan. */
+export function scanSignals(scan: ScanResult) {
+  return {
+    routes: scan.routes.map((r) => r.path),
+    entities: scan.entities.map((e) => e.entity),
+    roles: scan.roles.map((r) => r.id),
+  };
+}
+
+export const listRolePacksTool = defineTool({
+  name: 'list_role_packs',
+  title: 'Suggest role packs',
+  description:
+    'Ranks the role packs (app types with typical Roles, Days, collisions and rules) by how well they match the scanned routes, entities and roles. Confirm the fitting ones in your Product Map submission.',
+  phase: 'discovery',
+  readOnly: true,
+  input: z.strictObject({}),
+  async run(_input, ctx) {
+    const scan = await loadScan(ctx);
+    if (!scan) return fail('Call scan_repo first.');
+    const packs = loadRolePacks();
+    const lines = suggestRolePacks(scanSignals(scan), packs).map((s) => {
+      const pack = packs.find((p) => p.id === s.id);
+      return `${s.confidence.toFixed(2)}  ${pack ? describeRolePack(pack) : s.id}${s.matched.length ? `\n      matched: ${s.matched.join(', ')}` : ''}`;
+    });
+    return ok(
+      [
+        'confidence  pack',
+        ...lines,
+        '',
+        'None fits? Submit rolePacks: [] and describe the app in your own words.',
+      ].join('\n'),
+    );
+  },
+});
+
+export const DISCOVERY_TOOLS = [
+  scanRepoTool,
+  readFileTool,
+  listRolePacksTool,
+  submitProductMapTool,
+];
 
 export const DISCOVER_BRIEF: Brief = {
   id: 'discover',
-  version: '1.0.0',
+  version: '1.1.0',
   title: 'Discover the app',
   goal: 'Write the Product Map: what this app does, for which kinds of users, through which routes and data. Shakedown found the static facts; you add what only reading and looking can tell.',
   inputs: [],
@@ -163,6 +211,7 @@ export const DISCOVER_BRIEF: Brief = {
     'Optional, if unsure how users get in or what a screen does: `app_start`, then `screen_open` and `screen_look` on the start page.',
     'Describe the app in one or two sentences. Group routes into features named by user goal (e.g. "check out", "publish a post", "receive a delivery"), each with the roles that use it.',
     'Give each role a human name. Add roles the scan missed only if the code or UI shows them.',
+    'Call `list_role_packs` and keep the packs that really fit (with your confidence); none is fine.',
     'Submit your additions with `submit_product_map` and fix any problems it reports.',
   ],
   rules: [
@@ -177,6 +226,7 @@ export const DISCOVER_BRIEF: Brief = {
     'app_start',
     'screen_open',
     'screen_look',
+    'list_role_packs',
     'submit_product_map',
   ],
   output: {
@@ -191,6 +241,7 @@ features:
 roles:
   - { id: member, name: Member }
   - { id: instructor, name: Instructor }
+rolePacks: []
 `,
   },
 };

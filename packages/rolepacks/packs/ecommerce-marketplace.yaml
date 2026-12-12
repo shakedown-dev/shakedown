@@ -1,0 +1,95 @@
+kind: RolePack
+version: 1
+id: ecommerce-marketplace
+name: E-commerce and marketplaces
+description: Shops and marketplaces where buyers order what sellers list, with carts, checkout, stock and payments.
+signals:
+  routes:
+    [
+      cart,
+      checkout,
+      order,
+      product,
+      listing,
+      shop,
+      store,
+      catalog,
+      basket,
+      coupon,
+      shipping,
+      payment,
+    ]
+  entities: [order, product, listing, cart, payment, coupon, shipment, sku, inventory]
+  roles: [buyer, customer, shopper, seller, vendor, merchant]
+roles:
+  - id: buyer
+    name: Buyer
+    aliases: [customer, shopper]
+    goals: [find a product, compare prices, check out, track an order, return an item]
+    habits:
+      [
+        adds items then removes some,
+        uses a coupon,
+        buys the last item in stock,
+        changes quantity in the cart,
+      ]
+  - id: seller
+    name: Seller
+    aliases: [vendor, merchant, store owner]
+    goals: [list a product, set and change prices, keep stock right, ship orders]
+    habits: [edits a price during a sale, restocks, pauses a listing]
+  - id: admin
+    name: Marketplace admin
+    aliases: [operator, moderator, support]
+    goals: [review listings, handle disputes and refunds, suspend bad sellers]
+    habits: [suspends a listing that has open carts]
+days:
+  - role: buyer
+    variant: normal
+    title: A buyer orders two items
+    story: Browses, adds two different items, applies no coupon, checks out and sees the order.
+    edges: [quantity of 1, a single item]
+  - role: buyer
+    variant: busy
+    title: A buyer clears the last stock during a sale
+    story: Adds several items, changes quantities, buys all remaining units of one item, uses a coupon, checks out.
+    edges:
+      [
+        buy exactly the remaining stock,
+        quantity above stock,
+        coupon at its minimum spend,
+        free-shipping threshold exactly,
+      ]
+  - role: seller
+    variant: normal
+    title: A seller lists a product
+    story: Creates a listing with price and stock, then checks it appears in the catalog.
+  - role: seller
+    variant: busy
+    title: A seller reprices and restocks
+    story: Changes several prices, restocks an item that sold out, pauses one listing.
+    edges: [price with cents, stock set to zero, very large quantity]
+  - role: admin
+    variant: normal
+    title: An admin reviews new listings
+    story: Approves one listing, rejects another with a reason.
+collisions:
+  - title: Price changes during checkout
+    roles: [buyer, seller]
+    story: The buyer has the item in the cart; the seller changes the price; the buyer checks out. The charged price and the recorded price must agree.
+  - title: Two buyers, one item left
+    roles: [buyer, buyer]
+    story: Two buyers check out the last unit at the same time; only one order may succeed.
+  - title: Listing suspended mid-checkout
+    roles: [buyer, admin]
+    story: An admin suspends a listing while a buyer is paying for it.
+rules:
+  - id: stock-non-negative
+    description: "Stock never goes below zero"
+    check: "every product has stock >= 0"
+  - id: order-total-matches-lines
+    description: "An order total equals the sum of its lines minus discounts plus shipping"
+    check: "per order, total == sum(lines) - discount + shipping"
+  - id: paid-orders-have-payments
+    description: "Every paid order has exactly one successful payment"
+    check: "count(payments where order) == 1"

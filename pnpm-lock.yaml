@@ -89,6 +89,9 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../core
+      '@shakedown-dev/rolepacks':
+        specifier: workspace:*
+        version: link:../rolepacks
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
@@ -224,6 +227,18 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/rolepacks:
+    dependencies:
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/runner:
     dependencies:

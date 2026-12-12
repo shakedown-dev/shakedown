@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   DISCOVER_BRIEF,
+  listRolePacksTool,
   readFileTool,
   scanRepo,
   scanRepoTool,
@@ -75,6 +76,9 @@ describe('discovery tools', () => {
     expect((await submitProductMapTool.run({ yaml: 'x: 1' }, ctx)).isError).toBe(true);
     const scanned = await scanRepoTool.run({}, ctx);
     expect(scanned.text).toContain('roles found in permission checks (3)');
+
+    const packs = await listRolePacksTool.run({}, ctx);
+    expect(packs.text.split('\n')[1]).toMatch(/^0\.\d\d {2}erp-backoffice/);
 
     const read = await readFileTool.run({ path: 'src/pricing.ts', from: 1, to: 5 }, ctx);
     expect(read.text).toMatch(/^1\| /);
