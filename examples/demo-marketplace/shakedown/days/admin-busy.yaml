@@ -35,5 +35,6 @@ steps:
         source:
           kind: code
           ref: src/store.ts:177
+          quote: this.db.prepare("UPDATE listings SET status = 'suspended' WHERE id = ?").run(id).changes > 0
 timeline: []
 status: draft

@@ -44,18 +44,21 @@ steps:
         source:
           kind: code
           ref: src/pricing.ts:6-8
+          quote: "export function subtotal(lines: Array<{ unitPriceCents: number; qty: number }>): number { return lines.reduce((sum, l) => sum + l.unitPriceCents * l.qty, 0); }"
       - id: shipping-499
         says: Shipping is a flat 4.99 below 50.00
         value: "4.99"
         source:
           kind: code
           ref: src/pricing.ts:10-14
+          quote: "/** Free shipping from 50.00, otherwise a flat 4.99. Empty carts ship nothing. */ export function shipping(subtotalCents: number): number { if (subtotalCents === 0) return 0; return subtotalCents >= FREE_SHIPPING_FROM_CENTS ? 0 : SHIPPING_CENTS; }"
       - id: total-3799
         says: Total is subtotal plus shipping
         value: "37.99"
         source:
           kind: code
           ref: src/store.ts:74
+          quote: "return { lines, subtotalCents: sub, shippingCents: ship, totalCents: sub + ship };"
   - id: checkout
     role: buyer
     description: Checks out; the order shows a total of 37.99.
@@ -74,5 +77,6 @@ steps:
         source:
           kind: code
           ref: src/store.ts:101-103
+          quote: "'INSERT INTO orders (buyer_id, subtotal_cents, shipping_cents, total_cents, charged_cents) VALUES (?, ?, ?, ?, ?)', ) .run(buyer.id, view.subtotalCents, view.shippingCents, view.totalCents, charged);"
 timeline: []
 status: draft

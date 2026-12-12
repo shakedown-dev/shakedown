@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  anchorCitation,
   type CitationContext,
   checkCitation,
   checkDayCitations,
@@ -392,6 +393,10 @@ export async function checkDaySubmission(
   if (citations) {
     const bad = await checkDayCitations(parsed.data, citations);
     if (bad.length) return { ok: false, problems: bad };
+    // Anchor every line citation to the text it cites, so a reformat can't break it (D57).
+    for (const step of parsed.data.steps)
+      for (const e of step.expectations)
+        if (e.source) e.source = await anchorCitation(e.source, citations);
   }
   return {
     ok: true,
@@ -537,6 +542,11 @@ export const submitInvariantTool = defineTool({
         recordingChecks: recordingCheckIds(project),
       });
       if (bad) problems.push(`source: ${bad}`);
+      else
+        inv.source = await anchorCitation(inv.source, {
+          repoRoot: ctx.repoRoot,
+          rolepackRules: rolePackRuleIds(),
+        });
     }
     if (problems.length)
       return fail(`Fix these and submit again:\n${problems.map((x) => `  - ${x}`).join('\n')}`);

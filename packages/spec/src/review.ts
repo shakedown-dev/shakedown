@@ -14,9 +14,26 @@ export const REVIEW_KEYS = [
 /** Fields a human confirmation of an expectation writes, anywhere in a Day. */
 export const CONFIRMATION_KEYS = ['confirmedBy', 'confirmedAt'] as const;
 
+/**
+ * A citation anchored by its quote (D57): the line numbers in its ref are only a hint that
+ * `validate --fix-citations` keeps current, so they are not part of what a human approves.
+ */
+function isAnchoredCitation(v: Record<string, unknown>): boolean {
+  return (
+    typeof v.quote === 'string' &&
+    typeof v.ref === 'string' &&
+    (v.kind === 'code' || v.kind === 'docs') &&
+    /:\d+(-\d+)?$/.test(v.ref)
+  );
+}
+
 function canonical(value: unknown, top: boolean): unknown {
   if (Array.isArray(value)) return value.map((v) => canonical(v, false));
   if (value && typeof value === 'object') {
+    if (isAnchoredCitation(value as Record<string, unknown>)) {
+      const c = value as { kind: string; ref: string; quote: string };
+      return { kind: c.kind, quote: c.quote, ref: c.ref.replace(/:\d+(-\d+)?$/, '') };
+    }
     const out: Record<string, unknown> = {};
     for (const key of Object.keys(value).sort()) {
       if (top && (REVIEW_KEYS as readonly string[]).includes(key)) continue;

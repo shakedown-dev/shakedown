@@ -1,4 +1,5 @@
 export { envName, PRODUCT, userAgentFor } from '@shakedown-dev/spec';
+export * from './anchors.js';
 export * from './app/detect.js';
 export * from './app/process.js';
 export * from './citations.js';

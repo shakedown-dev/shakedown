@@ -30,5 +30,6 @@ steps:
         source:
           kind: code
           ref: src/store.ts:63-65
+          quote: "if (this.liked(user.id, postId, null)) return { ok: true }; this.db.prepare('INSERT INTO likes (user_id, post_id) VALUES (?, ?)').run(user.id, postId); this.db.prepare('UPDATE posts SET like_count = like_count + 1 WHERE id = ?').run(postId);"
 timeline: []
 status: draft

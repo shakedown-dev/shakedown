@@ -889,3 +889,73 @@ Answers the Phase 4 question on crowd speed (option a).
 Considered: one higher limit for every host (unkind to public staging servers someone else may
 share) and no limit for loopback (a runaway crowd could still overwhelm a dev server and turn a
 logic test into a load test).
+
+## D55. Triage: one severity rubric, plain summaries, advisory notes (2026-12-12)
+
+- **Severity** comes from one function, `ruleSeverity` (core), first match wins: a broken
+  business rule is data-corruption; a guardrail, bot challenge, error, a probe that could not
+  run or a UI change is blocked-workflow; a failed text/value/count check is wrong-value;
+  something shown that should be hidden (`expect visible: false`) is cosmetic; any other failed
+  check on a Script's last step (nothing after it was blocked) is friction; anything else that
+  stopped a Shift is blocked-workflow. Deterministic: facts the Runner has, no AI.
+- **Summary:** every agent record carries `summary`, one or two sentences built from the
+  evidence (who expected what, because of which expectation, what the screen showed, where to
+  look). The terminal, Studio and the PR comment use it.
+- **AI layer:** the triage brief (1.0.0) with `triage_context`, `bisect_invariant` and
+  `submit_triage`, for the user's agent over MCP; `<bin> triage` runs the same brief in built-in
+  mode with an API key (CI uses it when the user adds a key secret). Notes: explanation,
+  likely cause, `duplicateOf`, and a severity adjustment of -1, 0 or +1 with a required reason.
+- **Never flips pass/fail:** notes live in `triage.json` next to `run.json` and never in it.
+  The note schema is strict and has no field for a result; tests check that `run.json` and
+  `junit.xml` stay byte-identical after triage and that `status`, `passed` and similar keys are
+  refused. Every output shows notes as "advisory" beside the rule-based severity, never in
+  place of it.
+
+Considered: storing notes inside `run.json` (one file, but an AI tool would then write the
+file that decides CI) and letting triage pick any severity (a model could talk a data
+corruption down to cosmetic).
+
+## D56. Broken invariants: last steps by default, bisect on request (2026-12-12)
+
+Answers the Phase 4 question on triaging a broken invariant (option a by default, b opt-in).
+
+- Invariant checks in multi-user worlds record the shift clock's `tick`. A broken rule's agent
+  record lists each Role's last three steps up to that tick (crowds folded into their Role),
+  and the terminal prints them under the rule.
+- **Bisect:** `run --bisect`, and the MCP tool `bisect_invariant`, replay the Day's world with
+  the rule's probe after every tick. Probes only read, and the interleaving is scheduled, so the
+  replay is exact and the first tick where the rule fails names the step that broke it.
+  Measured: pharmacy tick 18 (cashier `submit-sale`, 4.0 s), marketplace tick 17 (buyer
+  `checkout`, 3.1 s), social tick 105 (a follower's `like` on the removed reply, 43 s for 50
+  followers plus the UI Roles).
+- Results are cached in `.<slug>/bisect/` by the tool version, the app's git state (HEAD, the
+  diff and untracked files), the Day, its Scripts, the invariants and the project file. Outside
+  git nothing is cached. Results are saved as `bisect.json` next to the Run's `run.json`.
+
+Considered: binary search over ticks (fewer probes, but needs a reset and a replay per probe;
+one replay with a probe per tick is faster on these sizes) and bisecting automatically on
+every broken rule (slow Runs by default).
+
+## D57. Citations anchored to the text they cite (2026-12-12)
+
+- A `path:line` citation (code or docs) may carry `quote`: the cited lines' text, trimmed and
+  joined (at most 400 characters). `submit_day` and `submit_invariant` add it; `validate
+  --fix-citations` adds it to older citations and moves line hints.
+- **Resolving:** the quote and the file are compared without whitespace, semicolons, commas
+  and parentheses, with all quote marks alike: exactly what formatters change. Found at the
+  same lines: ok. Found elsewhere: moved (valid; the nearest match to the hint wins). Not
+  found: broken, and only then do `validate` and CI fail.
+- **Approval:** for a quoted citation the line hint is not part of the review hash (D39), so
+  `--fix-citations` moving hints never unapproves a file. Anchoring an older citation changes
+  the hash; `--fix-citations` keeps an approval that was valid just before, because it only
+  writes what the cited lines say today. This is the one place a command rewrites
+  `approvedHash`; it never approves anything that wasn't approved.
+- `validate` now checks invariant citations too.
+- **Proved:** `packages/core/test/citations-reformat.test.ts` anchors each demo app's
+  citations, reformats the app with Biome under very different settings (indent 4, width 50,
+  double quotes, no semicolons, no trailing commas), and finds every citation again; editing a
+  cited line breaks it.
+
+Considered: a hash of the cited line plus neighbours (compact, but unreadable in review and
+useless once a formatter wraps the line) and re-resolving by a fuzzy diff (could match the
+wrong code silently).

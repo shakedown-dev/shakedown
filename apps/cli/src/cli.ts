@@ -105,8 +105,13 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
     .command('validate')
     .description('check every Role, Day, Script and Invariant file in a folder')
     .argument('[dir]', `folder with ${PRODUCT.name} files`, PRODUCT.specDir)
-    .action(async (dir: string) => {
-      exitCode = await validate(dir, io);
+    .option(
+      '--fix-citations',
+      'move line hints to where the cited text is now, and anchor line-only citations to their text',
+      false,
+    )
+    .action(async (dir: string, options: { fixCitations: boolean }) => {
+      exitCode = await validate(dir, io, options);
     });
 
   // Human review (D39, D40). Recorded with the git user; no MCP tool can do these.

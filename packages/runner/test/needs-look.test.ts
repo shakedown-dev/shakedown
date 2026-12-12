@@ -24,9 +24,7 @@ async function wrongUncitedExpectation(): Promise<string> {
   const dir = await copyDemoSpec();
   const dayFile = join(dir, 'days', 'normal-morning.yaml');
   const day = (await readFile(dayFile, 'utf8')).replace(
-    `        says: 2 boxes at 25.00 cost 50.00; no discount below 10 units
-        value: "50.00"
-        source: { kind: code, ref: "src/pricing.ts:11-15" }`,
+    /        says: 2 boxes at 25\.00 cost 50\.00; no discount below 10 units\n        value: "50\.00"\n        source:\s*\{\s*kind: code,\s*ref: "src\/pricing\.ts:11-15",\s*quote: "(?:[^"\\]|\\.)*",?\s*\}/,
     `        says: 2 boxes at 25.00 cost 55.00 with the service fee
         value: "55.00"`,
   );

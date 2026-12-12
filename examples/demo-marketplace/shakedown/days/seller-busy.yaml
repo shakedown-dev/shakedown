@@ -31,12 +31,14 @@ steps:
         source:
           kind: code
           ref: src/store.ts:153
+          quote: "'INSERT INTO listings (sku, seller_id, title, price_cents, stock) VALUES (?, ?, ?, ?, ?)',"
       - id: soap-stock
         says: The new listing shows its stock
         value: "30"
         source:
           kind: code
           ref: src/store.ts:153
+          quote: "'INSERT INTO listings (sku, seller_id, title, price_cents, stock) VALUES (?, ?, ?, ?, ?)',"
   - id: restock
     role: seller
     description: Sets Clay mug stock to 12; the list shows 12.
@@ -50,5 +52,6 @@ steps:
         source:
           kind: code
           ref: src/store.ts:171
+          quote: this.db.prepare('UPDATE listings SET stock = ? WHERE id = ?').run(stock, id);
 timeline: []
 status: draft

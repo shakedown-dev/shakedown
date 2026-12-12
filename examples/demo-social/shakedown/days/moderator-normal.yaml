@@ -35,11 +35,13 @@ steps:
         source:
           kind: code
           ref: src/store.ts:37
+          quote: "'SELECT replies.*, users.display_name AS author FROM replies JOIN users ON users.id = replies.author_id WHERE post_id = ? AND removed = 0 ORDER BY replies.id',"
       - id: thread-still-0
         says: Removing a reply with no likes leaves the thread at 0
         value: "0"
         source:
           kind: code
           ref: src/store.ts:102-105
+          quote: this.db.prepare('UPDATE replies SET removed = 1, like_count = 0 WHERE id = ?').run(replyId); this.db .prepare('UPDATE posts SET like_count = like_count - ? WHERE id = ?') .run(reply.like_count, reply.post_id);
 timeline: []
 status: draft

@@ -118,7 +118,7 @@ describe('confirm', () => {
     await writeFile(
       file,
       (await readFile(file, 'utf8')).replace(
-        '        source: { kind: code, ref: "src/pricing.ts:11-15" }\n',
+        / {8}source:\s*\{\s*kind: code,\s*ref: "src\/pricing\.ts:11-15",\s*quote: "(?:[^"\\]|\\.)*",?\s*\}\n/,
         '',
       ),
     );

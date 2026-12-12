@@ -7,7 +7,7 @@ roles: [cashier, stock_manager]
 status: approved
 approvedBy: demo-reviewer
 approvedAt: 2026-12-11T09:00:00Z
-approvedHash: 91bf3f8e448991bc
+approvedHash: a208f7b8144e5bbb
 steps:
   - id: cashier-login
     role: cashier
@@ -42,7 +42,12 @@ steps:
       - id: small-sale-total
         says: 2 boxes at 25.00 cost 50.00; no discount below 10 units
         value: "50.00"
-        source: { kind: code, ref: "src/pricing.ts:11-15" }
+        source:
+          {
+            kind: code,
+            ref: "src/pricing.ts:11-15",
+            quote: "/** Price of one sale line, bulk discount included. */ export function lineTotal(unitPriceCents: number, qty: number): number { const gross = unitPriceCents * qty; return gross - bulkDiscount(gross, qty); }",
+          }
   - id: bulk-sale
     role: cashier
     description: Sells 10 boxes of paracetamol to a clinic; the 10% bulk discount applies.
@@ -55,7 +60,12 @@ steps:
       - id: bulk-sale-total
         says: 10 boxes at 25.00 are 250.00, minus the 10% bulk discount from 10 units, so 225.00
         value: "225.00"
-        source: { kind: code, ref: "src/pricing.ts:6-9" }
+        source:
+          {
+            kind: code,
+            ref: "src/pricing.ts:6-9",
+            quote: "/** Discount for buying in bulk: 10% off from 10 units. */ export function bulkDiscount(grossCents: number, qty: number): number { return qty >= BULK_THRESHOLD ? Math.round((grossCents * BULK_DISCOUNT_PERCENT) / 100) : 0; }",
+          }
   - id: check-stock
     role: cashier
     description: Checks the stock screen after the sales.
@@ -67,7 +77,12 @@ steps:
     expectations:
       - id: stock-goes-down
         says: Paracetamol stock goes down by the boxes sold (seeded with 50)
-        source: { kind: code, ref: "src/store.ts:61" }
+        source:
+          {
+            kind: code,
+            ref: "src/store.ts:61",
+            quote: "this.db.prepare('UPDATE products SET on_hand = on_hand - ? WHERE id = ?').run(qty, product.id);",
+          }
   - id: receive-delivery
     role: stock_manager
     description: Receives the weekly vitamin C delivery in full.
@@ -76,8 +91,18 @@ steps:
       - id: receipt-confirmed
         says: The receipt shows as confirmed
         value: confirmed
-        source: { kind: code, ref: "src/store.ts:95" }
+        source:
+          {
+            kind: code,
+            ref: "src/store.ts:95",
+            quote: '.prepare("UPDATE receipts SET received_qty = ?, status = ''confirmed'' WHERE id = ?")',
+          }
       - id: stock-goes-up
         says: Vitamin C stock goes up by the 20 boxes received (seeded with 5), so 25
         value: "25"
-        source: { kind: code, ref: "src/store.ts:98" }
+        source:
+          {
+            kind: code,
+            ref: "src/store.ts:98",
+            quote: .prepare('UPDATE products SET on_hand = on_hand + ? WHERE id = ?'),
+          }

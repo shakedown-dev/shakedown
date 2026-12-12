@@ -30,6 +30,7 @@ steps:
         source:
           kind: code
           ref: src/store.ts:63
+          quote: "if (this.liked(user.id, postId, null)) return { ok: true };"
   - id: like-sage-reply
     role: follower
     description: Each follower likes the sage-green reply.

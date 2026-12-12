@@ -35,11 +35,13 @@ steps:
         source:
           kind: code
           ref: src/store.ts:37
+          quote: "'SELECT replies.*, users.display_name AS author FROM replies JOIN users ON users.id = replies.author_id WHERE post_id = ? AND removed = 0 ORDER BY replies.id',"
       - id: second-gone
         says: The second removed reply is not shown
         value: 0
         source:
           kind: code
           ref: src/store.ts:37
+          quote: "'SELECT replies.*, users.display_name AS author FROM replies JOIN users ON users.id = replies.author_id WHERE post_id = ? AND removed = 0 ORDER BY replies.id',"
 timeline: []
 status: draft

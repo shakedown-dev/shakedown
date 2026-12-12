@@ -22,11 +22,27 @@ const CITATION_REF: Record<CitationKind, { re: RegExp; shape: string }> = {
 };
 
 export const Citation = z
-  .strictObject({ kind: CitationKind, ref: z.string().min(1) })
+  .strictObject({
+    kind: CitationKind,
+    ref: z.string().min(1),
+    /**
+     * The cited text itself (D57), for `path:line` citations. It anchors the citation to
+     * content: when the lines move (a reformat, an edit above), the citation is found again by
+     * its text and the line number is only a hint. Filled in by `submit_day` and
+     * `validate --fix-citations`.
+     */
+    quote: z.string().min(1).max(400).optional(),
+  })
   .superRefine((c, ctx) => {
     const want = CITATION_REF[c.kind];
     if (!want.re.test(c.ref))
       ctx.addIssue({ code: 'custom', path: ['ref'], message: `must look like ${want.shape}` });
+    if (c.quote !== undefined && !/:\d+(-\d+)?$/.test(c.ref))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['quote'],
+        message: 'only a path:line citation can carry a quote',
+      });
   });
 export type Citation = z.infer<typeof Citation>;
 

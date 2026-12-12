@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { checkDayCitations, loadProject, recordingCheckIds } from '@shakedown-dev/core';
+import { dirname, relative, resolve } from 'node:path';
+import { fixCitations, loadProject, recordingCheckIds, reviewCitations } from '@shakedown-dev/core';
 import { rolePackRuleIds } from '@shakedown-dev/rolepacks';
 import { expectationState, formatIssue, PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
@@ -8,7 +8,11 @@ import type { Io } from '../io.js';
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Validates every spec file in a folder. Returns the process exit code. */
-export async function validate(dir: string, io: Io): Promise<number> {
+export async function validate(
+  dir: string,
+  io: Io,
+  options: { fixCitations?: boolean } = {},
+): Promise<number> {
   const root = resolve(io.cwd, dir);
   try {
     if (!(await stat(root)).isDirectory()) {
@@ -20,7 +24,7 @@ export async function validate(dir: string, io: Io): Promise<number> {
     return 2;
   }
 
-  const project = await loadProject(root);
+  let project = await loadProject(root);
   if (project.issues.length > 0) {
     for (const issue of project.issues) io.err(formatIssue(issue));
     io.err('');
@@ -34,17 +38,28 @@ export async function validate(dir: string, io: Io): Promise<number> {
     rolepackRules: rolePackRuleIds(),
     recordingChecks: recordingCheckIds(project),
   };
-  const cited: string[] = [];
-  for (const [id, day] of project.days) {
-    for (const p of await checkDayCitations(day, citations))
-      cited.push(`${project.dayFiles.get(id) ?? id}  ${p}`);
+  const show = (f: string) => relative(io.cwd, f).replaceAll('\\', '/');
+  if (options.fixCitations) {
+    const changes = await fixCitations(project, citations);
+    for (const c of changes) io.out(`  fixed ${show(c.file)}  ${c.owner}: ${c.change}`);
+    io.out(
+      changes.length
+        ? `✓ ${plural(changes.length, 'citation')} updated`
+        : '✓ citations already current',
+    );
+    project = await loadProject(root);
   }
-  if (cited.length) {
-    for (const c of cited) io.err(c);
+  // Citations are anchored to the text they cite (D57): moved text is fine, gone text is not.
+  const entries = await reviewCitations(project, citations);
+  const broken = entries.filter((e) => e.state === 'broken');
+  if (broken.length) {
+    for (const e of broken) io.err(`${show(e.file)}  ${e.owner}: ${e.problem}`);
     io.err('');
-    io.err(`✗ ${plural(cited.length, 'citation')} point at nothing in ${dirname(root)}`);
+    io.err(`✗ ${plural(broken.length, 'citation')} point at nothing in ${dirname(root)}`);
     return 1;
   }
+  const moved = entries.filter((e) => e.state === 'moved');
+  const unanchored = entries.filter((e) => e.state === 'unanchored');
 
   const parts = [
     project.config ? '1 Project' : undefined,
@@ -55,6 +70,16 @@ export async function validate(dir: string, io: Io): Promise<number> {
     project.recordings.size ? plural(project.recordings.size, 'Recording') : undefined,
   ].filter(Boolean);
   io.out(`✓ ${dir} is valid (${parts.join(', ')})`);
+  if (moved.length) {
+    io.out(
+      `  ${plural(moved.length, 'citation')} found at new lines (the cited text moved; still valid). Update the line hints: ${PRODUCT.bin} validate ${dir} --fix-citations`,
+    );
+    for (const e of moved) io.out(`    ${e.owner}: ${e.citation.ref} → ${e.ref}`);
+  }
+  if (unanchored.length)
+    io.out(
+      `  ${plural(unanchored.length, 'citation')} cite a line number only; anchor them to their text so a reformat can't break them: ${PRODUCT.bin} validate ${dir} --fix-citations`,
+    );
 
   if (!project.config) {
     io.out(`  note: no Project file (kind: Project) found; \`${PRODUCT.bin} run\` will need one.`);
