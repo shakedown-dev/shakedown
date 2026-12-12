@@ -166,7 +166,8 @@ describe('AnthropicProvider', () => {
       cache_control: { type: 'ephemeral' },
     });
     expect(
-      (sent?.messages as Array<{ content: Array<Record<string, unknown>> }>)[0]?.content[0],
+      (sent as { messages: Array<{ content: Array<Record<string, unknown>> }> }).messages[0]
+        ?.content[0],
     ).toMatchObject({
       type: 'tool_result',
       tool_use_id: 'x',

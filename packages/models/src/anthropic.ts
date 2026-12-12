@@ -118,7 +118,8 @@ function toParam(m: ModelRequest['messages'][number]): Anthropic.Beta.BetaMessag
               })),
             ],
           };
-        case 'opaque':
+        default:
+          // opaque: whatever the provider sent, back unchanged
           return b.data as Anthropic.Beta.BetaContentBlockParam;
       }
     }),
