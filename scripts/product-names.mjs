@@ -27,7 +27,7 @@ export function currentNames(root) {
   return { name: get('NAME'), slug: get('SLUG'), scope: get('SCOPE'), org: get('ORG') };
 }
 
-const SCAN_DIRS = ['apps', 'packages', 'scripts', 'bench', 'integrations'];
+const SCAN_DIRS = ['apps', 'packages', 'scripts', 'bench', 'integrations', 'packaging'];
 const SKIP = /(^|[\\/])(node_modules|dist|\.out|\.turbo|coverage|schema)([\\/]|$)/;
 const ALLOWED_FILES = new Set([
   'packages/spec/src/product.ts',

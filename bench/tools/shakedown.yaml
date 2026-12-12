@@ -1,0 +1,8 @@
+id: shakedown
+description: Shakedown over MCP (agent-hosted). The app copy includes its spec files.
+needsSpecFiles: true
+mcpServers:
+  shakedown: { command: node, args: ["{REPO_ROOT}/apps/cli/dist/bin.js", "mcp"] }
+allowedTools: ["mcp__shakedown__*"]
+append: >-
+  Use the shakedown MCP tools (run_affected, run_scripts, report, screen_*) for this task.

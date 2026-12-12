@@ -172,3 +172,33 @@ describe('diff parsing', () => {
     ]);
   });
 });
+
+describe('Days without routes', () => {
+  it('are included when a change reaches any route (demo-pharmacy lists no routes)', async () => {
+    const PHARMACY = fileURLToPath(new URL('../../../examples/demo-pharmacy', import.meta.url));
+    const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-select-`));
+    await cp(PHARMACY, repo, {
+      recursive: true,
+      filter: (src) =>
+        !/node_modules|[\\/]dist$|\.turbo|[\\/]eval$/.test(src) &&
+        basename(src) !== PRODUCT.stateDir,
+    });
+    git(repo, 'init', '-q');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'base');
+    const pricing = join(repo, 'src', 'pricing.ts');
+    await writeFile(
+      pricing,
+      (await readFile(pricing, 'utf8')).replace('BULK_THRESHOLD = 10', 'BULK_THRESHOLD = 12'),
+    );
+    const project = await loadProject(join(repo, PRODUCT.specDir));
+    const sel = await selectAffected({
+      repoRoot: repo,
+      project,
+      changes: await changedFiles({ repoRoot: repo }),
+    });
+    expect(sel.unsure).toEqual([]);
+    expect(sel.days.map((d) => d.id).sort()).toEqual(['busy-evening', 'normal-morning']);
+    expect(sel.days[1]?.reasons.join(' ')).toContain('BULK_THRESHOLD');
+  });
+});

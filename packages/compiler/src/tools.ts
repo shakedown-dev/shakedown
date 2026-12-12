@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defineTool, fail, lineDiff, loadProject, ok } from '@shakedown-dev/core';
-import { RunSetupError, verifyRuns } from '@shakedown-dev/runner';
+import { RunSetupError, verifyRuns, warmDriver } from '@shakedown-dev/runner';
 import { type Brief, Id, PRODUCT, Script, stripReview } from '@shakedown-dev/spec';
 import { isMap, parse, parseDocument, stringify } from 'yaml';
 import { z } from 'zod';
@@ -196,6 +196,7 @@ export const submitScriptTool = defineTool({
           verificationCacheFile: join(ctx.stateDir, 'verification.json'),
           // A newly compiled Script's passing walk is the baseline healing compares with (D43).
           baselines: { dir: join(ctx.stateDir, 'baselines'), write: 'always' },
+          driver: await warmDriver(ctx),
         },
         input.runs,
       );

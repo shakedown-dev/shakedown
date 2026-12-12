@@ -42,7 +42,7 @@ export interface SelectInput {
   /** The app's repository root (paths in the diff are relative to it). */
   repoRoot: string;
   project: LoadedProject;
-  /** Optional: improves route lookup (handler file:line). */
+  /** Default: the project's own Product Map. Improves route lookup (handler file:line). */
   productMap?: ProductMap;
   changes: ChangedFile[];
 }
@@ -161,7 +161,7 @@ export async function selectAffected(input: SelectInput): Promise<Selection> {
   };
 
   const knownRoutes: Array<{ method?: string | undefined; path: string; source?: string }> = (
-    input.productMap?.routes ?? []
+    (input.productMap ?? project.productMap)?.routes ?? []
   ).map((r) => ({ method: r.method, path: r.path, ...(r.source ? { source: r.source } : {}) }));
   // Routes named only by Days (no Product Map): find their registration in the code.
   for (const d of days)
@@ -458,6 +458,13 @@ export async function selectAffected(input: SelectInput): Promise<Selection> {
           pickScript(sc.id, `${why} (step "${step.id}" opens it)`);
   }
 
+  // Days that list no routes can't be ruled out once a change reaches any route.
+  if (affectedRoutes.size) {
+    const [first] = affectedRoutes.values();
+    for (const d of days)
+      if (d.steps.every((s) => s.routes.length === 0))
+        pickDay(d.id, `${first}; the Day lists no routes, so it can't be ruled out`);
+  }
   // A Script picked on its own (e.g. an element it uses changed) brings its Day along.
   for (const [id, reasons] of [...scriptReasons]) {
     const day = scripts.find((s) => s.id === id)?.day;

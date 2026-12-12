@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import {
   type Clock,
@@ -49,6 +49,7 @@ import {
   type ScreenshotPolicy,
   type Script,
   type ScriptStep,
+  type Target,
 } from '@shakedown-dev/spec';
 import { RunSetupError } from './errors.js';
 import { safeName, wantsScreenshot, wantsStepEvidence, wantsTrace } from './evidence.js';
@@ -86,6 +87,66 @@ export interface RunnerOptions {
    * for Scripts that have none yet; `always` rewrites them (after a Script changes).
    */
   baselines?: { dir: string; write: 'missing' | 'always' | 'never' };
+  /**
+   * A driver that is already running (a warm browser), reused across Runs by long-lived callers
+   * such as the MCP server. The Runner does not close it. Every Shift still gets a fresh,
+   * isolated session (D45).
+   */
+  driver?: Driver;
+}
+
+interface Baseline {
+  location: string;
+  tree: UiNode;
+}
+
+async function readBaseline(path: string): Promise<Baseline | undefined> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8')) as Baseline;
+  } catch {
+    return undefined;
+  }
+}
+
+function* nodes(n: UiNode): Generator<UiNode> {
+  yield n;
+  for (const c of n.children ?? []) yield* nodes(c);
+}
+
+/** The node a target pointed at in a saved tree. */
+function findTarget(tree: UiNode, target: Target): UiNode | undefined {
+  for (const n of nodes(tree)) {
+    if (
+      'testid' in target
+        ? n.testid === target.testid
+        : n.role === target.role && n.name === target.name
+    )
+      return n;
+  }
+  return undefined;
+}
+
+const norm = (s: string | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Is the old element still on screen under another identity? */
+function hasLookalike(tree: UiNode, was: UiNode, target: Target): boolean {
+  for (const n of nodes(tree)) {
+    if ('testid' in target) {
+      if (
+        n.testid !== target.testid &&
+        n.role === was.role &&
+        was.name &&
+        norm(n.name) === norm(was.name)
+      )
+        return true;
+    } else if (
+      (was.testid && n.testid === was.testid) ||
+      (n.role === was.role && norm(n.name) === norm(was.name) && n.name !== was.name)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Where a Script's baseline trees live. */
@@ -311,10 +372,12 @@ export async function runScripts(
   events.emit('run:start', { runId, scripts: shifts.map((s) => s.script.id), startedAt });
 
   // Every Script names a driver; only web exists today, so one driver serves the Run.
-  const driver = await createDriver('web', {
-    headless: run.headless,
-    ...(options.launch ? { launch: options.launch } : {}),
-  });
+  const driver =
+    options.driver ??
+    (await createDriver('web', {
+      headless: run.headless,
+      ...(options.launch ? { launch: options.launch } : {}),
+    }));
   const results: ShiftResult[] = [];
   const findings: Finding[] = [];
   const needsLook: NeedsLook[] = [];
@@ -348,7 +411,7 @@ export async function runScripts(
       needsLook.push(...r.needsLook);
     }
   } finally {
-    await driver.close();
+    if (!options.driver) await driver.close();
   }
 
   const result: RunResult = {
@@ -576,9 +639,16 @@ async function runShift(
       (step.action !== 'expect' || outcome.actual === undefined || step.visible === true)
     ) {
       const count = await session.read(target, 'count').catch(() => undefined);
-      if (count === 0) {
-        drift = true;
-        kind = 'drift';
+      if (count === 0 && baseDir) {
+        // Drift needs evidence of a rename or move: the last passing run had the element, and
+        // the screen now shows one that looks the same (same role and accessible name). An
+        // element that is simply missing is a Finding: the app may have broken.
+        const before = await readBaseline(join(baseDir, baselineFile(index, step.id)));
+        const was = before ? findTarget(before.tree, target) : undefined;
+        if (was && hasLookalike(await session.tree(), was, target)) {
+          drift = true;
+          kind = 'drift';
+        }
       }
     }
 

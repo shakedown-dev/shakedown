@@ -1,0 +1,6 @@
+calls:
+  - { tool: run_affected }
+answer: >-
+  run_affected picked buyer-normal and buyer-busy (the shipping fee feeds the cart). Below the
+  threshold the cart now shows shipping 5.99 and a total of 38.99, so buyer-normal's expectation
+  of 4.99 (citing the old fee) is out of date; above 50.00 shipping is still free.

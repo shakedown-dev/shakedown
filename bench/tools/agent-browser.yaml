@@ -1,0 +1,9 @@
+id: agent-browser
+description: Vercel's agent-browser CLI, driven through the shell.
+needsSpecFiles: false
+setup: npm install -g agent-browser && agent-browser install
+mcpServers: {}
+allowedTools: ["Bash(agent-browser:*)"]
+append: >-
+  Use the agent-browser CLI through Bash (agent-browser open <url>, agent-browser snapshot,
+  agent-browser click <ref>, agent-browser fill <ref> <text>; run agent-browser --help first).

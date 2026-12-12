@@ -1,3 +1,5 @@
+import { loadProject } from '@shakedown-dev/core';
+import { createDriver } from '@shakedown-dev/drivers';
 import type { RunResult } from '@shakedown-dev/report';
 import { type RunnerOptions, runScripts } from './run.js';
 
@@ -45,16 +47,29 @@ export async function verifyRuns(
   const differences: VerifyDifference[] = [];
   let baseline: RunResult | undefined;
   let first: string[] = [];
-  for (let n = 1; n <= times; n++) {
-    const { result, runDir } = await runScripts(options);
-    runs.push({ runId: result.runId, runDir, status: result.status });
-    onRun?.(n, result);
-    if (!baseline) {
-      baseline = result;
-      first = signature(result);
-    } else {
-      differences.push(...compareSignatures(first, signature(result), n));
+  // One warm browser for all N runs (D45); each Shift still gets a fresh, isolated session.
+  const own = options.driver
+    ? undefined
+    : await createDriver('web', {
+        headless:
+          options.headless ?? (await loadProject(options.projectDir)).config?.run.headless ?? true,
+        ...(options.launch ? { launch: options.launch } : {}),
+      });
+  const runOptions = own ? { ...options, driver: own } : options;
+  try {
+    for (let n = 1; n <= times; n++) {
+      const { result, runDir } = await runScripts(runOptions);
+      runs.push({ runId: result.runId, runDir, status: result.status });
+      onRun?.(n, result);
+      if (!baseline) {
+        baseline = result;
+        first = signature(result);
+      } else {
+        differences.push(...compareSignatures(first, signature(result), n));
+      }
     }
+  } finally {
+    await own?.close();
   }
   return { stable: differences.length === 0, runs, differences, baseline: baseline as RunResult };
 }

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { isSkippedPath } from '@shakedown-dev/core';
 
 const run = promisify(execFile);
 
@@ -87,10 +88,12 @@ export async function changedFiles(options: DiffOptions): Promise<ChangedFile[]>
     '--',
     '.',
   ]);
-  const files = parseUnifiedDiff(diff);
+  const files = parseUnifiedDiff(diff).filter((f) => !isSkippedPath(f.path));
   const untracked = (await git(repoRoot, ['ls-files', '--others', '--exclude-standard']))
     .split('\n')
-    .filter(Boolean);
+    .filter(Boolean)
+    // Dependencies, builds and run state are never part of a change, even when not ignored.
+    .filter((p) => !isSkippedPath(p));
   for (const path of untracked) {
     const text = await readFile(join(repoRoot, path), 'utf8').catch(() => '');
     const lines = text.split('\n');

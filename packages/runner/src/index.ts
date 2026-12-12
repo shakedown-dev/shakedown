@@ -7,3 +7,4 @@ export * from './run.js';
 export * from './steps.js';
 export * from './trace-redact.js';
 export * from './verify.js';
+export * from './warm.js';

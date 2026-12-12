@@ -21,6 +21,7 @@ import {
   runScripts,
   summarize,
   verifyRuns,
+  warmDriver,
 } from '@shakedown-dev/runner';
 import { affectedScripts } from '@shakedown-dev/select';
 import { Id, PRODUCT, parseSpec, RunMode } from '@shakedown-dev/spec';
@@ -366,6 +367,7 @@ export const runScriptsTool = defineTool({
       outDir: join(ctx.stateDir, 'runs'),
       verificationCacheFile: join(ctx.stateDir, 'verification.json'),
       baselines: { dir: join(ctx.stateDir, 'baselines'), write: 'missing' as const },
+      driver: await warmDriver(ctx),
     };
     try {
       if (input.verify) {
@@ -428,6 +430,7 @@ export const runAffectedTool = defineTool({
         outDir: join(ctx.stateDir, 'runs'),
         verificationCacheFile: join(ctx.stateDir, 'verification.json'),
         baselines: { dir: join(ctx.stateDir, 'baselines'), write: 'missing' },
+        driver: await warmDriver(ctx),
       });
       return ok(
         `${picked.explanation}\n\n${await agentSummary(result, runDir, ctx, input.format)}`,

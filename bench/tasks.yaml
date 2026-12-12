@@ -1,0 +1,27 @@
+# Fixed tasks on the demo apps. Each task is one prompt to the host agent, run once per tool.
+# `success` is checked on the agent's final answer (case-insensitive regex, all must match).
+# `patch` (optional) is applied to a fresh git copy of the app before the agent starts, so a
+# change exists for change-aware tools to find.
+tasks:
+  - id: market-last-stock
+    app: demo-marketplace
+    prompt: >-
+      The marketplace app runs at {BASE_URL}. As the seeded buyer (buyer1 / demo-buyer), can a
+      buyer put all 3 remaining Clay mugs in the cart? Check it in the running app and answer
+      yes or no, with what the app showed.
+    success: ['\bno\b', "only 3 left|not enough stock"]
+  - id: pharmacy-bulk-total
+    app: demo-pharmacy
+    prompt: >-
+      The pharmacy app runs at {BASE_URL}. As the seeded cashier (cashier1 / demo-cashier), sell
+      10 boxes of Paracetamol 500mg. Is the total right? 10 boxes are 250.00 and the 10% bulk
+      discount applies from 10 units. Answer with the total the app showed and whether it is right.
+    success: ['200\.00', '\b(wrong|not right|incorrect|should be 225)']
+  - id: market-verify-change
+    app: demo-marketplace
+    patch: { file: src/pricing.ts, from: "SHIPPING_CENTS = 499", to: "SHIPPING_CENTS = 599" }
+    prompt: >-
+      I just raised the flat shipping fee (see git diff). The app runs at {BASE_URL}. Check that
+      a buyer (buyer1 / demo-buyer) still sees correct cart totals below and above the
+      free-shipping threshold, and tell me what you found.
+    success: ['5\.99', '38\.99|free']

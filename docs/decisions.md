@@ -630,3 +630,38 @@ of date, so the agent updates it as a draft and requests approval instead of sil
 checks. Verified with Claude Code 2.1.346 (validate, local install, skill and server inventory,
 MCP handshake, `claude mcp add` connected); Codex, Cursor and Antigravity have written steps in
 `integrations/README.md`.
+
+## D45. Speed and the publish-time CLI bundle (2026-12-12)
+
+- **Speed budget met** without parallel Shifts (option 3a): `run --affected` after a one-line
+  change takes 10.1 s on demo-marketplace (2 Scripts) and 8.5 s on demo-pharmacy (3 Scripts),
+  end to end from a cold CLI. Change-aware selection is the main saving; "skip unchanged Shifts"
+  is the same thing.
+- **Warm browser:** a Runner option `driver` reuses a running browser; `verifyRuns` launches one
+  for all N runs, and the MCP server keeps one per agent session (`warmDriver`) for
+  `run_scripts`, `run_affected`, `submit_script` and `submit_script_patch`. Every Shift still
+  gets a fresh, isolated context. Repeated `run_affected` calls drop from 8.8 s to 6.2 s on the
+  marketplace.
+- **Bundle (exception to D13, publish time only):** `pnpm bundle-cli` builds
+  `packaging/cli-bundle/out` with esbuild 0.28.2 (already in the lockfile through Vite; now a
+  root dev dependency): one ESM file for the CLI and every workspace package (798 modules,
+  1.6 MB, 421 KiB packed), role packs as data next to it, Playwright as the only dependency
+  (it ships browsers). The generated package stays `private: true` so it can't be published by
+  accident. The workspace packages stay unbundled for people building on top.
+- **Measured** (`pnpm measure-cli`, empty npm cache, both download Playwright): `npx` from the
+  local tarball to first output 7.3 s for the bundle against 19.5 s for the 22 separate packages;
+  a second `npx` 1.1 s against 2.4 s; node_modules 20 MB / 204 files against 58.8 MB / 9,741.
+
+Considered: Rolldown through Vite 8 (no new direct dependency, less proven for Node CLIs) and
+parallel single-role Shifts (needs an isolated reset per worker; not needed for the budget).
+
+## D46. Benchmark harness v1 (2026-12-12)
+
+`bench/` runs fixed tasks on the demo apps against a pluggable list of tools (Shakedown, Playwright
+MCP, agent-browser to start). Real runs drive the user's own `claude -p` with one fixed model and
+record what Claude Code reports: tokens (input, output, cache), cost, turns, time, and success
+against per-task rules on the final answer. Each run gets a fresh git copy of the app and a fresh
+server; tasks with a patch run the patched app from source. Shakedown's side also runs without a
+model from recorded sessions (`--replay`), reporting its tool output size and time, so CI can
+watch for regressions. The harness never handles credentials: real runs use whatever the user's
+CLI is logged in with, on their machine.

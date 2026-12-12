@@ -1,0 +1,7 @@
+id: playwright-mcp
+description: Microsoft's Playwright MCP server (browser tools over MCP).
+needsSpecFiles: false
+mcpServers:
+  playwright: { command: npx, args: ["-y", "@playwright/mcp@latest", "--headless"] }
+allowedTools: ["mcp__playwright__*"]
+append: Use the playwright MCP tools to drive the browser.

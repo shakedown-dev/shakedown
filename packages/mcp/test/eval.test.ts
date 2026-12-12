@@ -132,6 +132,9 @@ for (const app of APPS) {
         expect(exps.filter((e) => !e.source)).toEqual([]);
         expect(run.needsLook).toEqual([]);
         expect(run.findings.map((f) => f.stepId)).toContain(key.bug.step);
+        // A planted bug is about the app, never "the UI changed" (D43), even when its symptom
+        // is a missing element.
+        expect(run.findings.find((f) => f.stepId === key.bug.step)?.kind).not.toBe('drift');
         for (const shift of run.shifts) {
           if (shift.script === key.bug.script) {
             const failed = shift.steps.find((s) => s.status === 'failed');

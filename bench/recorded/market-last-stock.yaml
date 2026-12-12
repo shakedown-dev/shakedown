@@ -1,0 +1,17 @@
+# What an agent does with Shakedown for this task, recorded (no model). ${BASE_URL} is replaced.
+calls:
+  - { tool: run_scripts, args: { scripts: [buyer-busy] } }
+  - { tool: screen_open, args: { name: buyer, path: /login } }
+  - tool: screen_act
+    args:
+      name: buyer
+      actions:
+        - { action: fill, target: { testid: login-username }, value: buyer1 }
+        - { action: fill, target: { testid: login-password }, value: demo-buyer }
+        - { action: click, target: { testid: login-submit } }
+        - { action: fill, target: { testid: qty-MUG-CLAY }, value: "3" }
+        - { action: click, target: { testid: add-MUG-CLAY } }
+  - { tool: screen_query, args: { name: buyer, testid: error-message } }
+answer: >-
+  No. Adding all 3 remaining Clay mugs is refused with "Not enough stock. Only 3 left." Shakedown
+  reports it as a Finding on buyer-busy step three-mugs (the seed has 3 in stock, src/db.ts:83).

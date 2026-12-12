@@ -24,12 +24,15 @@
     "shakedown": "node apps/cli/dist/bin.js",
     "changeset": "changeset",
     "rename-product": "node scripts/rename-product.mjs",
-    "check-names": "node scripts/product-names.mjs"
+    "check-names": "node scripts/product-names.mjs",
+    "bundle-cli": "node packaging/cli-bundle/build.mjs",
+    "measure-cli": "node packaging/cli-bundle/measure.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@changesets/cli": "3.1.0",
     "@types/node": "^24.19.5",
+    "esbuild": "0.28.2",
     "turbo": "2.11.14",
     "typescript": "7.0.2",
     "vite": "^8.4.2",

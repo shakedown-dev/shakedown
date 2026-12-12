@@ -1,0 +1,5 @@
+calls:
+  - { tool: run_scripts, args: { scripts: [cashier-bulk-sale] } }
+answer: >-
+  The app shows a total of 200.00, which is wrong: 10 x 25.00 = 250.00 minus the 10% bulk
+  discount is 225.00 (src/pricing.ts:6-9). Shakedown reports it as a wrong-value Finding.

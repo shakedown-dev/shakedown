@@ -2,7 +2,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { defineTool, fail, lineDiff, loadProject, ok, type ToolContext } from '@shakedown-dev/core';
 import type { RunResult } from '@shakedown-dev/report';
-import { RunSetupError, verifyRuns } from '@shakedown-dev/runner';
+import { RunSetupError, verifyRuns, warmDriver } from '@shakedown-dev/runner';
 import { Id, PRODUCT, Script, stripReview } from '@shakedown-dev/spec';
 import { parse, stringify } from 'yaml';
 import { z } from 'zod';
@@ -105,6 +105,7 @@ export const submitScriptPatchTool = defineTool({
           outDir: join(ctx.stateDir, 'runs'),
           verificationCacheFile: join(ctx.stateDir, 'verification.json'),
           baselines: { dir: baselineRoot(ctx), write: 'always' },
+          driver: await warmDriver(ctx),
         },
         Math.max(input.runs, 2),
       );
