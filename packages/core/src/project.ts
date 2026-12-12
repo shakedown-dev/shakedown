@@ -3,6 +3,7 @@ import {
   documentsOf,
   type Invariant,
   loadSpecProject,
+  type ProductMap,
   type ProjectConfig,
   type Role,
   type Script,
@@ -22,6 +23,7 @@ export interface LoadedProject {
   root: string;
   config: ProjectConfig | undefined;
   configFile: string | undefined;
+  productMap: ProductMap | undefined;
   roles: Map<string, Role>;
   /** Days by id. A stale approval is already turned back into `draft` here (D39). */
   days: Map<string, Day>;
@@ -73,6 +75,7 @@ export async function loadProject(root: string): Promise<LoadedProject> {
     root,
     config: config?.value,
     configFile: config?.file,
+    productMap: documentsOf(project, 'ProductMap')[0]?.value,
     roles: new Map(documentsOf(project, 'Role').map((d) => [d.value.id, d.value])),
     days: new Map(days.map((d) => [d.value.id, d.value])),
     dayFiles: new Map(days.map((d) => [d.value.id, d.file])),

@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import {
   AppProcess,
   checkTarget,
@@ -14,7 +14,7 @@ import {
 } from '@shakedown-dev/core';
 import { PRODUCT_MAP_FILE } from '@shakedown-dev/discovery';
 import { writePlaywrightExport } from '@shakedown-dev/export';
-import type { RunResult } from '@shakedown-dev/report';
+import { formatAgentReport, type RunResult, toAgentReport } from '@shakedown-dev/report';
 import {
   RunSetupError,
   resetState,
@@ -22,6 +22,7 @@ import {
   summarize,
   verifyRuns,
 } from '@shakedown-dev/runner';
+import { affectedScripts } from '@shakedown-dev/select';
 import { Id, PRODUCT, parseSpec, RunMode } from '@shakedown-dev/spec';
 import { stringify } from 'yaml';
 import { z } from 'zod';
@@ -321,6 +322,30 @@ function captureSummary(result: RunResult, runDir: string, cwd: string): string 
   return lines.join('\n');
 }
 
+/** Run output for the agent (D42): compact records per Finding and "Needs a look" item. */
+async function agentSummary(
+  result: RunResult,
+  runDir: string,
+  ctx: ToolContext,
+  format: 'agent' | 'human',
+): Promise<string> {
+  if (format === 'human') return captureSummary(result, runDir, ctx.repoRoot);
+  const project = await loadProject(ctx.specDir);
+  return formatAgentReport(
+    toAgentReport(result, {
+      project,
+      runDir,
+      cwd: ctx.repoRoot,
+      specDir: relative(ctx.repoRoot, ctx.specDir).replaceAll('\\', '/') || '.',
+    }),
+  );
+}
+
+const Format = z
+  .enum(['agent', 'human'])
+  .default('agent')
+  .describe('agent: compact records per Finding (default); human: the terminal summary');
+
 export const runScriptsTool = defineTool({
   name: 'run_scripts',
   title: 'Run Scripts',
@@ -331,6 +356,7 @@ export const runScriptsTool = defineTool({
     scripts: z.array(Id).default([]),
     mode: RunMode.default('draft'),
     verify: z.number().int().min(2).max(20).optional(),
+    format: Format,
   }),
   async run(input, ctx) {
     const options = {
@@ -339,6 +365,7 @@ export const runScriptsTool = defineTool({
       mode: input.mode,
       outDir: join(ctx.stateDir, 'runs'),
       verificationCacheFile: join(ctx.stateDir, 'verification.json'),
+      baselines: { dir: join(ctx.stateDir, 'baselines'), write: 'missing' as const },
     };
     try {
       if (input.verify) {
@@ -350,12 +377,61 @@ export const runScriptsTool = defineTool({
               .map((d) => `  run ${d.run}: expected "${d.expected}", got "${d.actual}"`)
               .join('\n')}`;
         return {
-          text: `${head}\n\n${captureSummary(v.baseline, v.runs[0]?.runDir ?? '', ctx.repoRoot)}`,
+          text: `${head}\n\n${await agentSummary(v.baseline, v.runs[0]?.runDir ?? '', ctx, input.format)}`,
           ...(v.stable ? {} : { isError: true }),
         };
       }
       const { result, runDir } = await runScripts(options);
-      return ok(captureSummary(result, runDir, ctx.repoRoot));
+      return ok(await agentSummary(result, runDir, ctx, input.format));
+    } catch (e) {
+      if (e instanceof RunSetupError) return fail(e.message);
+      throw e;
+    }
+  },
+});
+
+export const runAffectedTool = defineTool({
+  name: 'run_affected',
+  title: 'Run what the change affects',
+  description:
+    'After you change the app: works out from git (working tree vs HEAD, or vs base) which Days and Scripts the change can affect, says why, and runs only those (no AI). Returns Findings and "Needs a look" items in a compact form.',
+  phase: 'run',
+  input: z.strictObject({
+    base: z
+      .string()
+      .min(1)
+      .optional()
+      .describe('git ref to compare with, e.g. main (default HEAD)'),
+    mode: RunMode.default('draft'),
+    format: Format,
+  }),
+  async run(input, ctx) {
+    const project = await loadProject(ctx.specDir);
+    if (project.issues.length)
+      return fail(`Some ${PRODUCT.name} files are invalid; fix them first (validate_yaml).`);
+    let picked: Awaited<ReturnType<typeof affectedScripts>>;
+    try {
+      picked = await affectedScripts({
+        project,
+        repoRoot: ctx.repoRoot,
+        ...(input.base ? { base: input.base } : {}),
+      });
+    } catch (e) {
+      return fail(`Can't read the change from git: ${(e as Error).message.split('\n')[0]}`);
+    }
+    if (!picked.scripts.length) return ok(picked.explanation);
+    try {
+      const { result, runDir } = await runScripts({
+        projectDir: ctx.specDir,
+        scripts: picked.scripts,
+        mode: input.mode,
+        outDir: join(ctx.stateDir, 'runs'),
+        verificationCacheFile: join(ctx.stateDir, 'verification.json'),
+        baselines: { dir: join(ctx.stateDir, 'baselines'), write: 'missing' },
+      });
+      return ok(
+        `${picked.explanation}\n\n${await agentSummary(result, runDir, ctx, input.format)}`,
+      );
     } catch (e) {
       if (e instanceof RunSetupError) return fail(e.message);
       throw e;
@@ -378,20 +454,14 @@ export const reportTool = defineTool({
   name: 'report',
   title: 'Latest report',
   description:
-    'Summary of the latest Run: per Shift pass/fail, Findings with their failed check and evidence files.',
+    'The latest Run: per Finding and "Needs a look" item, what happened, expected vs actual with its source, the step, where to look and a repro command.',
   phase: 'report',
   readOnly: true,
-  input: z.strictObject({}),
-  async run(_input, ctx) {
+  input: z.strictObject({ format: Format }),
+  async run(input, ctx) {
     const last = await latestRun(ctx);
     if (!last) return fail('No Runs yet. Call run_scripts first.');
-    const lines = [captureSummary(last.result, last.dir, ctx.repoRoot)];
-    if (last.result.findings.length) {
-      lines.push('', `Findings (${last.result.findings.length}):`);
-      for (const f of last.result.findings)
-        lines.push(`  [${f.severity}] ${f.title}\n    ${f.message}`);
-    }
-    return ok(lines.join('\n'));
+    return ok(await agentSummary(last.result, last.dir, ctx, input.format));
   },
 });
 
@@ -427,6 +497,7 @@ export const PROJECT_TOOLS = [
   appStopTool,
   validateYamlTool,
   runScriptsTool,
+  runAffectedTool,
   reportTool,
   exportPlaywrightTool,
 ];

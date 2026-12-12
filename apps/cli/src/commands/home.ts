@@ -164,6 +164,7 @@ export async function home(options: HomeOptions, io: Io): Promise<number> {
       projectDir: specDir,
       outDir: join(repoRoot, PRODUCT.stateDir, 'runs'),
       verificationCacheFile: join(repoRoot, PRODUCT.stateDir, 'verification.json'),
+      baselines: { dir: join(repoRoot, PRODUCT.stateDir, 'baselines'), write: 'missing' },
       ...(options.mode ? { mode: options.mode } : {}),
     });
     summarize(result, runDir, io);

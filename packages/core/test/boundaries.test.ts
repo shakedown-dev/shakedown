@@ -18,6 +18,7 @@ export const DETERMINISTIC = [
   '@shakedown-dev/invariants',
   '@shakedown-dev/report',
   '@shakedown-dev/export',
+  '@shakedown-dev/select',
 ];
 
 /**

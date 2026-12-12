@@ -194,6 +194,8 @@ export const submitScriptTool = defineTool({
           mode: 'draft',
           outDir: join(ctx.stateDir, 'runs'),
           verificationCacheFile: join(ctx.stateDir, 'verification.json'),
+          // A newly compiled Script's passing walk is the baseline healing compares with (D43).
+          baselines: { dir: join(ctx.stateDir, 'baselines'), write: 'always' },
         },
         input.runs,
       );

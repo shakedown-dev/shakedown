@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 // End to end over MCP: the SDK client plays the coding agent, with scripted (recorded) answers.
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -167,13 +168,56 @@ roles:
     ).replace(/baseUrl: .*/, `baseUrl: ${demo.url}`);
     await writeFile(join(repo, PRODUCT.specDir, PRODUCT.configFile), project);
     const run = await call('run_scripts', { scripts: ['cashier-bulk-sale'] });
-    expect(run.text).toContain('Mode: draft');
+    // Agent-readable by default (D42): one compact record per Finding.
+    expect(run.text).toMatch(/^✗ 0\/1 Scripts passed · 1 Finding\(s\) · 0 need a look · draft/);
     expect(run.text).toContain(
-      'expected [data-testid="sale-total"] text "225.00" but got "200.00"',
+      'F1 [wrong-value] Finding: cashier/cashier-bulk-sale step "total-is-right" (Day normal-morning · bulk-sale)',
     );
+    expect(run.text).toContain(
+      'what: expected [data-testid="sale-total"] text "225.00" but got "200.00"',
+    );
+    expect(run.text).toContain('(code src/pricing.ts:6-9)');
+    expect(run.text).toContain('actual: "200.00"');
+    expect(run.text).toContain('after: click sell-submit (step "submit-sale")');
+    expect(run.text).toContain(`repro: ${PRODUCT.bin} run ${PRODUCT.specDir} cashier-bulk-sale`);
+    // Measured: the whole result for one Finding, footer included, stays small.
+    const tokens = Number(/≈ (\d+) tokens\]$/.exec(run.text)?.[1]);
+    expect(tokens).toBeLessThan(300);
+    const human = await call('run_scripts', { scripts: ['cashier-bulk-sale'], format: 'human' });
+    expect(human.text).toContain('Mode: draft');
     const report = await call('report');
-    expect(report.text).toContain('Findings (1)');
+    expect(report.text).toContain('F1 [wrong-value] Finding');
     const ledger = await readFile(join(repo, PRODUCT.stateDir, 'agent-ledger.jsonl'), 'utf8');
     expect(ledger).toContain('"tool":"run_scripts"');
+  });
+});
+
+describe('run_affected', () => {
+  it('runs only what the git change reaches, and says why', async () => {
+    const git = (...args: string[]) =>
+      execFileSync(
+        'git',
+        ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', ...args],
+        { cwd: repo, encoding: 'utf8' },
+      );
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'base');
+    const none = await call('run_affected');
+    expect(none.text).toContain('Nothing affected');
+    const pricing = join(repo, 'src', 'pricing.ts');
+    await writeFile(
+      pricing,
+      (await readFile(pricing, 'utf8')).replace(
+        'BULK_DISCOUNT_PERCENT = 10',
+        'BULK_DISCOUNT_PERCENT = 15',
+      ),
+    );
+    const r = await call('run_affected');
+    expect(r.text).toContain('Day normal-morning');
+    expect(r.text).toContain(
+      'src/pricing.ts: the source its expectation "bulk-sale-total" cites changed',
+    );
+    expect(r.text).toMatch(/Scripts passed · \d+ Finding\(s\)/);
   });
 });

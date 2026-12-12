@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/healer",
   "version": "0.0.0",
   "private": true,
-  "description": "AI: proposes Script patches after UI drift, for a human to approve. Interface only for now.",
+  "description": "Healing: when a Script step can no longer find its element because the UI changed, a brief with the screen diff for the agent, and validation of the target-only patch it proposes (saved as a draft that needs approval).",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -28,7 +28,13 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/drivers": "workspace:*",
+    "@shakedown-dev/perception": "workspace:*",
+    "@shakedown-dev/report": "workspace:*",
+    "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
-    "@shakedown-dev/models": "workspace:*"
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
   }
 }

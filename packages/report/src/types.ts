@@ -3,6 +3,8 @@ import type { Finding, NeedsLook, StepStatus } from '@shakedown-dev/core';
 export interface StepEvidence {
   screenshot?: string;
   dom?: string;
+  /** The structured UI tree at the failure, kept for UI drift (healing). */
+  tree?: string;
   console?: string;
   network?: string;
 }
@@ -18,6 +20,8 @@ export interface StepResult {
   error?: string;
   /** The Day expectation an expect step asserts (D40). */
   expectation?: string;
+  /** The step's element was not on the screen: the UI changed (D43). */
+  drift?: true;
   /** For a failed value check. `actual` is missing when nothing could be read. */
   expected?: string;
   actual?: string;

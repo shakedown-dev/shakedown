@@ -560,3 +560,59 @@ must not become Findings that send a coding agent to "fix" correct code.
 Considered: treating every model-written value as unconfirmed until a human confirms it (safe,
 but most real checks would then never become Findings without manual work) and letting cited
 values skip validation (a model could cite a line that does not exist).
+
+## D41. Change-aware selection: `select`, `run --affected`, MCP `run_affected` (2026-12-12)
+
+- **Input:** `git diff --unified=0 <base>` against the working tree (default base `HEAD`), plus
+  untracked files. Paths are relative to the app's repo root, which is the folder that holds the
+  spec folder.
+- **Mapping, deterministic and explainable:** spec files select themselves; dependency and build
+  files select everything; tests never select (they don't change the app); docs only through
+  citations; code is followed from changed lines to route handler blocks, through enclosing
+  functions and their uses (whole-word search, comments and imports skipped, six hops, a name
+  used more than 40 times counts as unknown), and test ids in changed lines select the Scripts
+  that target them. Day expectations citing the changed lines select their Day.
+- **Unsure means include:** top-level changes fall back to the routes whose handler files import
+  the file; untraceable code, markup, styles and unknown files select everything, with the
+  reason listed.
+- `select` is a deterministic package (boundary test and lint rule) with no parser dependency.
+  The marketplace demo now carries the spec files its recorded session produces
+  (`packages/mcp/scripts/replay-session.mjs`); the eval still starts from zero files because it
+  copies the app without the spec folder.
+- Samples and expected picks: `docs/select.md`, tested on real git diffs.
+
+Considered: a TypeScript-compiler call graph (precise for TS only, heavy, and the CLI must work
+on any stack) and file-level import reachability alone (on small apps every route lives in one
+file, so it would select everything).
+
+## D42. Agent-readable results (2026-12-12)
+
+`report` turns a Run into one compact record per Finding and per "Needs a look" item: what
+happened, expected vs actual with the expectation and its source, the step and the action just
+before it, where to look (Day step routes with their handler locations, the cited rule), a repro
+command and the evidence folder. MCP `run_scripts`, `run_affected` and `report` return this by
+default (`format: human` gives the terminal summary). Measured on the pharmacy bulk-sale Finding:
+856 characters (≈ 214 tokens) for the whole result, against ≈ 1,268 tokens for run.json. The
+text tells the agent what to do: fix the app for a Finding, never edit the expected value; leave
+"Needs a look" to a human; heal a Script when the UI changed.
+
+## D43. Healing in the loop (2026-12-12)
+
+- **Runner:** when a step with a target fails and the target matches nothing on the screen
+  (`count == 0`), the step is marked `drift` and its Finding has kind `drift`; the screen's
+  structured tree is kept as `ui-tree.json`. A failed value check is never drift. The Runner
+  only stores the driver's neutral tree; it never uses perception.
+- **Baselines:** Runs started by the CLI, Studio and MCP save, for Scripts that have none yet,
+  the tree before each targeted step of a passing Shift (`.<slug>/baselines/<script>/`). Compile
+  and healing replays rewrite them.
+- **Brief:** `heal_script` (healer, AI side) returns the broken step, the Script around it, the
+  perception diff between the baseline and the current screen, and elements named like the old
+  one. Measured on the marketplace rename: well under 800 tokens.
+- **Patch:** `submit_script_patch` accepts the whole Script with only `target`s changed (and
+  `waitFor` steps added); values, checks, expectations, order and steps can't change. It shows
+  the diff, saves the Script as a **draft** with `healed: { at, steps, previousStatus }` (option
+  4a: draft runs use it, ci and signoff refuse it until a human approves), replays it and
+  rewrites its baselines.
+
+Considered: keeping the patch in a side file until approved (the loop would stay red) and
+healing on any failure (it would hide real bugs behind changed selectors).

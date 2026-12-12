@@ -1,0 +1,236 @@
+import { relative } from 'node:path';
+import type { LoadedProject } from '@shakedown-dev/core';
+import { PRODUCT } from '@shakedown-dev/core';
+import type { RunResult, ShiftResult, StepResult } from './types.js';
+
+/**
+ * Agent-readable results (docs/decisions.md D42): one compact, structured record per Finding and
+ * per "Needs a look" item, enough for a coding agent to act without opening a browser. Full
+ * evidence stays one path away.
+ */
+export interface AgentIssue {
+  /** F1, F2, ... for Findings; L1, L2, ... for "Needs a look". */
+  ref: string;
+  kind: 'finding' | 'needs-look';
+  severity?: string;
+  /** The step's element is gone: the UI changed (D43). Heal the Script, don't change the app. */
+  drift?: true;
+  shift: string;
+  script: string;
+  step: string;
+  day?: string;
+  dayStep?: string;
+  /** One line: what went wrong. */
+  what: string;
+  expected?: string;
+  actual?: string;
+  /** The expectation the check asserts, and where its value comes from. */
+  expectation?: { id: string; says: string; source?: string; state: string };
+  /** The action just before, for context. */
+  after?: string;
+  /** Routes the Day step uses, with their handler locations, and cited files. */
+  likely: string[];
+  repro: string;
+  /** Folder with screenshot, DOM, logs; trace file. */
+  evidence?: string;
+}
+
+export interface AgentReport {
+  status: RunResult['status'];
+  mode: RunResult['options']['mode'];
+  runId: string;
+  scripts: number;
+  passed: number;
+  issues: AgentIssue[];
+}
+
+function describe(step: StepResult | undefined, scriptStep: unknown): string | undefined {
+  if (!step) return undefined;
+  const s = scriptStep as
+    | { target?: Record<string, string>; value?: string; url?: string }
+    | undefined;
+  const target = s?.target
+    ? 'testid' in s.target
+      ? s.target.testid
+      : `${s.target.role} "${s.target.name}"`
+    : (s?.url ?? '');
+  return `${step.action} ${target}${s?.value !== undefined && step.action !== 'fill' ? ` = ${s.value}` : ''} (step "${step.id}")`;
+}
+
+export interface AgentReportOptions {
+  project?: LoadedProject;
+  /** The Run folder, to point at evidence. */
+  runDir?: string;
+  /** Paths in the output are relative to this (the repo root). */
+  cwd?: string;
+  /** The spec folder as the user would type it in a command. Default: PRODUCT.specDir. */
+  specDir?: string;
+}
+
+export function toAgentReport(run: RunResult, options: AgentReportOptions = {}): AgentReport {
+  const { project } = options;
+  const cwd = options.cwd ?? process.cwd();
+  const rel = (p: string) => relative(cwd, p).replaceAll('\\', '/');
+  const specDir = options.specDir ?? PRODUCT.specDir;
+  const issues: AgentIssue[] = [];
+
+  const context = (shift: ShiftResult, stepId: string) => {
+    const script = project?.scripts.get(shift.script)?.script;
+    const index = shift.steps.findIndex((s) => s.id === stepId);
+    const step = shift.steps[index];
+    const prev = [...shift.steps.slice(0, Math.max(index, 0))]
+      .reverse()
+      .find((s) => s.action !== 'expect');
+    const day = script?.day ? project?.days.get(script.day) : undefined;
+    const dayStep = day?.steps.find((d) => d.id === step?.dayStep);
+    const exp = dayStep?.expectations.find((e) => e.id === step?.expectation);
+    const likely: string[] = [];
+    for (const ref of dayStep?.routes ?? []) {
+      const m = /^([A-Za-z]+)\s+(\S+)$/.exec(ref.trim());
+      const route = project?.productMap?.routes.find(
+        (r) =>
+          r.path === (m ? m[2] : ref.trim()) &&
+          (!m || !r.method || r.method.toUpperCase() === m[1]?.toUpperCase()),
+      );
+      likely.push(route?.source ? `${ref} → ${route.source}` : ref);
+    }
+    if (exp?.source && (exp.source.kind === 'code' || exp.source.kind === 'docs'))
+      likely.push(`rule: ${exp.source.ref}`);
+    const stepDir = step?.evidence.screenshot ?? step?.evidence.dom;
+    const evidence =
+      options.runDir && stepDir
+        ? rel(`${options.runDir}/${stepDir.split('/').slice(0, -1).join('/')}`)
+        : options.runDir
+          ? rel(options.runDir)
+          : undefined;
+    const prevScript = script?.steps.find((s) => s.id === prev?.id);
+    return {
+      step,
+      day,
+      dayStep,
+      exp,
+      likely,
+      evidence,
+      after: describe(prev, prevScript),
+    };
+  };
+
+  const repro = (script: string) => `${PRODUCT.bin} run ${specDir} ${script}`;
+
+  run.findings.forEach((f, i) => {
+    const shift = run.shifts.find((s) => s.id === f.shift);
+    if (!shift || !f.stepId) {
+      issues.push({
+        ref: `F${i + 1}`,
+        kind: 'finding',
+        severity: f.severity,
+        shift: f.shift ?? '',
+        script: shift?.script ?? '',
+        step: f.stepId ?? '',
+        what: f.message,
+        likely: [],
+        repro: repro(shift?.script ?? ''),
+      });
+      return;
+    }
+    const c = context(shift, f.stepId);
+    issues.push({
+      ref: `F${i + 1}`,
+      kind: 'finding',
+      severity: f.severity,
+      ...(f.kind === 'drift' ? { drift: true as const } : {}),
+      shift: shift.id,
+      script: shift.script,
+      step: f.stepId,
+      ...(c.day ? { day: c.day.id } : {}),
+      ...(c.dayStep ? { dayStep: c.dayStep.id } : {}),
+      what: f.message,
+      ...(c.step?.expected !== undefined ? { expected: c.step.expected } : {}),
+      ...(c.step?.failedCheck?.startsWith('expect')
+        ? { actual: c.step?.actual ?? '(nothing: the element was not found)' }
+        : {}),
+      ...(c.exp
+        ? {
+            expectation: {
+              id: c.exp.id,
+              says: c.exp.says,
+              ...(c.exp.source ? { source: `${c.exp.source.kind} ${c.exp.source.ref}` } : {}),
+              state: c.exp.source ? 'cited' : c.exp.confirmedBy ? 'confirmed' : 'unconfirmed',
+            },
+          }
+        : {}),
+      ...(c.after ? { after: c.after } : {}),
+      likely: c.likely,
+      repro: repro(shift.script),
+      ...(c.evidence ? { evidence: c.evidence } : {}),
+    });
+  });
+
+  (run.needsLook ?? []).forEach((n, i) => {
+    const shift = run.shifts.find((s) => s.id === n.shift);
+    const c = shift ? context(shift, n.stepId) : undefined;
+    issues.push({
+      ref: `L${i + 1}`,
+      kind: 'needs-look',
+      shift: n.shift,
+      script: shift?.script ?? '',
+      step: n.stepId,
+      day: n.day,
+      dayStep: n.dayStep,
+      what: n.message,
+      ...(n.expected !== undefined ? { expected: n.expected } : {}),
+      ...(n.actual !== undefined ? { actual: n.actual } : {}),
+      expectation: { id: n.expectation.id, says: n.expectation.says, state: 'unconfirmed' },
+      ...(c?.after ? { after: c.after } : {}),
+      likely: c?.likely ?? [],
+      repro: repro(shift?.script ?? ''),
+      ...(c?.evidence ? { evidence: c.evidence } : {}),
+    });
+  });
+
+  return {
+    status: run.status,
+    mode: run.options.mode,
+    runId: run.runId,
+    scripts: run.shifts.length,
+    passed: run.shifts.filter((s) => s.status === 'passed').length,
+    issues,
+  };
+}
+
+/** The agent report as compact text: a header line, then a few lines per issue. */
+export function formatAgentReport(r: AgentReport): string {
+  const findings = r.issues.filter((i) => i.kind === 'finding');
+  const looks = r.issues.filter((i) => i.kind === 'needs-look');
+  const lines = [
+    `${r.status === 'passed' ? '✓' : '✗'} ${r.passed}/${r.scripts} Scripts passed · ${findings.length} Finding(s) · ${looks.length} need a look · ${r.mode}${r.mode === 'draft' ? ' (unapproved files may have run)' : ''} · run ${r.runId}`,
+  ];
+  for (const i of r.issues) {
+    lines.push(
+      `${i.ref} ${i.kind === 'finding' ? (i.drift ? 'UI changed' : `[${i.severity}] Finding`) : 'Needs a look'}: ${i.shift} step "${i.step}"${i.day ? ` (Day ${i.day} · ${i.dayStep})` : ''}`,
+    );
+    lines.push(`  what: ${i.what}`);
+    if (i.expectation)
+      lines.push(
+        `  expected: ${JSON.stringify(i.expected ?? '')} because "${i.expectation.says}" (${i.expectation.source ?? i.expectation.state})`,
+      );
+    if (i.actual !== undefined) lines.push(`  actual: ${JSON.stringify(i.actual)}`);
+    if (i.after) lines.push(`  after: ${i.after}`);
+    if (i.likely.length) lines.push(`  look at: ${i.likely.join('; ')}`);
+    lines.push(`  repro: ${i.repro}`);
+    if (i.evidence) lines.push(`  evidence: ${i.evidence}`);
+    if (i.drift)
+      lines.push(
+        `  next: if the element was renamed or moved, heal the Script: heal_script { script: ${i.script}, step: ${i.step} }. If it is really gone, the app broke: fix the app.`,
+      );
+    if (i.kind === 'needs-look')
+      lines.push(
+        `  next: if the app is right, fix the Day's expected value; if the Day is right, ask the user to confirm it (${PRODUCT.bin} confirm ${i.day} ${i.expectation?.id}). Do not change the app for it.`,
+      );
+  }
+  if (findings.some((f) => !f.drift))
+    lines.push(
+      'Fix the app for each Finding (the expected values cite their source), then run again. Do not edit the expected value to make a check pass.',
+    );
+  return lines.join('\n');
+}

@@ -97,6 +97,7 @@ export async function runCommand(
     headless: !options.headed,
     outDir: resolve(io.cwd, options.out ?? `${PRODUCT.stateDir}/runs`),
     verificationCacheFile: resolve(io.cwd, `${PRODUCT.stateDir}/verification.json`),
+    baselines: { dir: resolve(io.cwd, `${PRODUCT.stateDir}/baselines`), write: 'missing' as const },
     ...(options.screenshots ? { screenshots: options.screenshots } : {}),
     ...(options.evidence ? { evidence: options.evidence } : {}),
     ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),

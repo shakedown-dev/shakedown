@@ -54,6 +54,21 @@ The tools follow the same rules as a Run: only local, private or verified hosts;
 user-agent and rate limit; no CAPTCHA solving. `read_file` never returns secrets files, and
 every result is redacted.
 
+## The agent loop
+
+After changing a user flow, the agent calls `run_affected`: Shakedown reads the git diff, picks
+the Days and Scripts the change can affect (and says why), runs them with no AI, and returns one
+compact record per issue:
+
+- **Finding**: the app is wrong; the expected value cites its source. Fix the app, run again.
+- **Needs a look**: the expected value cites nothing and no human confirmed it. Don't change the
+  app for it; tell the user.
+- **UI changed** (drift): a step's element is gone. If it was renamed or moved, call
+  `heal_script`, then `submit_script_patch` with only the target changed. The healed Script is
+  a draft until a human approves it.
+
+In the terminal: `shakedown run --affected [--base main]`.
+
 ## Approval stays human
 
 Agents can never approve a Day or Script. The agent calls `request_approval`, which records

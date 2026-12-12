@@ -18,7 +18,7 @@ here suitable for open source: no cloud, billing or proprietary code.
 
 **No LLM in the run loop.** Pass/fail always comes from the deterministic engine.
 
-- `spec`, `core`, `drivers`, `runner`, `invariants`, `report` and `export` must never
+- `spec`, `core`, `drivers`, `runner`, `invariants`, `report`, `export` and `select` must never
   import or depend on `models` or any AI package (`discovery`, `planner`, `compiler`,
   `recorder`, `triage`, `healer`), `perception`, or any LLM SDK. Not directly, not
   transitively.
@@ -85,6 +85,7 @@ packages/runner     deterministic engine over drivers: shifts, evidence, --verif
 packages/invariants business-rule probes and assertion evaluation
 packages/report     JSON / JUnit (HTML later)
 packages/export     plain Playwright .spec.ts export (no Shakedown runtime needed)
+packages/select     change-aware selection: git diff -> affected Days/Scripts, with reasons
 packages/perception token-efficient screen views (AI side + mcp only) ┐
 packages/discovery  scanners + discover brief + tools (no model calls)  │ AI side: may
 packages/mcp        MCP server: briefs + tools for the user's agent     │ depend on
@@ -92,10 +93,12 @@ packages/models     built-in mode: API-key-only provider, cache, ledger │ dete
 packages/planner    plan brief + tools (Days with test links and gaps)  │ packages,
 packages/compiler   compile brief + tools (Scripts, diffs, replays)     │ never reverse
 packages/rolepacks  role packs as data files (no code per pack)         │
-packages/recorder, triage, healer, live (stubs)                         ┘
+packages/healer     healing brief + target-only Script patches after UI drift│
+packages/recorder, triage, live (stubs)                                 ┘
 packages/testlinks  static test-link candidates (deterministic)
 examples/demo-pharmacy     ERP-style demo with planted bugs (PLANTED_BUGS.md + eval/answer-key.yaml)
-examples/demo-marketplace  buyer/seller/admin demo, no Shakedown files (the zero-files case)
+examples/demo-marketplace  buyer/seller/admin demo; its spec folder is what the recorded session
+                           produces (the eval copies the app without it: the zero-files case)
 packages/mcp/test/eval     recorded agent sessions replayed by the eval (no model, no key)
 docs/decisions.md   architecture decision log
 ```

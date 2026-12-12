@@ -64,7 +64,8 @@
         "packages/runner/**",
         "packages/invariants/**",
         "packages/report/**",
-        "packages/export/**"
+        "packages/export/**",
+        "packages/select/**"
       ],
       "linter": {
         "rules": {

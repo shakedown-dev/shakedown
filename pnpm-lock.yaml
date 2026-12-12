@@ -50,6 +50,9 @@ importers:
       '@shakedown-dev/runner':
         specifier: workspace:*
         version: link:../../packages/runner
+      '@shakedown-dev/select':
+        specifier: workspace:*
+        version: link:../../packages/select
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../../packages/spec
@@ -191,12 +194,30 @@ importers:
 
   packages/healer:
     dependencies:
-      '@shakedown-dev/models':
+      '@shakedown-dev/core':
         specifier: workspace:*
-        version: link:../models
+        version: link:../core
+      '@shakedown-dev/drivers':
+        specifier: workspace:*
+        version: link:../drivers
+      '@shakedown-dev/perception':
+        specifier: workspace:*
+        version: link:../perception
+      '@shakedown-dev/report':
+        specifier: workspace:*
+        version: link:../report
+      '@shakedown-dev/runner':
+        specifier: workspace:*
+        version: link:../runner
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/invariants:
     dependencies:
@@ -230,6 +251,9 @@ importers:
       '@shakedown-dev/export':
         specifier: workspace:*
         version: link:../export
+      '@shakedown-dev/healer':
+        specifier: workspace:*
+        version: link:../healer
       '@shakedown-dev/models':
         specifier: workspace:*
         version: link:../models
@@ -245,6 +269,9 @@ importers:
       '@shakedown-dev/runner':
         specifier: workspace:*
         version: link:../runner
+      '@shakedown-dev/select':
+        specifier: workspace:*
+        version: link:../select
       '@shakedown-dev/spec':
         specifier: workspace:*
         version: link:../spec
@@ -351,6 +378,15 @@ importers:
       '@shakedown-dev/demo-pharmacy':
         specifier: workspace:*
         version: link:../../examples/demo-pharmacy
+
+  packages/select:
+    dependencies:
+      '@shakedown-dev/core':
+        specifier: workspace:*
+        version: link:../core
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
 
   packages/spec:
     dependencies:

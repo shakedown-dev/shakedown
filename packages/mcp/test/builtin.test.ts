@@ -2,7 +2,7 @@
 // responses through Shakedown's own loop. No key, no network.
 import { cp, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadProject } from '@shakedown-dev/core';
 import { startServer } from '@shakedown-dev/demo-marketplace';
@@ -33,7 +33,9 @@ describe('built-in mode', () => {
     const repo = await mkdtemp(join(tmpdir(), `${PRODUCT.slug}-builtin-`));
     await cp(join(ROOT, 'examples/demo-marketplace'), repo, {
       recursive: true,
-      filter: (src) => !/node_modules|[\\/]dist$|[\\/]eval$/.test(src),
+      filter: (src) =>
+        !/node_modules|[\\/]dist$|[\\/]eval$/.test(src) &&
+        !([PRODUCT.specDir, PRODUCT.stateDir] as string[]).includes(basename(src)),
     });
     try {
       const recording = parse(

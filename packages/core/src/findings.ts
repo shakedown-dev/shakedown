@@ -11,7 +11,8 @@ export const SEVERITIES = [
 ] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
-export type FindingKind = 'assertion' | 'error' | 'challenge' | 'invariant' | 'guardrail';
+/** `drift`: a step's element is no longer on the screen (the UI changed); healing fixes it (D43). */
+export type FindingKind = 'assertion' | 'error' | 'challenge' | 'invariant' | 'guardrail' | 'drift';
 
 /**
  * A failed check whose expected value cites no source and no human has confirmed (D40). Either

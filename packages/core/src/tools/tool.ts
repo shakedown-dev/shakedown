@@ -8,7 +8,7 @@ import type { z } from 'zod';
  */
 
 /** Which AI step a tool serves; used to split the size ledger. */
-export type ToolPhase = 'setup' | 'discovery' | 'plan' | 'compile' | 'run' | 'report';
+export type ToolPhase = 'setup' | 'discovery' | 'plan' | 'compile' | 'run' | 'heal' | 'report';
 
 export interface ToolImage {
   /** Base64. */

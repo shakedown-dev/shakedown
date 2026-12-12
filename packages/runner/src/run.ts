@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import {
   type Clock,
@@ -25,6 +25,7 @@ import {
   type Driver,
   type DriverSession,
   DriverUnavailableError,
+  type UiNode,
   type WebLaunch,
 } from '@shakedown-dev/drivers';
 import {
@@ -79,6 +80,22 @@ export interface RunnerOptions {
   clock?: Clock;
   /** For tests: launches the browser for the web driver. Default: Playwright Chromium. */
   launch?: WebLaunch;
+  /**
+   * Baseline UI trees for healing (D43): before each targeted step of a Shift that passes, the
+   * screen's structured tree is saved under `<dir>/<script id>/`. `missing` writes them only
+   * for Scripts that have none yet; `always` rewrites them (after a Script changes).
+   */
+  baselines?: { dir: string; write: 'missing' | 'always' | 'never' };
+}
+
+/** Where a Script's baseline trees live. */
+export function baselineDir(dir: string, scriptId: string): string {
+  return join(dir, safeName(scriptId));
+}
+
+/** File name of one step's baseline tree. */
+export function baselineFile(index: number, stepId: string): string {
+  return `${String(index + 1).padStart(2, '0')}-${safeName(stepId)}.json`;
 }
 
 interface PreparedShift {
@@ -88,6 +105,11 @@ interface PreparedShift {
 }
 
 const now = () => new Date().toISOString();
+const exists = (p: string) =>
+  stat(p).then(
+    () => true,
+    () => false,
+  );
 
 function runIdFor(shifts: PreparedShift[]): string {
   const stamp = now().replace(/[-:]/g, '').replace('.', '');
@@ -313,6 +335,7 @@ export async function runScripts(
         limiter,
         events,
         fixedTime: run.clock?.fixedTime,
+        ...(options.baselines ? { baselines: options.baselines } : {}),
         isAllowedHost: async (host) => {
           if (allowedHosts.has(host)) return { allowed: true };
           const d = await checkTarget(`http://${host}/`, targetOptions);
@@ -362,6 +385,7 @@ interface ShiftArgs {
   events: RunEventBus;
   fixedTime: string | undefined;
   isAllowedHost: (host: string) => Promise<{ allowed: boolean; message?: string }>;
+  baselines?: RunnerOptions['baselines'];
 }
 
 interface LogLine {
@@ -408,6 +432,13 @@ async function runShift(
   });
 
   const logs = { console: [] as LogLine[], network: [] as LogLine[] };
+  const baseDir = args.baselines ? baselineDir(args.baselines.dir, script.id) : undefined;
+  const writeBaseline =
+    !!args.baselines &&
+    !!baseDir &&
+    (args.baselines.write === 'always' ||
+      (args.baselines.write === 'missing' && !(await exists(baseDir))));
+  const pendingBaselines = new Map<string, { location: string; tree: UiNode }>();
   let current = -1;
   session.onLog((log) => logs[log.channel].push({ step: current, line: log.line }));
 
@@ -473,6 +504,14 @@ async function runShift(
       secrets.add(resolveValue(step.value));
     }
 
+    const target = 'target' in step ? step.target : undefined;
+    if (writeBaseline && target) {
+      pendingBaselines.set(baselineFile(index, step.id), {
+        location: session.location(),
+        tree: await session.tree(),
+      });
+    }
+
     session.takePolicyViolation();
     let outcome = await executeStep(step, {
       session,
@@ -528,9 +567,25 @@ async function runShift(
     const durationMs = Math.round(performance.now() - started);
     events.emit('step:end', { runId, shift: shiftId, stepId: step.id, index, durationMs });
 
+    // UI drift (D43): the step failed because its element is not on the screen at all, not
+    // because a check disagreed. A Script patch (healing) fixes these, not the app.
+    let drift = false;
+    if (
+      status === 'failed' &&
+      target &&
+      (step.action !== 'expect' || outcome.actual === undefined || step.visible === true)
+    ) {
+      const count = await session.read(target, 'count').catch(() => undefined);
+      if (count === 0) {
+        drift = true;
+        kind = 'drift';
+      }
+    }
+
     const failed = status !== 'passed';
     const evidence = await captureStepEvidence({
       session,
+      tree: drift,
       dir: join(shiftDir, 'steps', `${String(index + 1).padStart(2, '0')}-${safeName(step.id)}`),
       screenshot: wantsScreenshot(args.screenshots, failed),
       stepEvidence: wantsStepEvidence(args.evidence, failed),
@@ -546,6 +601,7 @@ async function runShift(
       durationMs,
       evidence,
       ...(step.action === 'expect' && step.expectation ? { expectation: step.expectation } : {}),
+      ...(drift ? { drift: true } : {}),
       ...(outcome.failedCheck && failed ? { failedCheck: outcome.failedCheck } : {}),
       ...(outcome.error && failed ? { error: redact(outcome.error, secrets) } : {}),
       ...(outcome.expected !== undefined && failed
@@ -589,7 +645,9 @@ async function runShift(
         id: `${shiftId}#${step.id}`,
         kind,
         severity: severityFor(outcome.failedCheck, kind),
-        title: `${shiftId}: step "${step.id}" ${status === 'stopped' ? 'stopped the Shift' : 'failed'}`,
+        title: drift
+          ? `${shiftId}: step "${step.id}": the screen changed, its element is gone`
+          : `${shiftId}: step "${step.id}" ${status === 'stopped' ? 'stopped the Shift' : 'failed'}`,
         message: result.error ?? 'step failed',
         shift: shiftId,
         stepId: step.id,
@@ -598,6 +656,13 @@ async function runShift(
       findings.push(finding);
       events.emit('finding', { runId, finding });
     }
+  }
+
+  if (writeBaseline && baseDir && shiftStatus === 'passed' && pendingBaselines.size) {
+    await rm(baseDir, { recursive: true, force: true });
+    await mkdir(baseDir, { recursive: true });
+    for (const [file, snap] of pendingBaselines)
+      await writeFile(join(baseDir, file), redact(JSON.stringify(snap), secrets));
   }
 
   const traces: string[] = [];
@@ -635,6 +700,8 @@ async function runShift(
 
 async function captureStepEvidence(o: {
   session: DriverSession;
+  /** Also keep the structured tree (for healing a drifted step). */
+  tree?: boolean;
   dir: string;
   screenshot: boolean;
   stepEvidence: boolean;
@@ -644,6 +711,13 @@ async function captureStepEvidence(o: {
   rel: (p: string) => string;
 }): Promise<StepEvidence> {
   const evidence: StepEvidence = {};
+  if (o.tree) {
+    await mkdir(o.dir, { recursive: true });
+    const path = join(o.dir, 'ui-tree.json');
+    const tree = { location: o.session.location(), tree: await o.session.tree() };
+    await writeFile(path, redact(JSON.stringify(tree), o.secrets));
+    evidence.tree = o.rel(path);
+  }
   if (!o.screenshot && !o.stepEvidence) return evidence;
   await mkdir(o.dir, { recursive: true });
   if (o.screenshot) {

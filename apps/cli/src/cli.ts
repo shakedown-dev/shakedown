@@ -3,6 +3,7 @@ import { CORE_VERSION } from '@shakedown-dev/core';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { Command, CommanderError, Option } from 'commander';
+import { affectedRun } from './commands/affected.js';
 import { build } from './commands/build.js';
 import { DEFAULT_EXPORT_DIR, exportCommand } from './commands/export.js';
 import { home } from './commands/home.js';
@@ -158,9 +159,29 @@ export function createProgram(io: Io = processIo, runCommand: RunCommand = runne
       `override baseUrl from ${PRODUCT.configFile} (the target check still applies)`,
     )
     .option('--out <dir>', `where to write Run output (default: ${PRODUCT.stateDir}/runs)`)
-    .action(async (dir: string, scripts: string[], options: RunOptions) => {
-      exitCode = await runCommand(dir, scripts, options, io);
-    });
+    .option(
+      '--affected',
+      'run only the Days and Scripts the current change can affect (git diff), and say why',
+      false,
+    )
+    .option('--base <ref>', 'with --affected: compare against this git ref (default: HEAD)')
+    .action(
+      async (
+        dir: string,
+        scripts: string[],
+        options: RunOptions & { affected: boolean; base?: string },
+      ) => {
+        const { affected, base, ...rest } = options;
+        if (!affected) {
+          exitCode = await runCommand(dir, scripts, rest, io);
+          return;
+        }
+        const picked = await affectedRun(dir, base, io);
+        if (picked === undefined) exitCode = 2;
+        else if (picked.length === 0) exitCode = 0;
+        else exitCode = await runCommand(dir, picked, rest, io);
+      },
+    );
 
   program
     .command('export')

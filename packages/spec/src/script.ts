@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { checkApproval, Id, reviewFields, SpecVersion, TestLinks } from './common.js';
+import { checkApproval, Id, ReviewStatus, reviewFields, SpecVersion, TestLinks } from './common.js';
 
 /**
  * How a step finds an element. Never text-only, so Arabic/RTL and copy changes stay stable.
@@ -143,6 +143,17 @@ export const Script = z
     /** Values available as ${data.*} in step fields. */
     data: z.record(z.string(), z.unknown()).default({}),
     steps: z.array(ScriptStep).min(1),
+    /**
+     * Set when a healing patch changed targets after the UI changed (D43): when, which steps,
+     * and the status the Script had before. The patched Script is a draft again.
+     */
+    healed: z
+      .strictObject({
+        at: z.iso.datetime({ offset: true }),
+        steps: z.array(Id).min(1),
+        previousStatus: ReviewStatus,
+      })
+      .optional(),
     ...reviewFields,
   })
   .superRefine(checkApproval)
