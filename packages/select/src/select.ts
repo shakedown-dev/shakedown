@@ -9,6 +9,7 @@ import {
   type CodeSymbol,
   enclosing,
   importsOf,
+  nonCodeLines,
   STYLE_OR_MARKUP,
   stripExt,
   symbols,
@@ -427,7 +428,14 @@ export async function selectAffected(input: SelectInput): Promise<Selection> {
     if (!texts.has(path)) await read(path);
     if (!codeFiles.includes(path)) codeFiles.push(path);
     const before = affectedRoutes.size;
-    const lost = follow(path, change.lines, path);
+    // Blank lines and comments don't change what the code does.
+    const text = texts.get(path) ?? '';
+    const skip = nonCodeLines(text);
+    const lines = text.split('\n');
+    const codeLines = change.lines.filter(
+      (l) => !skip.has(l) && (lines[l - 1] ?? '').trim() !== '',
+    );
+    const lost = follow(path, codeLines, path);
     if (lost) {
       // Some changed lines sit outside any function (or in a very common name): fall back to the
       // routes whose handler files import this file.
