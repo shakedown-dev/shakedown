@@ -1,6 +1,10 @@
 import type { Finding } from './findings.js';
 
-export type StepStatus = 'passed' | 'failed' | 'skipped' | 'stopped';
+/**
+ * `needs-look`: a check against an expected value no source or human has confirmed failed
+ * (D40). Reported apart from Findings, never fails the Run, and the Shift continues.
+ */
+export type StepStatus = 'passed' | 'failed' | 'skipped' | 'stopped' | 'needs-look';
 
 /** Every event the Runner emits. Payloads are plain data; listeners get frozen copies. */
 export interface RunEventMap {

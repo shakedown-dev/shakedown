@@ -65,6 +65,7 @@ const run: RunResult = {
     },
   ],
   findings: [],
+  needsLook: [],
 };
 
 describe('toJUnit', () => {
@@ -88,5 +89,38 @@ describe('toJUnit', () => {
     expect(draft).toContain(`<testsuites name="DRAFT ${PRODUCT.slug} r1"`);
     expect(draft).toContain('<testsuite name="[draft] cashier/s"');
     expect(draft).toContain('<property name="mode" value="draft"/>');
+  });
+});
+
+describe('JUnit and "Needs a look"', () => {
+  it('reports a needs-look step as skipped with the reason, never as a failure', () => {
+    const shift = run.shifts[0];
+    if (!shift) throw new Error('fixture');
+    const looked: RunResult = {
+      ...run,
+      status: 'passed',
+      shifts: [
+        {
+          ...shift,
+          status: 'passed',
+          steps: [
+            {
+              index: 0,
+              id: 'total',
+              action: 'expect',
+              status: 'needs-look',
+              expectation: 'total-99',
+              error: 'expected text "99.00" but got "37.99"',
+              durationMs: 5,
+              testLinks: 0,
+              evidence: {},
+            },
+          ],
+        },
+      ],
+    };
+    const xml = toJUnit(looked);
+    expect(xml).toContain('failures="0"');
+    expect(xml).toContain('<skipped message="Needs a look (unconfirmed expectation total-99)');
   });
 });

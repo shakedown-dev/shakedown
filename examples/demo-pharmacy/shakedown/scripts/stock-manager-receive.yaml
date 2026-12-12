@@ -55,6 +55,7 @@ steps:
       action: expect,
       target: { testid: receipt-status },
       text: confirmed,
+      expectation: receipt-confirmed,
     }
   - { id: open-stock, dayStep: receive-delivery, action: click, target: { testid: nav-stock } }
   - {
@@ -63,4 +64,5 @@ steps:
       action: expect,
       target: { testid: stock-qty-VITC-1000 },
       text: "25",
+      expectation: stock-goes-up,
     }

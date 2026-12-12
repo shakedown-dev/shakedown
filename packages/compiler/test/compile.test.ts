@@ -48,6 +48,25 @@ describe('checkScript', () => {
     expect(problems.join('\n')).toContain('${data.users.ghost.password} is not set');
   });
 
+  it('requires value checks to name a Day expectation and to use its value', async () => {
+    const project = await loadProject(SPEC);
+    const base = project.scripts.get('cashier-small-sale')!.script;
+    const steps = base.steps.map((s) => {
+      if (s.id === 'total-is-right') return { ...s, expectation: undefined };
+      if (s.id === 'stock-went-down') return { ...s, expectation: 'nope' };
+      return s;
+    }) as typeof base.steps;
+    const p1 = (await checkScript({ ...base, steps }, SPEC)).join('\n');
+    expect(p1).toContain('a value check names the Day expectation it asserts (small-sale-total)');
+    expect(p1).toContain('"nope" is not an expectation of Day step "check-stock"');
+    const wrong = base.steps.map((s) =>
+      s.id === 'total-is-right' ? { ...s, text: '51.00' } : s,
+    ) as typeof base.steps;
+    expect((await checkScript({ ...base, steps: wrong }, SPEC)).join('\n')).toContain(
+      'checks "51.00" but expectation "small-sale-total" says "50.00"',
+    );
+  });
+
   it('the compile brief is valid and domain-neutral', () => {
     expect(Brief.safeParse(COMPILE_BRIEF).success).toBe(true);
     expect(JSON.stringify(COMPILE_BRIEF).toLowerCase()).not.toMatch(/\b(pharmacy|cashier|erp)\b/);

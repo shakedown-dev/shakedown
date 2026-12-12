@@ -1,6 +1,60 @@
 import { z } from 'zod';
 import { checkApproval, Id, reviewFields, SpecVersion, TestLinks } from './common.js';
 
+/**
+ * Where an expected value comes from (docs/decisions.md D40):
+ * - `code`: `path/to/file.ts:42` or `path:42-48`, a line in the app's code
+ * - `test`: `path/to/test.ts#test name`, an existing test that asserts it
+ * - `docs`: `docs/file.md:12` or `docs/file.md#heading`
+ * - `rolepack`: `<pack id>/<rule id>`, a business rule from a role pack
+ * Validators check that the file, line, test, heading or rule exists.
+ */
+export const CitationKind = z.enum(['code', 'test', 'docs', 'rolepack']);
+export type CitationKind = z.infer<typeof CitationKind>;
+
+const CITATION_REF: Record<CitationKind, { re: RegExp; shape: string }> = {
+  code: { re: /^[^\s#:][^#:]*:\d+(-\d+)?$/, shape: 'path/to/file:line or path:line-line' },
+  test: { re: /^[^\s#][^#]*#.+$/, shape: 'path/to/test-file#test name' },
+  docs: { re: /^[^\s#:][^#:]*(:\d+(-\d+)?|#.+)$/, shape: 'path/to/doc.md:line or path#heading' },
+  rolepack: { re: /^[a-z0-9][a-z0-9_-]*\/[a-z0-9][a-z0-9_-]*$/, shape: 'pack-id/rule-id' },
+};
+
+export const Citation = z
+  .strictObject({ kind: CitationKind, ref: z.string().min(1) })
+  .superRefine((c, ctx) => {
+    const want = CITATION_REF[c.kind];
+    if (!want.re.test(c.ref))
+      ctx.addIssue({ code: 'custom', path: ['ref'], message: `must look like ${want.shape}` });
+  });
+export type Citation = z.infer<typeof Citation>;
+
+/**
+ * An expected outcome of a Day step. With a `source` it is cited; without one it is
+ * `unconfirmed` until a human confirms it (`confirm` command or Studio), and a failing check
+ * against it is reported as "Needs a look", never as a Finding.
+ */
+export const Expectation = z.strictObject({
+  id: Id,
+  /** What should be true, in plain language. */
+  says: z.string().min(1),
+  /** The exact expected value, when there is one (e.g. "225.00"). */
+  value: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  source: Citation.optional(),
+  /** Written by a human only (D39, D40). */
+  confirmedBy: z.string().min(1).optional(),
+  confirmedAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type Expectation = z.infer<typeof Expectation>;
+
+export type ExpectationState = 'cited' | 'confirmed' | 'unconfirmed';
+
+/** Cited beats confirmed: a source is the stronger evidence. */
+export function expectationState(e: Pick<Expectation, 'source' | 'confirmedBy'>): ExpectationState {
+  if (e.source) return 'cited';
+  if (e.confirmedBy) return 'confirmed';
+  return 'unconfirmed';
+}
+
 export const DayStep = z.strictObject({
   id: Id,
   role: Id,
@@ -12,6 +66,8 @@ export const DayStep = z.strictObject({
   routes: z.array(z.string().min(1)).default([]),
   /** Existing tests that already cover this step. Empty = coverage gap. */
   testLinks: TestLinks,
+  /** What must be true after this step, each with where that comes from. */
+  expectations: z.array(Expectation).default([]),
 });
 export type DayStep = z.infer<typeof DayStep>;
 
@@ -45,5 +101,20 @@ export const Day = z
     timeline: z.array(TimelineEntry).default([]),
     ...reviewFields,
   })
-  .superRefine(checkApproval);
+  .superRefine(checkApproval)
+  .superRefine((day, ctx) => {
+    const seen = new Map<string, string>();
+    day.steps.forEach((step, i) => {
+      step.expectations.forEach((e, j) => {
+        const other = seen.get(e.id);
+        if (other)
+          ctx.addIssue({
+            code: 'custom',
+            path: ['steps', i, 'expectations', j, 'id'],
+            message: `duplicate expectation id "${e.id}" (also in step "${other}")`,
+          });
+        seen.set(e.id, step.id);
+      });
+    });
+  });
 export type Day = z.infer<typeof Day>;

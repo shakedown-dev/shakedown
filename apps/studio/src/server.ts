@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import {
   approve,
+  confirmExpectations,
   findReviewTarget,
   gitUser,
   loadProject,
@@ -150,7 +151,11 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
       const kind = form.get('kind');
       const id = form.get('id') ?? '';
       const action = form.get('action');
-      if ((kind !== 'Day' && kind !== 'Script') || (action !== 'approve' && action !== 'reject')) {
+      if (
+        (kind !== 'Day' && kind !== 'Script') ||
+        (action !== 'approve' && action !== 'reject' && action !== 'confirm') ||
+        (action === 'confirm' && (kind !== 'Day' || !form.get('expectation')))
+      ) {
         res.writeHead(400, { 'content-type': 'text/plain' });
         return res.end('Bad review request.');
       }
@@ -159,6 +164,8 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         const target = findReviewTarget(project, `${kind.toLowerCase()}:${id}`);
         const by = gitUser(options.repoRoot);
         if (action === 'approve') await approve(target, by);
+        else if (action === 'confirm')
+          await confirmExpectations(target.file, [form.get('expectation') as string], by);
         else await reject(target, by, form.get('reason')?.trim() || undefined);
         const day = kind === 'Day' ? id : project.scripts.get(id)?.script.day;
         res.writeHead(303, { location: `/${day ? `#day-${encodeURIComponent(day)}` : ''}` });

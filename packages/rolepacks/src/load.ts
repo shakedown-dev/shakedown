@@ -125,3 +125,8 @@ export function describeRolePack(p: RolePack, detail: 'short' | 'full' = 'short'
   }
   return lines.join('\n');
 }
+
+/** Every business rule in the packs, as "<pack id>/<rule id>", for citations (D40). */
+export function rolePackRuleIds(packs: RolePack[] = loadRolePacks()): Set<string> {
+  return new Set(packs.flatMap((p) => p.rules.map((r) => `${p.id}/${r.id}`)));
+}

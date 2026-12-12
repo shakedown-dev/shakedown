@@ -11,6 +11,7 @@ import {
   HostRateLimiter,
   type LoadedProject,
   loadProject,
+  type NeedsLook,
   RunEventBus,
   redact,
   type Severity,
@@ -37,6 +38,7 @@ import {
 import {
   type EvidencePolicy,
   effectiveRunConfig,
+  expectationState,
   formatIssue,
   linksForStep,
   PRODUCT,
@@ -293,6 +295,7 @@ export async function runScripts(
   });
   const results: ShiftResult[] = [];
   const findings: Finding[] = [];
+  const needsLook: NeedsLook[] = [];
   try {
     for (const shift of shifts) {
       await resetState(config, baseUrl, limiter);
@@ -319,6 +322,7 @@ export async function runScripts(
       });
       results.push(r.shift);
       findings.push(...r.findings);
+      needsLook.push(...r.needsLook);
     }
   } finally {
     await driver.close();
@@ -337,6 +341,7 @@ export async function runScripts(
     options: record,
     shifts: results,
     findings,
+    needsLook,
   };
   await writeRunOutputs(runDir, result);
   events.emit('run:end', { runId, status: result.status, finishedAt: result.finishedAt });
@@ -364,7 +369,9 @@ interface LogLine {
   line: Record<string, unknown>;
 }
 
-async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings: Finding[] }> {
+async function runShift(
+  args: ShiftArgs,
+): Promise<{ shift: ShiftResult; findings: Finding[]; needsLook: NeedsLook[] }> {
   const { shift, driver, runId, runDir, events } = args;
   const { script } = shift;
   const shiftId = `${script.role}/${script.id}`;
@@ -373,6 +380,7 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
   const secrets = collectSecrets(shift.data);
   const day = script.day ? args.project.days.get(script.day) : undefined;
   const findings: Finding[] = [];
+  const needsLook: NeedsLook[] = [];
 
   events.emit('shift:start', { runId, shift: shiftId, role: script.role, script: script.id });
 
@@ -499,6 +507,24 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
         status = 'stopped';
       }
     }
+    // A value check against an expectation nobody has cited or confirmed is for a human to
+    // look at, not a Finding (D40). Only when a value was read: a missing element is not a
+    // disagreement about the value.
+    const expectation =
+      step.action === 'expect' && step.expectation
+        ? day?.steps
+            .find((d) => d.id === step.dayStep)
+            ?.expectations.find((e) => e.id === step.expectation)
+        : undefined;
+    if (
+      status === 'failed' &&
+      kind === 'assertion' &&
+      expectation &&
+      expectationState(expectation) === 'unconfirmed' &&
+      outcome.actual !== undefined
+    ) {
+      status = 'needs-look';
+    }
     const durationMs = Math.round(performance.now() - started);
     events.emit('step:end', { runId, shift: shiftId, stepId: step.id, index, durationMs });
 
@@ -519,8 +545,15 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
       status,
       durationMs,
       evidence,
+      ...(step.action === 'expect' && step.expectation ? { expectation: step.expectation } : {}),
       ...(outcome.failedCheck && failed ? { failedCheck: outcome.failedCheck } : {}),
       ...(outcome.error && failed ? { error: redact(outcome.error, secrets) } : {}),
+      ...(outcome.expected !== undefined && failed
+        ? { expected: redact(outcome.expected, secrets) }
+        : {}),
+      ...(outcome.actual !== undefined && failed
+        ? { actual: redact(outcome.actual, secrets) }
+        : {}),
     };
     steps.push(result);
     events.emit('step:result', {
@@ -533,7 +566,24 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
       evidence: Object.values(evidence).filter((v): v is string => Boolean(v)),
     });
 
-    if (failed) {
+    if (status === 'needs-look' && expectation && day && step.dayStep) {
+      needsLook.push({
+        id: `${shiftId}#${step.id}`,
+        shift: shiftId,
+        stepId: step.id,
+        day: day.id,
+        dayStep: step.dayStep,
+        expectation: {
+          id: expectation.id,
+          says: expectation.says,
+          ...(expectation.value !== undefined ? { value: expectation.value } : {}),
+        },
+        ...(result.expected !== undefined ? { expected: result.expected } : {}),
+        ...(result.actual !== undefined ? { actual: result.actual } : {}),
+        message: result.error ?? 'check failed',
+        evidence: Object.values(evidence).filter((v): v is string => Boolean(v)),
+      });
+    } else if (failed) {
       shiftStatus = status === 'stopped' ? 'stopped' : 'failed';
       const finding: Finding = {
         id: `${shiftId}#${step.id}`,
@@ -579,6 +629,7 @@ async function runShift(args: ShiftArgs): Promise<{ shift: ShiftResult; findings
       traces,
     },
     findings,
+    needsLook,
   };
 }
 

@@ -13,6 +13,23 @@ export type Severity = (typeof SEVERITIES)[number];
 
 export type FindingKind = 'assertion' | 'error' | 'challenge' | 'invariant' | 'guardrail';
 
+/**
+ * A failed check whose expected value cites no source and no human has confirmed (D40). Either
+ * the app is wrong or the Day is: a human decides. Never a Finding, never fails a Run.
+ */
+export interface NeedsLook {
+  id: string;
+  shift: string;
+  stepId: string;
+  day: string;
+  dayStep: string;
+  expectation: { id: string; says: string; value?: string | number | boolean };
+  expected?: string;
+  actual?: string;
+  message: string;
+  evidence: string[];
+}
+
 /** An issue found during a Run, with evidence. */
 export interface Finding {
   id: string;

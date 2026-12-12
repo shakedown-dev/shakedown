@@ -35,6 +35,7 @@
     "@shakedown-dev/export": "workspace:*",
     "@shakedown-dev/mcp": "workspace:*",
     "@shakedown-dev/models": "workspace:*",
+    "@shakedown-dev/rolepacks": "workspace:*",
     "@shakedown-dev/runner": "workspace:*",
     "@shakedown-dev/spec": "workspace:*",
     "@shakedown-dev/studio": "workspace:*",

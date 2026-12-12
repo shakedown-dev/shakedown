@@ -44,10 +44,16 @@ calls:
               - { ref: "test/app.test.ts#buyer adds one item and checks out" }
               - { ref: "test/pricing.test.ts#subtotal adds price times quantity for every line" }
               - { ref: "test/pricing.test.ts#shipping is 4.99 below 50.00" }
+            expectations:
+              - { id: subtotal-33, says: "Subtotal is 18.50 + 2 x 7.25 = 33.00", value: "33.00", source: { kind: code, ref: "src/pricing.ts:6-8" } }
+              - { id: shipping-499, says: "Shipping is a flat 4.99 below 50.00", value: "4.99", source: { kind: code, ref: "src/pricing.ts:10-14" } }
+              - { id: total-3799, says: "Total is subtotal plus shipping", value: "37.99", source: { kind: code, ref: "src/store.ts:74" } }
           - id: checkout
             description: Checks out; the order shows a total of 37.99.
             routes: [POST /checkout, GET /orders/:id]
             testLinks: [{ ref: "test/app.test.ts#buyer adds one item and checks out" }]
+            expectations:
+              - { id: order-total-3799, says: "The order keeps the cart total", value: "37.99", source: { kind: code, ref: "src/store.ts:88-90" } }
   - tool: submit_day
     args:
       yaml: |
@@ -64,13 +70,21 @@ calls:
             description: Adds 2 Walnut boards (32.00 each); subtotal 64.00 is over 50.00, so shipping is 0.00.
             routes: [POST /cart/add]
             testLinks: [{ ref: "test/pricing.test.ts#shipping is free from 50.00" }]
+            expectations:
+              - { id: subtotal-64, says: "Subtotal is 2 x 32.00 = 64.00", value: "64.00", source: { kind: code, ref: "src/pricing.ts:6-8" } }
+              - { id: free-shipping, says: "Shipping is free from 50.00", value: "0.00", source: { kind: test, ref: "test/pricing.test.ts#shipping is free from 50.00" } }
           - id: buy-last-mugs
             description: Adds all 3 remaining Clay mugs (12.00 each, 3 in stock); the cart holds 3 mugs and the subtotal is 100.00.
             routes: [POST /cart/add]
+            expectations:
+              - { id: three-mugs, says: "All 3 mugs in stock can be added: the cart holds 3", value: "3", source: { kind: code, ref: "src/db.ts:83" } }
+              - { id: subtotal-100, says: "Subtotal is 64.00 + 3 x 12.00 = 100.00", value: "100.00", source: { kind: code, ref: "src/pricing.ts:6-8" } }
           - id: checkout
             description: Checks out; the order total is 100.00 with free shipping.
             routes: [POST /checkout]
             testLinks: [{ ref: "test/app.test.ts#buyer adds one item and checks out" }]
+            expectations:
+              - { id: order-total-100, says: "The order total is 100.00 with free shipping", value: "100.00", source: { kind: code, ref: "src/store.ts:74" } }
   - { tool: plan_context, args: { role: seller } }
   - tool: submit_day
     args:
@@ -88,6 +102,8 @@ calls:
             description: Changes the Beeswax candle price to 7.50; the list shows 7.50.
             routes: [POST /seller/listings/:id/price]
             testLinks: [{ ref: "test/app.test.ts#seller changes a price" }]
+            expectations:
+              - { id: price-750, says: "The list shows the new price", value: "7.50", source: { kind: test, ref: "test/app.test.ts#seller changes a price" } }
   - tool: submit_day
     args:
       yaml: |
@@ -103,9 +119,14 @@ calls:
           - id: new-listing
             description: Creates listing SOAP-OLIVE "Olive soap" at 5.50 with 30 in stock; it appears with 5.50 and 30.
             routes: [POST /seller/listings]
+            expectations:
+              - { id: soap-price, says: "The new listing shows its price", value: "5.50", source: { kind: code, ref: "src/store.ts:136" } }
+              - { id: soap-stock, says: "The new listing shows its stock", value: "30", source: { kind: code, ref: "src/store.ts:136" } }
           - id: restock
             description: Sets Clay mug stock to 12; the list shows 12.
             routes: [POST /seller/listings/:id/stock]
+            expectations:
+              - { id: mug-stock-12, says: "The list shows the new stock", value: "12", source: { kind: code, ref: "src/store.ts:154" } }
   - { tool: plan_context, args: { role: admin } }
   - tool: submit_day
     args:
@@ -123,6 +144,8 @@ calls:
             description: Suspends the Walnut board; its status shows suspended.
             routes: [POST /admin/listings/:id/suspend]
             testLinks: [{ ref: "test/app.test.ts#admin suspends a listing" }]
+            expectations:
+              - { id: board-suspended, says: "The listing shows suspended", value: "suspended", source: { kind: test, ref: "test/app.test.ts#admin suspends a listing" } }
   - tool: submit_day
     args:
       yaml: |
@@ -139,6 +162,8 @@ calls:
             description: Suspends the Clay mug and the Linen tote; both show suspended.
             routes: [POST /admin/listings/:id/suspend]
             testLinks: [{ ref: "test/app.test.ts#admin suspends a listing" }]
+            expectations:
+              - { id: both-suspended, says: "Both listings show suspended", value: "suspended", source: { kind: code, ref: "src/store.ts:160" } }
   - { tool: next_task }
   # ---- compile ----
   - { tool: compile_context, args: { day: admin-busy } }
@@ -156,8 +181,8 @@ calls:
           - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
           - { id: suspend-mug, dayStep: suspend-two, action: click, target: { testid: suspend-MUG-CLAY } }
           - { id: suspend-tote, dayStep: suspend-two, action: click, target: { testid: suspend-TOTE-LINEN } }
-          - { id: mug-suspended, dayStep: suspend-two, action: expect, target: { testid: admin-status-MUG-CLAY }, text: suspended }
-          - { id: tote-suspended, dayStep: suspend-two, action: expect, target: { testid: admin-status-TOTE-LINEN }, text: suspended }
+          - { id: mug-suspended, dayStep: suspend-two, action: expect, target: { testid: admin-status-MUG-CLAY }, text: suspended, expectation: both-suspended }
+          - { id: tote-suspended, dayStep: suspend-two, action: expect, target: { testid: admin-status-TOTE-LINEN }, text: suspended, expectation: both-suspended }
   - tool: submit_script
     args:
       yaml: |
@@ -170,7 +195,7 @@ calls:
           - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.admin.password}" }
           - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
           - { id: suspend-board, dayStep: suspend, action: click, target: { testid: suspend-BOARD-WALNUT } }
-          - { id: board-suspended, dayStep: suspend, action: expect, target: { testid: admin-status-BOARD-WALNUT }, text: suspended }
+          - { id: board-suspended, dayStep: suspend, action: expect, target: { testid: admin-status-BOARD-WALNUT }, text: suspended, expectation: board-suspended }
   - { tool: set_test_account, args: { role: buyer, username: buyer1, password: demo-buyer } }
   - { tool: app_reset }
   - { tool: screen_open, args: { name: buyer, path: /login } }
@@ -200,15 +225,15 @@ calls:
           - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
           - { id: qty-boards, dayStep: free-shipping, action: fill, target: { testid: qty-BOARD-WALNUT }, value: "2" }
           - { id: add-boards, dayStep: free-shipping, action: click, target: { testid: add-BOARD-WALNUT } }
-          - { id: subtotal-64, dayStep: free-shipping, action: expect, target: { testid: cart-subtotal }, text: "64.00" }
-          - { id: shipping-free, dayStep: free-shipping, action: expect, target: { testid: cart-shipping }, text: "0.00" }
+          - { id: subtotal-64, dayStep: free-shipping, action: expect, target: { testid: cart-subtotal }, text: "64.00", expectation: subtotal-64 }
+          - { id: shipping-free, dayStep: free-shipping, action: expect, target: { testid: cart-shipping }, text: "0.00", expectation: free-shipping }
           - { id: back-to-shop, dayStep: buy-last-mugs, action: click, target: { testid: continue-shopping } }
           - { id: qty-mugs, dayStep: buy-last-mugs, action: fill, target: { testid: qty-MUG-CLAY }, value: "3" }
           - { id: add-mugs, dayStep: buy-last-mugs, action: click, target: { testid: add-MUG-CLAY } }
-          - { id: three-mugs, dayStep: buy-last-mugs, action: expect, target: { testid: cart-qty-MUG-CLAY }, text: "3" }
-          - { id: subtotal-100, dayStep: buy-last-mugs, action: expect, target: { testid: cart-subtotal }, text: "100.00" }
+          - { id: three-mugs, dayStep: buy-last-mugs, action: expect, target: { testid: cart-qty-MUG-CLAY }, text: "3", expectation: three-mugs }
+          - { id: subtotal-100, dayStep: buy-last-mugs, action: expect, target: { testid: cart-subtotal }, text: "100.00", expectation: subtotal-100 }
           - { id: checkout, dayStep: checkout, action: click, target: { testid: checkout } }
-          - { id: order-total, dayStep: checkout, action: expect, target: { testid: order-total }, text: "100.00" }
+          - { id: order-total, dayStep: checkout, action: expect, target: { testid: order-total }, text: "100.00", expectation: order-total-100 }
   - tool: submit_script
     args:
       yaml: |
@@ -225,11 +250,11 @@ calls:
           - { id: back-to-shop, dayStep: fill-cart, action: click, target: { testid: continue-shopping } }
           - { id: qty-candles, dayStep: fill-cart, action: fill, target: { testid: qty-CANDLE-BEE }, value: "2" }
           - { id: add-candles, dayStep: fill-cart, action: click, target: { testid: add-CANDLE-BEE } }
-          - { id: subtotal, dayStep: fill-cart, action: expect, target: { testid: cart-subtotal }, text: "33.00" }
-          - { id: shipping, dayStep: fill-cart, action: expect, target: { testid: cart-shipping }, text: "4.99" }
-          - { id: total, dayStep: fill-cart, action: expect, target: { testid: cart-total }, text: "37.99" }
+          - { id: subtotal, dayStep: fill-cart, action: expect, target: { testid: cart-subtotal }, text: "33.00", expectation: subtotal-33 }
+          - { id: shipping, dayStep: fill-cart, action: expect, target: { testid: cart-shipping }, text: "4.99", expectation: shipping-499 }
+          - { id: total, dayStep: fill-cart, action: expect, target: { testid: cart-total }, text: "37.99", expectation: total-3799 }
           - { id: checkout, dayStep: checkout, action: click, target: { testid: checkout } }
-          - { id: order-total, dayStep: checkout, action: expect, target: { testid: order-total }, text: "37.99" }
+          - { id: order-total, dayStep: checkout, action: expect, target: { testid: order-total }, text: "37.99", expectation: order-total-3799 }
   - { tool: set_test_account, args: { role: seller, username: seller1, password: demo-seller } }
   - tool: submit_script
     args:
@@ -247,11 +272,11 @@ calls:
           - { id: price, dayStep: new-listing, action: fill, target: { testid: new-price }, value: "5.50" }
           - { id: stock, dayStep: new-listing, action: fill, target: { testid: new-stock }, value: "30" }
           - { id: create, dayStep: new-listing, action: click, target: { testid: new-submit } }
-          - { id: soap-price, dayStep: new-listing, action: expect, target: { testid: seller-price-SOAP-OLIVE }, text: "5.50" }
-          - { id: soap-stock, dayStep: new-listing, action: expect, target: { testid: seller-stock-SOAP-OLIVE }, text: "30" }
+          - { id: soap-price, dayStep: new-listing, action: expect, target: { testid: seller-price-SOAP-OLIVE }, text: "5.50", expectation: soap-price }
+          - { id: soap-stock, dayStep: new-listing, action: expect, target: { testid: seller-stock-SOAP-OLIVE }, text: "30", expectation: soap-stock }
           - { id: mug-stock, dayStep: restock, action: fill, target: { testid: stock-MUG-CLAY }, value: "12" }
           - { id: save-mug, dayStep: restock, action: click, target: { testid: save-stock-MUG-CLAY } }
-          - { id: mug-12, dayStep: restock, action: expect, target: { testid: seller-stock-MUG-CLAY }, text: "12" }
+          - { id: mug-12, dayStep: restock, action: expect, target: { testid: seller-stock-MUG-CLAY }, text: "12", expectation: mug-stock-12 }
   - tool: submit_script
     args:
       yaml: |
@@ -265,7 +290,7 @@ calls:
           - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
           - { id: price, dayStep: change-price, action: fill, target: { testid: price-CANDLE-BEE }, value: "7.50" }
           - { id: save, dayStep: change-price, action: click, target: { testid: save-price-CANDLE-BEE } }
-          - { id: price-750, dayStep: change-price, action: expect, target: { testid: seller-price-CANDLE-BEE }, text: "7.50" }
+          - { id: price-750, dayStep: change-price, action: expect, target: { testid: seller-price-CANDLE-BEE }, text: "7.50", expectation: price-750 }
   - { tool: next_task }
   - { tool: run_scripts, args: { verify: 3 } }
   - { tool: report }

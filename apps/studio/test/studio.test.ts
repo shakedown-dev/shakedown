@@ -63,6 +63,7 @@ describe('Studio report', () => {
     );
     expect(html).toContain('<h2>cashier</h2>');
     expect(html).toContain('gap: no tests');
+    expect(html).toContain('>cited</span>');
     expect(html).toContain('class="chip static"');
     expect(html).toContain(`/evidence/${runId}/${screenshot}`);
   });

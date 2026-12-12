@@ -44,6 +44,9 @@ importers:
       '@shakedown-dev/models':
         specifier: workspace:*
         version: link:../../packages/models
+      '@shakedown-dev/rolepacks':
+        specifier: workspace:*
+        version: link:../../packages/rolepacks
       '@shakedown-dev/runner':
         specifier: workspace:*
         version: link:../../packages/runner

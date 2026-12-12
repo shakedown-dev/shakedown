@@ -7,7 +7,7 @@ roles: [cashier, stock_manager]
 status: approved
 approvedBy: demo-reviewer
 approvedAt: 2026-12-11T09:00:00Z
-approvedHash: 5bb77349bc9f2bf0
+approvedHash: 91bf3f8e448991bc
 steps:
   - id: cashier-login
     role: cashier
@@ -17,6 +17,15 @@ steps:
         ref: "test/app.test.ts#login with valid credentials redirects to the role home"
         source: static
         confidence: 0.9
+    expectations:
+      - id: lands-on-sell
+        says: A cashier lands on the sell page after logging in
+        value: /sell
+        source:
+          {
+            kind: test,
+            ref: "test/app.test.ts#login with valid credentials redirects to the role home",
+          }
   - id: small-sale
     role: cashier
     description: Sells 2 boxes of paracetamol to a walk-in customer.
@@ -29,6 +38,11 @@ steps:
         ref: "test/pricing.test.ts#lineTotal is price times quantity below 10 units"
         source: static
         confidence: 0.8
+    expectations:
+      - id: small-sale-total
+        says: 2 boxes at 25.00 cost 50.00; no discount below 10 units
+        value: "50.00"
+        source: { kind: code, ref: "src/pricing.ts:11-15" }
   - id: bulk-sale
     role: cashier
     description: Sells 10 boxes of paracetamol to a clinic; the 10% bulk discount applies.
@@ -37,6 +51,11 @@ steps:
         ref: "test/pricing.test.ts#lineTotal applies 10% bulk discount from 10 units"
         source: static
         confidence: 0.6
+    expectations:
+      - id: bulk-sale-total
+        says: 10 boxes at 25.00 are 250.00, minus the 10% bulk discount from 10 units, so 225.00
+        value: "225.00"
+        source: { kind: code, ref: "src/pricing.ts:6-9" }
   - id: check-stock
     role: cashier
     description: Checks the stock screen after the sales.
@@ -45,7 +64,20 @@ steps:
         ref: "test/app.test.ts#stock view lists every product"
         source: static
         confidence: 0.8
+    expectations:
+      - id: stock-goes-down
+        says: Paracetamol stock goes down by the boxes sold (seeded with 50)
+        source: { kind: code, ref: "src/store.ts:61" }
   - id: receive-delivery
     role: stock_manager
     description: Receives the weekly vitamin C delivery in full.
     testLinks: []
+    expectations:
+      - id: receipt-confirmed
+        says: The receipt shows as confirmed
+        value: confirmed
+        source: { kind: code, ref: "src/store.ts:95" }
+      - id: stock-goes-up
+        says: Vitamin C stock goes up by the 20 boxes received (seeded with 5), so 25
+        value: "25"
+        source: { kind: code, ref: "src/store.ts:98" }

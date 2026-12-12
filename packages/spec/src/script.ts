@@ -75,6 +75,11 @@ const Expect = z
     value: z.string().optional(),
     count: z.number().int().min(0).optional(),
     url: z.string().optional(),
+    /**
+     * The Day expectation this check asserts (D40). Decides whether a failure is a Finding
+     * (cited or confirmed) or "Needs a look" (unconfirmed).
+     */
+    expectation: Id.optional(),
   })
   .superRefine((step, ctx) => {
     const checks = (['visible', 'text', 'value', 'count', 'url'] as const).filter(

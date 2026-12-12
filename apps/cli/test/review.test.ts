@@ -110,3 +110,34 @@ describe('approve / reject', () => {
     expect(await readFile(join(spec, 'days', 'busy-evening.yaml'), 'utf8')).toBe(before);
   });
 });
+
+describe('confirm', () => {
+  it('confirms an unconfirmed expectation as the git user, without undoing the Day approval', async () => {
+    await makeRepo({ name: 'Ana Reviewer', email: 'ana@example.test' });
+    const file = join(spec, 'days', 'normal-morning.yaml');
+    await writeFile(
+      file,
+      (await readFile(file, 'utf8')).replace(
+        '        source: { kind: code, ref: "src/pricing.ts:11-15" }\n',
+        '',
+      ),
+    );
+    const a = io();
+    expect(await createProgram(a.sink).run(['approve', 'normal-morning', '--dir', spec])).toBe(0);
+    expect(a.out.join('\n')).toContain('confirm normal-morning small-sale-total');
+    const c = io();
+    expect(await createProgram(c.sink).run(['confirm', 'normal-morning', '--dir', spec])).toBe(0);
+    expect(c.out[0]).toContain('Confirmed 1 expectation(s) in Day normal-morning');
+    const project = await loadProject(spec);
+    const day = project.days.get('normal-morning');
+    expect(day?.status).toBe('approved');
+    expect(project.staleApprovals).toEqual([]);
+    const exp = day?.steps.flatMap((s) => s.expectations).find((e) => e.id === 'small-sale-total');
+    expect(exp?.confirmedBy).toBe('Ana Reviewer <ana@example.test>');
+    const bad = io();
+    expect(
+      await createProgram(bad.sink).run(['confirm', 'normal-morning', 'nope', '--dir', spec]),
+    ).toBe(2);
+    expect(bad.err[0]).toContain('No expectation "nope"');
+  });
+});

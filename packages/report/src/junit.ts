@@ -17,7 +17,8 @@ export function toJUnit(run: RunResult): string {
   const totals = { tests: 0, failures: 0, skipped: 0, time: 0 };
   const suites = run.shifts.map((shift) => {
     const failures = shift.steps.filter((s) => s.status === 'failed' || s.status === 'stopped');
-    const skipped = shift.steps.filter((s) => s.status === 'skipped');
+    // "Needs a look" is not a failure (D40): reported as skipped with the reason.
+    const skipped = shift.steps.filter((s) => s.status === 'skipped' || s.status === 'needs-look');
     const time = shift.steps.reduce((t, s) => t + s.durationMs, 0);
     totals.tests += shift.steps.length;
     totals.failures += failures.length;
@@ -27,6 +28,8 @@ export function toJUnit(run: RunResult): string {
       const name = `${String(step.index + 1).padStart(2, '0')} ${step.id}`;
       const open = `    <testcase classname="${xml(shift.id)}" name="${xml(name)}" time="${seconds(step.durationMs)}"`;
       if (step.status === 'passed') return `${open}/>`;
+      if (step.status === 'needs-look')
+        return `${open}>\n      <skipped message="${xml(`Needs a look (unconfirmed expectation ${step.expectation ?? ''}): ${step.error ?? ''}`)}"/>\n    </testcase>`;
       if (step.status === 'skipped')
         return `${open}>\n      <skipped${step.note ? ` message="${xml(step.note)}"` : ''}/>\n    </testcase>`;
       const evidence = Object.values(step.evidence).filter(Boolean).join('\n');
@@ -52,6 +55,7 @@ ${cases.join('\n')}
     <property name="screenshots" value="${run.options.screenshots}"/>
     <property name="evidence" value="${run.options.evidence}"/>
     <property name="toolVersion" value="${xml(run.toolVersion)}"/>
+    <property name="needsLook" value="${(run.needsLook ?? []).length}"/>
   </properties>
 ${suites.join('\n')}
 </testsuites>

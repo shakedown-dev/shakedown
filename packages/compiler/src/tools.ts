@@ -109,6 +109,28 @@ export async function checkScript(script: Script, specDir: string): Promise<stri
       problems.push(`steps.${i}.dayStep: every step names the Day step it implements`);
     else if (day && !day.steps.some((d) => d.id === s.dayStep))
       problems.push(`steps.${i}.dayStep: "${s.dayStep}" is not a step of Day "${day.id}"`);
+    // Value checks assert a Day expectation (D40); `visible` checks are structural.
+    if (s.action === 'expect' && s.visible === undefined && day) {
+      const ds = day.steps.find((d) => d.id === s.dayStep);
+      const exp = ds?.expectations.find((e) => e.id === s.expectation);
+      const check = s.text ?? s.value ?? s.count ?? s.url;
+      if (!s.expectation)
+        problems.push(
+          `steps.${i}.expectation: a value check names the Day expectation it asserts (${ds?.expectations.map((e) => e.id).join(', ') || `add one to Day step "${s.dayStep}" first`})`,
+        );
+      else if (ds && !exp)
+        problems.push(
+          `steps.${i}.expectation: "${s.expectation}" is not an expectation of Day step "${s.dayStep}"`,
+        );
+      else if (
+        exp?.value !== undefined &&
+        check !== undefined &&
+        String(exp.value) !== String(check)
+      )
+        problems.push(
+          `steps.${i}: checks ${JSON.stringify(check)} but expectation "${exp.id}" says ${JSON.stringify(exp.value)}`,
+        );
+    }
     for (const m of JSON.stringify(s).matchAll(DATA_REF)) {
       const v = lookup(data, m[1] as string);
       if (v === undefined || typeof v === 'object')
@@ -208,7 +230,7 @@ export const COMPILER_TOOLS = [compileContextTool, setTestAccountTool, submitScr
 
 export const COMPILE_BRIEF: Brief = {
   id: 'compile',
-  version: '1.0.0',
+  version: '1.1.0',
   title: 'Compile a Day into a Script',
   goal: 'Walk the Day once in the running app and write a Script: exact, replayable typed steps with stable targets and checks of the outcomes the Day expects. The deterministic engine runs it from then on, with no AI.',
   inputs: [],
@@ -218,8 +240,8 @@ export const COMPILE_BRIEF: Brief = {
     '`app_start` if needed and `app_reset` for a clean world, then `screen_open` with name = the role and the start path.',
     'Do the Day with `screen_act`, several actions per call. Each result lists the stable target of every action and one diff of what changed; use `screen_query` to find a value. Avoid repeated `screen_look`.',
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a Script data reference, shown to the agent
-    'Write the Script: the actions you performed with their reported targets, `${data.users.<role>.username}` / `.password` for credentials, `dayStep` on every step, and an `expect` after each intent checking the outcome the Day states (from the business rule), not the value the screen showed.',
-    'Submit with `submit_script`. It runs the Script 3 times. A failing check whose expected value follows the Day is a Finding: keep it. Then call `next_task`.',
+    'Write the Script: the actions you performed with their reported targets, `${data.users.<role>.username}` / `.password` for credentials, `dayStep` on every step, and an `expect` after each intent checking the outcome the Day states (from the business rule), not the value the screen showed. Every text/value/count/url check names the Day `expectation` it asserts and uses its value; `visible` checks need none.',
+    'Submit with `submit_script`. It runs the Script 3 times. A failing check on a cited or confirmed expectation is a Finding: keep it, do not change the expected value to match the screen. A failing check on an unconfirmed one is "Needs a look": leave it for a human. Then call `next_task`.',
   ],
   rules: [
     'Only the typed actions: goto, click, fill, select, waitFor, expect (and signal for multi-user Days).',
@@ -252,7 +274,8 @@ steps:
   - { id: pass, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "\${data.users.member.password}" }
   - { id: submit, dayStep: sign-in, action: click, target: { role: button, name: Sign in } }
   - { id: book, dayStep: book-last-seat, action: click, target: { testid: book-class-12 } }
-  - { id: confirmed, dayStep: book-last-seat, action: expect, target: { testid: seats-left-12 }, text: "0" }
+  - { id: seats-zero, dayStep: book-last-seat, action: expect, target: { testid: seats-left-12 }, text: "0", expectation: seats-zero }
+  - { id: confirmed, dayStep: book-last-seat, action: expect, target: { testid: booking-status }, text: confirmed, expectation: booking-confirmed }
 `,
   },
 };

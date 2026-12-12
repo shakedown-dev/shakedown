@@ -37,16 +37,22 @@ calls:
             description: Signs in with the seeded cashier account and lands on the Sell page.
             routes: [POST /login]
             testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+            expectations:
+              - { id: lands-on-sell, says: "A cashier lands on the Sell page", value: "/sell", source: { kind: test, ref: "test/app.test.ts#login with valid credentials redirects to the role home" } }
           - id: small-sale
             description: Sells 2 boxes of Paracetamol 500mg at 25.00; no bulk discount, total 50.00.
             routes: [POST /sell]
             testLinks:
               - { ref: "test/app.test.ts#cashier sells one unit and stock goes down" }
               - { ref: "test/pricing.test.ts#lineTotal is price times quantity below 10 units" }
+            expectations:
+              - { id: total-50, says: "2 x 25.00 with no discount below 10 units", value: "50.00", source: { kind: code, ref: "src/pricing.ts:11-15" } }
           - id: check-stock
             description: Opens Stock; Paracetamol shows 48 on hand (50 seeded minus 2 sold).
             routes: [GET /stock]
             testLinks: [{ ref: "test/app.test.ts#stock view lists every product" }]
+            expectations:
+              - { id: para-48, says: "Stock goes down by the 2 sold (50 seeded)", value: "48", source: { kind: code, ref: "src/store.ts:61" } }
   - tool: submit_day
     args:
       yaml: |
@@ -59,14 +65,20 @@ calls:
             description: Signs in with the seeded cashier account.
             routes: [POST /login]
             testLinks: [{ ref: "test/app.test.ts#login with valid credentials redirects to the role home" }]
+            expectations:
+              - { id: lands-on-sell, says: "A cashier lands on the Sell page", value: "/sell", source: { kind: test, ref: "test/app.test.ts#login with valid credentials redirects to the role home" } }
           - id: bulk-sale
             description: Sells 10 boxes of Paracetamol 500mg to a clinic; the 10% bulk discount applies once, so 10 x 25.00 = 250.00 minus 25.00 is a total of 225.00.
             routes: [POST /sell]
             testLinks: [{ ref: "test/pricing.test.ts#lineTotal applies 10% bulk discount from 10 units" }]
+            expectations:
+              - { id: bulk-total, says: "10 x 25.00 minus the 10% bulk discount from 10 units", value: "225.00", source: { kind: code, ref: "src/pricing.ts:6-9" } }
           - id: rx-refused
             description: Tries to sell Amoxicillin, a prescription item; the sale is refused because only a pharmacist may sell it.
             routes: [POST /sell]
             testLinks: [{ ref: "test/app.test.ts#cashier cannot sell a prescription item" }]
+            expectations:
+              - { id: rx-message, says: "Only a pharmacist may sell a prescription item", value: "Prescription item: only a pharmacist can sell it.", source: { kind: code, ref: "src/i18n.ts:33" } }
   - { tool: plan_context, args: { role: pharmacist } }
   - tool: submit_day
     args:
@@ -83,6 +95,8 @@ calls:
           - id: rx-sale
             description: Sells 1 Amoxicillin 250mg (prescription) at 60.00; total 60.00.
             routes: [POST /sell]
+            expectations:
+              - { id: total-60, says: "One Amoxicillin at 60.00", value: "60.00", source: { kind: code, ref: "src/pricing.ts:11-15" } }
   - tool: submit_day
     args:
       yaml: |
@@ -98,10 +112,14 @@ calls:
           - id: sell-last-units
             description: Sells all 5 boxes of Vitamin C 1000mg at 15.00; total 75.00.
             routes: [POST /sell]
+            expectations:
+              - { id: total-75, says: "5 x 15.00 with no discount below 10 units", value: "75.00", source: { kind: code, ref: "src/pricing.ts:11-15" } }
           - id: check-stock
             description: Opens Stock; Vitamin C shows 0 on hand.
             routes: [GET /stock]
             testLinks: [{ ref: "test/app.test.ts#stock view lists every product" }]
+            expectations:
+              - { id: vitc-0, says: "Selling all 5 leaves 0 on hand", value: "0", source: { kind: code, ref: "src/store.ts:61" } }
   - { tool: plan_context, args: { role: stock_manager } }
   - tool: submit_day
     args:
@@ -118,10 +136,14 @@ calls:
           - id: receive-full
             description: Opens a receipt from MedSupply for 20 Vitamin C and confirms all 20; the receipt shows confirmed.
             routes: [POST /receipts, POST /receipts/:id/confirm]
+            expectations:
+              - { id: receipt-confirmed, says: "The receipt shows confirmed", value: "confirmed", source: { kind: code, ref: "src/store.ts:95" } }
           - id: check-stock
             description: Opens Stock; Vitamin C shows 25 on hand (5 seeded plus 20 received).
             routes: [GET /stock]
             testLinks: [{ ref: "test/app.test.ts#stock view lists every product" }]
+            expectations:
+              - { id: vitc-25, says: "5 seeded plus 20 received", value: "25", source: { kind: code, ref: "src/store.ts:98" } }
   - tool: submit_day
     args:
       yaml: |
@@ -137,10 +159,14 @@ calls:
           - id: short-delivery
             description: Opens a receipt for 20 Paracetamol but only 15 arrive; confirms 15 received.
             routes: [POST /receipts, POST /receipts/:id/confirm]
+            expectations:
+              - { id: receipt-confirmed, says: "The receipt shows confirmed", value: "confirmed", source: { kind: code, ref: "src/store.ts:95" } }
           - id: check-stock
             description: Opens Stock; Paracetamol shows 65 on hand (50 plus 15).
             routes: [GET /stock]
             testLinks: [{ ref: "test/app.test.ts#stock view lists every product" }]
+            expectations:
+              - { id: para-65, says: "50 seeded plus the 15 that arrived", value: "65", source: { kind: code, ref: "src/store.ts:98" } }
           - id: sell-refused
             description: Opens the Sell page directly; access is refused because stock managers do not sell.
             routes: [GET /sell]
@@ -173,15 +199,15 @@ calls:
           - { id: username, dayStep: sign-in, action: fill, target: { testid: login-username }, value: "${data.users.cashier.username}" }
           - { id: password, dayStep: sign-in, action: fill, target: { testid: login-password }, value: "${data.users.cashier.password}" }
           - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
-          - { id: on-sell-page, dayStep: sign-in, action: expect, url: /sell }
+          - { id: on-sell-page, dayStep: sign-in, action: expect, url: /sell, expectation: lands-on-sell }
           - { id: pick-para, dayStep: bulk-sale, action: select, target: { testid: sell-product }, value: PARA-500 }
           - { id: qty-10, dayStep: bulk-sale, action: fill, target: { testid: sell-qty }, value: "10" }
           - { id: submit-bulk, dayStep: bulk-sale, action: click, target: { testid: sell-submit } }
-          - { id: bulk-total, dayStep: bulk-sale, action: expect, target: { testid: sale-total }, text: "225.00" }
+          - { id: bulk-total, dayStep: bulk-sale, action: expect, target: { testid: sale-total }, text: "225.00", expectation: bulk-total }
           - { id: new-sale, dayStep: rx-refused, action: click, target: { testid: sale-new } }
           - { id: pick-amox, dayStep: rx-refused, action: select, target: { testid: sell-product }, value: AMOX-250 }
           - { id: submit-rx, dayStep: rx-refused, action: click, target: { testid: sell-submit } }
-          - { id: rx-refused, dayStep: rx-refused, action: expect, target: { testid: error-message }, text: "Prescription item: only a pharmacist can sell it." }
+          - { id: rx-refused, dayStep: rx-refused, action: expect, target: { testid: error-message }, text: "Prescription item: only a pharmacist can sell it.", expectation: rx-message }
   - { tool: next_task }
   - { tool: compile_context, args: { day: cashier-normal } }
   - tool: submit_script
@@ -198,9 +224,9 @@ calls:
           - { id: pick-para, dayStep: small-sale, action: select, target: { testid: sell-product }, value: PARA-500 }
           - { id: qty-2, dayStep: small-sale, action: fill, target: { testid: sell-qty }, value: "2" }
           - { id: submit-sale, dayStep: small-sale, action: click, target: { testid: sell-submit } }
-          - { id: total, dayStep: small-sale, action: expect, target: { testid: sale-total }, text: "50.00" }
+          - { id: total, dayStep: small-sale, action: expect, target: { testid: sale-total }, text: "50.00", expectation: total-50 }
           - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
-          - { id: para-48, dayStep: check-stock, action: expect, target: { testid: stock-qty-PARA-500 }, text: "48" }
+          - { id: para-48, dayStep: check-stock, action: expect, target: { testid: stock-qty-PARA-500 }, text: "48", expectation: para-48 }
   - {
       tool: set_test_account,
       args: { role: pharmacist, username: pharma1, password: demo-pharmacist },
@@ -231,9 +257,9 @@ calls:
           - { id: pick-vitc, dayStep: sell-last-units, action: select, target: { testid: sell-product }, value: VITC-1000 }
           - { id: qty-5, dayStep: sell-last-units, action: fill, target: { testid: sell-qty }, value: "5" }
           - { id: submit-sale, dayStep: sell-last-units, action: click, target: { testid: sell-submit } }
-          - { id: total, dayStep: sell-last-units, action: expect, target: { testid: sale-total }, text: "75.00" }
+          - { id: total, dayStep: sell-last-units, action: expect, target: { testid: sale-total }, text: "75.00", expectation: total-75 }
           - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
-          - { id: vitc-0, dayStep: check-stock, action: expect, target: { testid: stock-qty-VITC-1000 }, text: "0" }
+          - { id: vitc-0, dayStep: check-stock, action: expect, target: { testid: stock-qty-VITC-1000 }, text: "0", expectation: vitc-0 }
   - tool: submit_script
     args:
       yaml: |
@@ -247,7 +273,7 @@ calls:
           - { id: submit-login, dayStep: sign-in, action: click, target: { testid: login-submit } }
           - { id: pick-amox, dayStep: rx-sale, action: select, target: { testid: sell-product }, value: AMOX-250 }
           - { id: submit-sale, dayStep: rx-sale, action: click, target: { testid: sell-submit } }
-          - { id: total, dayStep: rx-sale, action: expect, target: { testid: sale-total }, text: "60.00" }
+          - { id: total, dayStep: rx-sale, action: expect, target: { testid: sale-total }, text: "60.00", expectation: total-60 }
   - {
       tool: set_test_account,
       args: { role: stock_manager, username: stock1, password: demo-stock },
@@ -284,9 +310,9 @@ calls:
           - { id: open-receipt, dayStep: short-delivery, action: click, target: { testid: receive-open } }
           - { id: received-15, dayStep: short-delivery, action: fill, target: { testid: receipt-received-qty }, value: "15" }
           - { id: confirm, dayStep: short-delivery, action: click, target: { testid: receipt-confirm } }
-          - { id: confirmed, dayStep: short-delivery, action: expect, target: { testid: receipt-status }, text: confirmed }
+          - { id: confirmed, dayStep: short-delivery, action: expect, target: { testid: receipt-status }, text: confirmed, expectation: receipt-confirmed }
           - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
-          - { id: para-65, dayStep: check-stock, action: expect, target: { testid: stock-qty-PARA-500 }, text: "65" }
+          - { id: para-65, dayStep: check-stock, action: expect, target: { testid: stock-qty-PARA-500 }, text: "65", expectation: para-65 }
           - { id: open-sell, dayStep: sell-refused, action: goto, url: /sell }
           - { id: refused, dayStep: sell-refused, action: expect, target: { testid: forbidden }, visible: true }
   - tool: submit_script
@@ -305,9 +331,9 @@ calls:
           - { id: expected-20, dayStep: receive-full, action: fill, target: { testid: receive-expected-qty }, value: "20" }
           - { id: open-receipt, dayStep: receive-full, action: click, target: { testid: receive-open } }
           - { id: confirm, dayStep: receive-full, action: click, target: { testid: receipt-confirm } }
-          - { id: confirmed, dayStep: receive-full, action: expect, target: { testid: receipt-status }, text: confirmed }
+          - { id: confirmed, dayStep: receive-full, action: expect, target: { testid: receipt-status }, text: confirmed, expectation: receipt-confirmed }
           - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
-          - { id: vitc-25, dayStep: check-stock, action: expect, target: { testid: stock-qty-VITC-1000 }, text: "25" }
+          - { id: vitc-25, dayStep: check-stock, action: expect, target: { testid: stock-qty-VITC-1000 }, text: "25", expectation: vitc-25 }
   - { tool: next_task }
   - { tool: run_scripts, args: { verify: 3 } }
   - { tool: report }

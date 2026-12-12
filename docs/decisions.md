@@ -527,3 +527,36 @@ Supersedes the manual "set status: approved, approvedBy, approvedAt" from D30.
 
 Considered: approvals in a separate signed file (more moving parts, same local limit) and no
 content binding (an approved Day could be changed silently).
+
+## D40. Cited expectations, and "Needs a look" (2026-12-12)
+
+A model that writes a Day can be wrong about what the app should do. Checks built on a guess
+must not become Findings that send a coding agent to "fix" correct code.
+
+- **Expectations live on Day steps:** `expectations: [{ id, says, value?, source? }]`. A
+  `source` is `{ kind: code | test | docs | rolepack, ref }` with refs `path:line[-line]`,
+  `path#test name`, `path:line` or `path#heading`, and `pack-id/rule-id`. The schema checks the
+  shape; `checkDayCitations` (core) checks that the file is inside the repo and not a secret,
+  the line exists, the test name appears in the test file, the heading exists, the rule exists.
+  `submit_day` refuses invented sources, and `validate` reports broken ones (citations are
+  relative to the folder that holds the spec folder).
+- **States:** `cited` (has a source), `confirmed` (a human ran `confirm` or pressed Confirm in
+  Studio; writes `confirmedBy`/`confirmedAt`), else `unconfirmed`. Confirmations don't change a
+  Day's approval hash (D39), so confirming doesn't undo an approval.
+- **Scripts link checks to expectations:** an `expect` step names `expectation: <id>` of its
+  Day step. For Scripts with a Day, every text/value/count/url check must name one and use its
+  value; `visible` checks are structural and need none (the healer's territory).
+- **Runner:** a failed value check against an unconfirmed expectation, where a value *was* read,
+  gets step status `needs-look` and a `needsLook` entry in run.json; it is not a Finding, never
+  fails the Run, and the Shift continues. A missing element is never "Needs a look". Once
+  confirmed, the same failure is a Finding.
+- **Every output** shows the category: terminal (`? Needs a look`, with the confirm command),
+  run.json, JUnit (`skipped` with the reason, plus a `needsLook` count property), Studio (its
+  own section with Confirm buttons, expectation chips on each step), MCP (`run_scripts`,
+  `report`).
+- Briefs (plan 1.1.0, compile 1.1.0) ask for expectations with sources, read from the code, and
+  say to leave a source out rather than invent one.
+
+Considered: treating every model-written value as unconfirmed until a human confirms it (safe,
+but most real checks would then never become Findings without manual work) and letting cited
+values skip validation (a model could cite a line that does not exist).

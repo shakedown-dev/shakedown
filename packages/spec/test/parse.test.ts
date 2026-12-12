@@ -80,6 +80,29 @@ steps:
     expect(r.ok).toBe(true);
   });
 
+  it('checks citation shapes and unique expectation ids in a Day', () => {
+    const day = (exps: string) =>
+      `kind: Day\nversion: 1\nid: d\ntitle: T\nroles: [r]\nsteps:\n  - id: s\n    role: r\n    description: x\n    expectations:\n${exps}`;
+    const ok = parseSpec(
+      day(
+        '      - { id: a, says: x, source: { kind: code, ref: "src/a.ts:3-4" } }\n      - { id: b, says: y, source: { kind: rolepack, ref: "shop/stock" } }\n      - { id: c, says: z }\n',
+      ),
+      'd.yaml',
+    );
+    expect(ok.ok).toBe(true);
+    const bad = parseSpec(
+      day(
+        '      - { id: a, says: x, source: { kind: code, ref: "src/a.ts" } }\n      - { id: a, says: y, source: { kind: test, ref: "no-hash" } }\n',
+      ),
+      'd.yaml',
+    );
+    if (bad.ok) throw new Error('expected issues');
+    const text = bad.issues.map((i) => `${i.field}: ${i.message}`).join('\n');
+    expect(text).toContain('must look like path/to/file:line');
+    expect(text).toContain('must look like path/to/test-file#test name');
+    expect(text).toContain('duplicate expectation id "a"');
+  });
+
   it('hashes what a file says, not its review fields, comments or layout', () => {
     const a = parseSpec(script('status: draft\n'), 'a.yaml');
     const b = parseSpec(

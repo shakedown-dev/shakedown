@@ -22,7 +22,7 @@ export interface CommandOptions {
   baseUrl?: string;
 }
 
-const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·' } as const;
+const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
 
 export const DRAFT_BANNER =
   'DRAFT run: unapproved Days and Scripts may run. Results are for a first look, not for CI or sign-off.';
@@ -56,9 +56,29 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
     for (const t of shift.traces)
       io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
   }
+  const looks = run.needsLook ?? [];
+  if (looks.length) {
+    io.out('');
+    io.out(
+      `? Needs a look (${looks.length}): checks on expected values that cite no source and no human has confirmed. Not Findings: the app or the Day may be wrong.`,
+    );
+    for (const n of looks) {
+      io.out(
+        `  ? ${n.shift} step "${n.stepId}": expected ${JSON.stringify(n.expected ?? n.expectation.value ?? '?')}, got ${JSON.stringify(n.actual ?? '')}`,
+      );
+      io.out(
+        `      Day ${n.day} · ${n.dayStep} · expectation ${n.expectation.id}: ${n.expectation.says}`,
+      );
+      io.out(
+        `      app right? fix the Day. Day right? ${PRODUCT.bin} confirm ${n.day} ${n.expectation.id} (then it is a Finding)`,
+      );
+    }
+  }
   io.out('');
   const verdict = run.status === 'passed' ? '✓ Run passed' : '✗ Run failed';
-  io.out(`${verdict}${draft ? ' (draft)' : ''}  ${run.runId}`);
+  io.out(
+    `${verdict}${draft ? ' (draft)' : ''}${looks.length ? `, ${looks.length} need${looks.length === 1 ? 's' : ''} a look` : ''}  ${run.runId}`,
+  );
   io.out(`  output: ${relative(io.cwd, runDir) || '.'}  (run.json, junit.xml)`);
 }
 

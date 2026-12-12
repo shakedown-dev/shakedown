@@ -83,6 +83,67 @@ describe('checkDaySubmission', async () => {
     expect(bad2.problems.join('\n')).toContain('is not an existing test');
   });
 
+  it('keeps cited expectations, resolves t-id test sources, and refuses sources that point at nothing', async () => {
+    const citations = {
+      repoRoot: PHARMACY,
+      rolepackRules: new Set(['erp-backoffice/stock-non-negative']),
+    };
+    const step = (expectations: unknown[]) =>
+      day([{ id: 'sell', description: 'Sells two', routes: ['POST /sell'], expectations }]);
+    const good = await checkDaySubmission(
+      step([
+        {
+          id: 'total',
+          says: '2 x 25.00',
+          value: '50.00',
+          source: { kind: 'code', ref: 'src/pricing.ts:11-15' },
+        },
+        {
+          id: 'stock',
+          says: 'never negative',
+          source: { kind: 'rolepack', ref: 'erp-backoffice/stock-non-negative' },
+        },
+        { id: 'guess', says: 'a receipt is printed' },
+      ]),
+      map,
+      index,
+      citations,
+    );
+    if (!good.ok) throw new Error(good.problems.join('\n'));
+    expect(good.value.day.steps[0]?.expectations.map((e) => e.id)).toEqual([
+      'total',
+      'stock',
+      'guess',
+    ]);
+    const bad = await checkDaySubmission(
+      step([
+        { id: 'a', says: 'x', source: { kind: 'code', ref: 'src/pricing.ts:9999' } },
+        { id: 'b', says: 'x', source: { kind: 'code', ref: 'src/invented.ts:1' } },
+        {
+          id: 'c',
+          says: 'x',
+          source: { kind: 'test', ref: 'test/pricing.test.ts#a test nobody wrote' },
+        },
+        { id: 'd', says: 'x', source: { kind: 'rolepack', ref: 'erp-backoffice/made-up' } },
+      ]),
+      map,
+      index,
+      citations,
+    );
+    if (bad.ok) throw new Error('expected problems');
+    expect(bad.problems).toHaveLength(4);
+    expect(bad.problems.join('\n')).toContain('line 9999 does not exist');
+    expect(bad.problems.join('\n')).toContain('"src/invented.ts" does not exist');
+    expect(bad.problems.join('\n')).toContain('no test named "a test nobody wrote"');
+    expect(bad.problems.join('\n')).toContain('no role-pack rule');
+  });
+
+  it('the plan brief asks for cited expectations', () => {
+    const text = JSON.stringify(PLAN_BRIEF);
+    expect(text).toContain('expectations');
+    expect(text).toContain('Never invent a source');
+  });
+
   it('the plan brief is valid and domain-neutral', () => {
     expect(Brief.safeParse(PLAN_BRIEF).success).toBe(true);
     expect(JSON.stringify(PLAN_BRIEF).toLowerCase()).not.toMatch(/\b(pharmacy|cashier|erp)\b/);

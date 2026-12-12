@@ -1,4 +1,4 @@
-import type { Finding, StepStatus } from '@shakedown-dev/core';
+import type { Finding, NeedsLook, StepStatus } from '@shakedown-dev/core';
 
 export interface StepEvidence {
   screenshot?: string;
@@ -16,6 +16,11 @@ export interface StepResult {
   /** Which check failed, e.g. 'expect text'. Part of the --verify comparison. */
   failedCheck?: string;
   error?: string;
+  /** The Day expectation an expect step asserts (D40). */
+  expectation?: string;
+  /** For a failed value check. `actual` is missing when nothing could be read. */
+  expected?: string;
+  actual?: string;
   /** Why a step was skipped or what it did beyond pass/fail, e.g. a signal wait with no partner. */
   note?: string;
   durationMs: number;
@@ -68,4 +73,6 @@ export interface RunResult {
   options: RunOptionsRecord;
   shifts: ShiftResult[];
   findings: Finding[];
+  /** Failed checks on unconfirmed expectations: for a human to look at, not Findings (D40). */
+  needsLook: NeedsLook[];
 }

@@ -20,6 +20,10 @@ export interface StepOutcome {
   ok: boolean;
   failedCheck?: string;
   error?: string;
+  /** For a failed value check: what the step expected and what the screen showed. */
+  expected?: string;
+  /** Undefined when nothing could be read (the element is missing). */
+  actual?: string;
 }
 
 export function describeTarget(target: Target): string {
@@ -105,10 +109,17 @@ async function expectStep(
   const read = <P extends ElementProperty>(p: P): Promise<ElementReading[P]> =>
     session.read(step.target as Target, p);
 
-  const fail = (check: string, message: string, error?: string): StepOutcome => ({
+  const fail = (
+    check: string,
+    message: string,
+    error?: string,
+    values?: { expected: unknown; actual: unknown },
+  ): StepOutcome => ({
     ok: false,
     failedCheck: `expect ${check}`,
     error: error && message.endsWith('got nothing') ? `${message} (${error})` : message,
+    ...(values ? { expected: String(values.expected) } : {}),
+    ...(values && values.actual !== undefined ? { actual: String(values.actual) } : {}),
   });
 
   if (step.url !== undefined) {
@@ -119,7 +130,12 @@ async function expectStep(
       (v) => v === expected,
       timeoutMs,
     );
-    return r.ok ? { ok: true } : fail('url', `expected URL path "${expected}" but was "${r.last}"`);
+    return r.ok
+      ? { ok: true }
+      : fail('url', `expected URL path "${expected}" but was "${r.last}"`, undefined, {
+          expected,
+          actual: r.last,
+        });
   }
   if (!step.target) return fail('target', 'expect step has no target');
 
@@ -147,6 +163,7 @@ async function expectStep(
           'text',
           `expected ${where} text "${expected}" but ${r.last === undefined ? 'got nothing' : `got "${r.last}"`}`,
           r.error,
+          { expected, actual: r.last },
         );
   }
   if (step.value !== undefined) {
@@ -162,6 +179,7 @@ async function expectStep(
           'value',
           `expected ${where} value "${expected}" but ${r.last === undefined ? 'got nothing' : `got "${r.last}"`}`,
           r.error,
+          { expected, actual: r.last },
         );
   }
   if (step.count !== undefined) {
@@ -173,7 +191,10 @@ async function expectStep(
     );
     return r.ok
       ? { ok: true }
-      : fail('count', `expected ${expected} of ${where} but found ${r.last}`);
+      : fail('count', `expected ${expected} of ${where} but found ${r.last}`, undefined, {
+          expected,
+          actual: r.last,
+        });
   }
   return fail('unknown', 'expect step has no check');
 }

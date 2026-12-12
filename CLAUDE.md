@@ -68,6 +68,8 @@ Use these words in code, schemas, CLI output and docs. Don't use "scene", "cast"
 | Shift | One Role performing one Script (the unit of work) |
 | Run | A full execution: many Shifts against shared state |
 | Finding | An issue with evidence, severity and repro steps |
+| Expectation | What must be true after a Day step, citing its source (code, test, docs, role-pack rule); uncited = unconfirmed (D40) |
+| Needs a look | A failed check on an unconfirmed expectation: shown apart from Findings, never fails a Run, until a human confirms it |
 | Test links | Existing unit/integration/E2E tests per step; empty = coverage gap |
 | Sync point | A named point that orders Shifts deterministically: Day `timeline`, Script `signal` / `waitFor: { signal }` (D26) |
 

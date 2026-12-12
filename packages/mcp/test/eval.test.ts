@@ -123,6 +123,15 @@ for (const app of APPS) {
         ) as RunResult;
         expect(run.options.mode).toBe('draft');
         expect(run.shifts).toHaveLength(project.scripts.size);
+        // Every expectation the recorded agent wrote cites a real source, so the planted bug is
+        // a Finding and nothing is left for a human to look at (D40).
+        const exps = [...project.days.values()].flatMap((d) =>
+          d.steps.flatMap((s) => s.expectations),
+        );
+        expect(exps.length).toBeGreaterThan(5);
+        expect(exps.filter((e) => !e.source)).toEqual([]);
+        expect(run.needsLook).toEqual([]);
+        expect(run.findings.map((f) => f.stepId)).toContain(key.bug.step);
         for (const shift of run.shifts) {
           if (shift.script === key.bug.script) {
             const failed = shift.steps.find((s) => s.status === 'failed');

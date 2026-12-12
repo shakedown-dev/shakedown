@@ -1,8 +1,6 @@
 import type { ApprovalRequest, LoadedProject } from '@shakedown-dev/core';
 import type { RunResult, ShiftResult, StepResult } from '@shakedown-dev/report';
-import type { Day, TestLink } from '@shakedown-dev/spec';
-
-import { PRODUCT } from '@shakedown-dev/spec';
+import { type Day, expectationState, PRODUCT, type TestLink } from '@shakedown-dev/spec';
 
 /** Server-rendered pages. Everything from files or the app is escaped. */
 
@@ -26,7 +24,7 @@ h1{font-size:1.4rem;margin:.2rem 0}h2{font-size:1.1rem;margin:1.8rem 0 .6rem}h3{
 .draft{background:#fff4e5;color:var(--warn)}.passed{color:var(--ok)}.failed,.stopped{color:var(--bad)}.skipped{color:var(--muted)}
 .static{background:#e7f6ee;color:var(--ok)}.ai{background:#eef2ff;color:#4338ca}.gap{background:#fdecec;color:var(--bad)}
 table{width:100%;border-collapse:collapse}td,th{padding:.35rem .5rem;border-top:1px solid var(--line);text-align:start;vertical-align:top;font-size:.9rem}
-th{color:var(--muted);font-weight:600}.muted{color:var(--muted)}.finding{border-left:4px solid var(--bad)}
+th{color:var(--muted);font-weight:600}.muted{color:var(--muted)}.finding{border-left:4px solid var(--bad)}.look{border-left:4px solid var(--warn)}.needs-look{color:var(--warn)}
 img.shot{max-width:min(100%,40rem);border:1px solid var(--line);border-radius:.3rem;margin-top:.5rem}
 .banner{background:#fff4e5;border:1px solid #f5d0a0;color:var(--warn);padding:.6rem .9rem;border-radius:.4rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.6rem}.stat{font-size:1.5rem;font-weight:700}
@@ -43,7 +41,33 @@ export function page(title: string, body: string, script = ''): string {
 <main>${body}</main>${script ? `<script>${script}</script>` : ''}</body></html>`;
 }
 
-const ICON: Record<string, string> = { passed: '✓', failed: '✗', stopped: '■', skipped: '·' };
+const ICON: Record<string, string> = {
+  passed: '✓',
+  failed: '✗',
+  stopped: '■',
+  skipped: '·',
+  'needs-look': '?',
+};
+
+function confirmButton(day: string, expectation: string, ui: ReviewUi | undefined): string {
+  if (!ui?.reviewer.ok) return '';
+  return `<form method="post" action="/api/review" class="inline"><input type="hidden" name="token" value="${esc(ui.token)}"><input type="hidden" name="kind" value="Day"><input type="hidden" name="id" value="${esc(day)}"><input type="hidden" name="expectation" value="${esc(expectation)}"><input type="hidden" name="action" value="confirm"><button class="approve" title="as ${esc(ui.reviewer.name)}: the expected value is right">Confirm</button></form>`;
+}
+
+function expectationChips(day: Day, step: Day['steps'][number], ui: ReviewUi | undefined): string {
+  return step.expectations
+    .map((e) => {
+      const state = expectationState(e);
+      const detail =
+        state === 'cited'
+          ? `${e.source?.kind}: ${e.source?.ref}`
+          : state === 'confirmed'
+            ? `confirmed by ${e.confirmedBy}`
+            : 'no source: a failing check is "Needs a look"';
+      return `<br><span class="chip ${state === 'unconfirmed' ? 'draft' : 'static'}" title="${esc(detail)}">${esc(state)}</span> ${esc(e.says)}${e.value !== undefined ? ` <code>${esc(e.value)}</code>` : ''}${state === 'unconfirmed' ? confirmButton(day.id, e.id, ui) : ''}`;
+    })
+    .join('');
+}
 
 function linkChip(l: TestLink): string {
   const [file, name] = l.ref.split('#');
@@ -119,7 +143,7 @@ function dayCard(
   const steps = day.steps
     .map(
       (s) =>
-        `<tr><td>${esc(s.id)}</td><td>${esc(s.description)}${s.routes.length ? `<br><span class="muted">${s.routes.map(esc).join(', ')}</span>` : ''}</td><td>${s.testLinks.length ? s.testLinks.map(linkChip).join(' ') : '<span class="chip gap">gap: no tests</span>'}</td></tr>`,
+        `<tr><td>${esc(s.id)}</td><td>${esc(s.description)}${s.routes.length ? `<br><span class="muted">${s.routes.map(esc).join(', ')}</span>` : ''}${expectationChips(day, s, ui)}</td><td>${s.testLinks.length ? s.testLinks.map(linkChip).join(' ') : '<span class="chip gap">gap: no tests</span>'}</td></tr>`,
     )
     .join('');
   return `<div class="card" id="day-${esc(day.id)}"><h3>${esc(day.title)} <span class="chip">${esc(day.variant ?? 'day')}</span></h3>
@@ -184,9 +208,22 @@ export function reportPage(
   parts.push(`<div class="grid">
 <div class="card"><div class="stat ${run ? run.status : 'muted'}">${run ? esc(run.status) : '-'}</div><div class="muted">latest Run ${run ? esc(run.runId) : '(none yet)'}</div></div>
 <div class="card"><div class="stat">${findings.length}</div><div class="muted">Findings</div></div>
+<div class="card"><div class="stat">${(run?.needsLook ?? []).length}</div><div class="muted">need a look</div></div>
 <div class="card"><div class="stat">${days.length}</div><div class="muted">Days for ${roles.length} Roles</div></div>
 <div class="card"><div class="stat">${gaps}/${allSteps.length}</div><div class="muted">steps with no tests (gaps)</div></div>
 <div class="card"><div class="stat">${links.filter((l) => l.source === 'static').length} / ${links.filter((l) => l.source === 'ai').length}</div><div class="muted">test links: static / ai</div></div></div>`);
+  const looks = run?.needsLook ?? [];
+  if (looks.length) {
+    parts.push(
+      '<h2>Needs a look</h2><p class="muted">Checks on expected values that cite no source and no human has confirmed. Not Findings: the app or the Day may be wrong. If the Day is right, confirm it; if the app is right, fix the Day.</p>',
+    );
+    for (const n of looks) {
+      const step = run?.shifts.find((s) => s.id === n.shift)?.steps.find((s) => s.id === n.stepId);
+      parts.push(
+        `<div class="card look"><h3>${esc(n.shift)}: step "${esc(n.stepId)}"</h3><p>${esc(n.expectation.says)}</p><p>expected <code>${esc(n.expected ?? n.expectation.value ?? '?')}</code>, got <code>${esc(n.actual ?? '')}</code> <span class="muted">Day ${esc(n.day)} · ${esc(n.dayStep)} · ${esc(n.expectation.id)}</span> ${confirmButton(n.day, n.expectation.id, ui)}</p>${step && run ? evidenceLinks(run.runId, step) : ''}</div>`,
+      );
+    }
+  }
   if (findings.length) {
     parts.push('<h2>Findings</h2>');
     for (const f of findings) {
@@ -215,7 +252,7 @@ const es = new EventSource('/api/events');
 es.addEventListener('run:start', e => { const d = JSON.parse(e.data); log.innerHTML = ''; status.textContent = 'Running ' + d.runId; });
 es.addEventListener('shift:start', e => { const d = JSON.parse(e.data); add('', '▶ ' + d.shift); });
 es.addEventListener('step:start', e => { const d = JSON.parse(e.data); add('muted', '  … ' + d.stepId + ' (' + d.action + ')'); });
-es.addEventListener('step:result', e => { const d = JSON.parse(e.data); add(d.status, '  ' + ({passed:'✓',failed:'✗',stopped:'■',skipped:'·'}[d.status]||'') + ' ' + d.stepId + (d.error ? ': ' + d.error : '')); });
+es.addEventListener('step:result', e => { const d = JSON.parse(e.data); add(d.status, '  ' + ({passed:'✓',failed:'✗',stopped:'■',skipped:'·','needs-look':'?'}[d.status]||'') + ' ' + d.stepId + (d.error ? ': ' + d.error : '')); });
 es.addEventListener('finding', e => { const d = JSON.parse(e.data); add('failed', '  Finding: ' + d.finding.title); });
 es.addEventListener('run:end', e => { const d = JSON.parse(e.data); status.innerHTML = 'Run ' + d.status + ' · <a href="/">open the report</a>'; });
 document.getElementById('run').addEventListener('click', async () => {

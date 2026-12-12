@@ -9,7 +9,7 @@ import {
   type ReviewTarget,
   reject,
 } from '@shakedown-dev/core';
-import { formatIssue, PRODUCT } from '@shakedown-dev/spec';
+import { expectationState, formatIssue, PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
 
 /**
@@ -46,7 +46,15 @@ export async function approveCommand(refs: string[], options: { dir: string }, i
     for (const t of targets) {
       const rec = await approve(t, by);
       io.out(`✓ Approved ${label(t)} as ${by} (content ${rec.hash}).`);
-      if (t.kind === 'Script') {
+      if (t.kind === 'Day') {
+        const open = (project.days.get(t.id)?.steps ?? [])
+          .flatMap((s) => s.expectations)
+          .filter((e) => expectationState(e) === 'unconfirmed');
+        if (open.length)
+          io.out(
+            `  ${open.length} expectation(s) cite no source and stay "Needs a look" until confirmed: ${PRODUCT.bin} confirm ${t.id} ${open.map((e) => e.id).join(' ')}`,
+          );
+      } else {
         const day = project.scripts.get(t.id)?.script.day;
         if (day && project.days.get(day)?.status !== 'approved' && !refs.includes(day))
           io.out(`  Its Day "${day}" is not approved yet; ci mode needs both.`);

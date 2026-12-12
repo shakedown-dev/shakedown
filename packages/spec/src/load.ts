@@ -112,6 +112,17 @@ export function checkReferences(documents: SpecDocument[]): SpecIssue[] {
     const day = s.day ? days.get(s.day) : undefined;
     if (s.day && !day) at(script.file, 'day', `unknown Day "${s.day}"`);
     s.steps.forEach((step, i) => {
+      if (step.action === 'expect' && step.expectation) {
+        const ds = day?.steps.find((d) => d.id === step.dayStep);
+        if (!step.dayStep)
+          at(script.file, `steps[${i}].expectation`, 'needs the step to name its dayStep');
+        else if (ds && !ds.expectations.some((e) => e.id === step.expectation))
+          at(
+            script.file,
+            `steps[${i}].expectation`,
+            `unknown expectation "${step.expectation}" in Day step "${step.dayStep}"`,
+          );
+      }
       if (!step.dayStep) return;
       if (!s.day) {
         at(script.file, `steps[${i}].dayStep`, 'is set but the Script has no "day"');

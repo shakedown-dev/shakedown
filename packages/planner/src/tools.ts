@@ -1,10 +1,24 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { defineTool, fail, lineDiff, ok, type ToolContext } from '@shakedown-dev/core';
-import { describeRolePack, getRolePack, loadRolePacks } from '@shakedown-dev/rolepacks';
+import {
+  type CitationContext,
+  checkDayCitations,
+  defineTool,
+  fail,
+  lineDiff,
+  ok,
+  type ToolContext,
+} from '@shakedown-dev/core';
+import {
+  describeRolePack,
+  getRolePack,
+  loadRolePacks,
+  rolePackRuleIds,
+} from '@shakedown-dev/rolepacks';
 import {
   type Brief,
   Day,
+  expectationState,
   Id,
   PRODUCT,
   type ProductMap,
@@ -168,6 +182,15 @@ const LinkIn = z.strictObject({
   source: z.enum(['static', 'ai']).default('static'),
   confidence: z.number().min(0).max(1).optional(),
 });
+const ExpectationIn = z.strictObject({
+  id: Id,
+  says: z.string().min(1),
+  value: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  /** test refs may be t-ids from plan_context. */
+  source: z
+    .strictObject({ kind: z.enum(['code', 'test', 'docs', 'rolepack']), ref: z.string().min(1) })
+    .optional(),
+});
 const DaySubmission = z.strictObject({
   kind: z.literal('Day').default('Day'),
   version: z.literal(1).default(1),
@@ -184,6 +207,7 @@ const DaySubmission = z.strictObject({
         description: z.string().min(1),
         routes: z.array(z.string().min(1)).default([]),
         testLinks: z.array(LinkIn).default([]),
+        expectations: z.array(ExpectationIn).default([]),
       }),
     )
     .min(1),
@@ -200,6 +224,7 @@ export async function checkDaySubmission(
   raw: unknown,
   map: ProductMap,
   index: TestIndex,
+  citations?: CitationContext,
 ): Promise<{ ok: true; value: DayCheck } | { ok: false; problems: string[] }> {
   const sub = DaySubmission.safeParse(raw);
   if (!sub.success)
@@ -245,12 +270,18 @@ export async function checkDaySubmission(
         confidence: l.confidence ?? (source === 'static' ? 0.8 : 0.5),
       };
     });
+    const expectations = s.expectations.map((e) =>
+      e.source?.kind === 'test'
+        ? { ...e, source: { kind: 'test' as const, ref: ids.get(e.source.ref) ?? e.source.ref } }
+        : e,
+    );
     return {
       id: s.id,
       role,
       description: s.description,
       routes: s.routes,
       testLinks: testLinks.filter((x): x is NonNullable<typeof x> => Boolean(x)),
+      expectations,
     };
   });
   if (problems.length) return { ok: false, problems };
@@ -260,6 +291,10 @@ export async function checkDaySubmission(
       ok: false,
       problems: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
     };
+  if (citations) {
+    const bad = await checkDayCitations(parsed.data, citations);
+    if (bad.length) return { ok: false, problems: bad };
+  }
   return {
     ok: true,
     value: {
@@ -311,7 +346,10 @@ export const submitDayTool = defineTool({
     }
     const map = await loadProductMap(ctx);
     // Drafts only: whatever the submission says, a human approves (and confirms) later.
-    const checked = await checkDaySubmission(stripReview(raw), map, await testIndex(ctx, map));
+    const checked = await checkDaySubmission(stripReview(raw), map, await testIndex(ctx, map), {
+      repoRoot: ctx.repoRoot,
+      rolepackRules: rolePackRuleIds(),
+    });
     if (!checked.ok)
       return fail(
         `Fix these and submit again:\n${checked.problems.map((p) => `  - ${p}`).join('\n')}`,
@@ -330,6 +368,15 @@ export const submitDayTool = defineTool({
       `Saved ${PRODUCT.specDir}/days/${day.id}.yaml (draft, ${day.steps.length} steps).`,
       `test links: ${links.filter((l) => l.source === 'static').length} static, ${links.filter((l) => l.source === 'ai').length} ai; gaps: ${gaps.join(', ') || 'none'}`,
     ];
+    const exps = day.steps.flatMap((s) => s.expectations);
+    const open = exps.filter((e) => expectationState(e) === 'unconfirmed');
+    lines.push(
+      `expectations: ${exps.length - open.length} cited, ${open.length} unconfirmed${open.length ? ` (${open.map((e) => e.id).join(', ')}: a failing check on these is "Needs a look", not a Finding, until a human confirms them)` : ''}`,
+    );
+    if (!exps.length)
+      lines.push(
+        'No expectations: add what must be true after each step, with a source, so checks can be trusted.',
+      );
     if (createdRole) lines.push(`Created ${PRODUCT.specDir}/roles/${day.roles[0]}.yaml.`);
     if (downgraded.length)
       lines.push(
@@ -344,7 +391,7 @@ export const PLANNER_TOOLS = [planContextTool, getRolePackTool, submitDayTool];
 
 export const PLAN_BRIEF: Brief = {
   id: 'plan',
-  version: '1.0.0',
+  version: '1.1.0',
   title: 'Plan the Days',
   goal: 'Write realistic Days for each Role in the Product Map: one normal day and one busy day, each a short list of user intents, linked to the existing tests that already cover them. Steps without links are coverage gaps, which is useful information.',
   inputs: [],
@@ -353,11 +400,14 @@ export const PLAN_BRIEF: Brief = {
     'Write a normal Day (routine use) and a busy Day (volume, boundaries and edge cases from the role-pack hints and from limits you see in the code: thresholds, last item, permissions, invalid input).',
     'Each step is one user intent, written so a person could do it: concrete inputs and the expected outcome. Derive expected values from the business rules in the code (e.g. price x quantity minus a discount), never from what the screen happens to show.',
     'For each step list the `routes` it uses and the `testLinks` from the candidates that exercise the same behaviour (not just the same route). Use the t-ids. Add a test that is not a candidate only as `source: ai`. Leave links empty when nothing covers the step.',
+    'For each step list `expectations`: what must be true afterwards (`says`), the exact `value` when there is one, and the `source` you took it from: `code` (`path:line` of the rule, e.g. the discount or threshold), `test` (a t-id or `path#name` of a test asserting it), `docs` (`path:line` or `path#heading`) or `rolepack` (`pack-id/rule-id`). Read the code with `read_file` to find the line. The submission is refused if a source points at nothing.',
+    'If you cannot find a source, leave `source` out: the expectation is then unconfirmed, and a failing check on it is reported as "Needs a look" for a human, not as a Finding. Never invent a source.',
     'Submit each Day with `submit_day`; fix any problems it reports. Then call `next_task`.',
   ],
   rules: [
     'One role per Day for now. Ids are lower-case with dashes.',
-    'Never set status, approvedBy or approvedAt: approval is for humans.',
+    'Never set status, approval or confirmation fields: approving and confirming are for humans.',
+    'Every expected value either cites a real source or is left unconfirmed.',
     'Only routes and tests that exist in the Product Map.',
     'Keep Days short: 4 to 10 steps.',
   ],
@@ -379,6 +429,14 @@ steps:
     description: Books the class that has exactly one seat left; the booking is confirmed and the class shows 0 seats.
     routes: [POST /bookings]
     testLinks: []
+    expectations:
+      - id: seats-zero
+        says: The class shows 0 seats left after the last booking
+        value: "0"
+        source: { kind: code, ref: "src/bookings.ts:41" }
+      - id: booking-confirmed
+        says: The booking shows as confirmed
+        value: confirmed
 `,
   },
 };

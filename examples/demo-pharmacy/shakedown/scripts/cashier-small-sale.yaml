@@ -7,7 +7,7 @@ title: Cashier sells 2 boxes of paracetamol
 status: approved
 approvedBy: demo-reviewer
 approvedAt: 2026-12-11T09:05:00Z
-approvedHash: 9de0da837d769152
+approvedHash: f29b9e00e163bd59
 seed: 1
 steps:
   - { id: open-login, dayStep: cashier-login, action: goto, url: /login }
@@ -22,7 +22,13 @@ steps:
     target: { testid: login-password }
     value: ${data.users.cashier.password}
   - { id: submit-login, dayStep: cashier-login, action: click, target: { testid: login-submit } }
-  - { id: on-sell-page, dayStep: cashier-login, action: expect, url: /sell }
+  - {
+      id: on-sell-page,
+      dayStep: cashier-login,
+      action: expect,
+      url: /sell,
+      expectation: lands-on-sell,
+    }
   - id: pick-product
     dayStep: small-sale
     action: select
@@ -36,6 +42,7 @@ steps:
       action: expect,
       target: { testid: sale-total },
       text: "50.00",
+      expectation: small-sale-total,
     }
   - { id: open-stock, dayStep: check-stock, action: click, target: { testid: nav-stock } }
   - {
@@ -44,4 +51,5 @@ steps:
       action: expect,
       target: { testid: stock-qty-PARA-500 },
       text: "48",
+      expectation: stock-goes-down,
     }

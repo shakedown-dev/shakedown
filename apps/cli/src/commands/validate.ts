@@ -1,7 +1,8 @@
 import { stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
-import { loadProject } from '@shakedown-dev/core';
-import { formatIssue, PRODUCT } from '@shakedown-dev/spec';
+import { dirname, resolve } from 'node:path';
+import { checkDayCitations, loadProject } from '@shakedown-dev/core';
+import { rolePackRuleIds } from '@shakedown-dev/rolepacks';
+import { expectationState, formatIssue, PRODUCT } from '@shakedown-dev/spec';
 import type { Io } from '../io.js';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -27,6 +28,20 @@ export async function validate(dir: string, io: Io): Promise<number> {
     return 1;
   }
 
+  // Citations point into the app's repo: the folder that holds the spec folder (D40).
+  const citations = { repoRoot: dirname(root), rolepackRules: rolePackRuleIds() };
+  const cited: string[] = [];
+  for (const [id, day] of project.days) {
+    for (const p of await checkDayCitations(day, citations))
+      cited.push(`${project.dayFiles.get(id) ?? id}  ${p}`);
+  }
+  if (cited.length) {
+    for (const c of cited) io.err(c);
+    io.err('');
+    io.err(`✗ ${plural(cited.length, 'citation')} point at nothing in ${dirname(root)}`);
+    return 1;
+  }
+
   const parts = [
     project.config ? '1 Project' : undefined,
     plural(project.roles.size, 'Role'),
@@ -46,6 +61,12 @@ export async function validate(dir: string, io: Io): Promise<number> {
     io.out(
       `  Day ${day.id} [${status}]: ${plural(day.steps.length, 'step')}, ${plural(gaps.length, 'coverage gap')}${gaps.length ? ` (${gaps.join(', ')})` : ''}`,
     );
+    const exps = day.steps.flatMap((s) => s.expectations);
+    const open = exps.filter((e) => expectationState(e) === 'unconfirmed').map((e) => e.id);
+    if (exps.length)
+      io.out(
+        `    expectations: ${exps.length - open.length} cited or confirmed, ${open.length} unconfirmed${open.length ? ` (${open.join(', ')}: "Needs a look" until ${PRODUCT.bin} confirm ${day.id})` : ''}`,
+      );
   }
   for (const { script } of project.scripts.values()) {
     if (script.status !== 'approved') {
