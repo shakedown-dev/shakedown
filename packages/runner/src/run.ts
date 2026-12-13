@@ -57,7 +57,7 @@ import {
   type ScriptStep,
   type Target,
 } from '@shakedown-dev/spec';
-import { ClipBuffer, type ClipFrame, writeClip } from './clip/index.js';
+import { ClipBuffer, type ClipFrame, posterPath, writeClip } from './clip/index.js';
 import { RunSetupError } from './errors.js';
 import { safeName, wantsScreenshot, wantsStepEvidence, wantsTrace } from './evidence.js';
 import { interpolate } from './interpolate.js';
@@ -824,6 +824,7 @@ export async function runScripts(
         if (!(await writeClip(r.clip, file).catch(() => false))) continue;
         const rel = relative(runDir, file).replaceAll('\\', '/');
         r.shift.clip = rel;
+        r.shift.clipPoster = posterPath(rel);
         for (const f of r.findings) f.evidence.push(rel);
         for (const f of findings)
           if (f.kind === 'invariant' && (worlds.length === 1 || f.id.endsWith(`#${world.id}`)))

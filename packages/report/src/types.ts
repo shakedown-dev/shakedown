@@ -51,6 +51,8 @@ export interface ShiftResult {
   traces: string[];
   /** A GIF of the Shift's last seconds (D58), when it failed or its world's rule broke. */
   clip?: string;
+  /** The clip's last frame as a still (PNG): what the report shows before the clip plays. */
+  clipPoster?: string;
 }
 
 export interface RunOptionsRecord {

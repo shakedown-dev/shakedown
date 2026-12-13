@@ -40,6 +40,9 @@ export class ClipBuffer {
  * clamped to MIN_FRAME_MS..MAX_FRAME_MS (a fast Shift is replayed slower than it ran, a slow one
  * faster), sized like the first frame, with the last frame held. False when there is nothing.
  */
+/** Where a clip's poster (its last frame, PNG) is written: next to the GIF. */
+export const posterPath = (gif: string) => gif.replace(/\.gif$/, '.png');
+
 export async function writeClip(frames: readonly ClipFrame[], path: string): Promise<boolean> {
   const distinct: ClipFrame[] = [];
   for (const f of frames) if (distinct.at(-1)?.data !== f.data) distinct.push(f);
@@ -57,5 +60,8 @@ export async function writeClip(frames: readonly ClipFrame[], path: string): Pro
   }
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, encodeGif(gifFrames));
+  // The still beside it (D63): the last frame, the moment the clip ends on, as the poster.
+  const last = kept.at(-1);
+  if (last) await writeFile(posterPath(path), Buffer.from(last.data, 'base64'));
   return true;
 }
