@@ -1,6 +1,6 @@
 import { relative } from 'node:path';
 import type { ApprovalRequest, LoadedProject } from '@shakedown-dev/core';
-import type { RunResult } from '@shakedown-dev/report';
+import { dayChecks, dayShifts, type RunResult } from '@shakedown-dev/report';
 import {
   type Day,
   expectationState,
@@ -55,14 +55,11 @@ function lastResult(v: SpecView, day: string): { run: RunResult; html: string } 
   const run = v.runs.find((r) => runDays(r).includes(day));
   if (!run) return undefined;
   const broke = new Set(
-    (run.invariants ?? [])
-      .filter((c) => c.world === day && (c.status === 'failed' || c.status === 'error'))
+    dayChecks(run, day)
+      .filter((c) => c.status === 'failed' || c.status === 'error')
       .map((c) => c.id),
   );
-  const ids = run.worlds?.find((w) => w.id === day)?.shifts;
-  const failed = run.shifts.filter(
-    (s) => (ids ? ids.includes(s.id) : s.day === day) && s.status !== 'passed',
-  ).length;
+  const failed = dayShifts(run, day).filter((s) => s.status !== 'passed').length;
   const html = broke.size
     ? st('failed', `${plural(broke.size, 'rule')} broke`)
     : failed
@@ -253,9 +250,7 @@ export function dayPage(v: SpecView, id: string, s: Shell): string | undefined {
           ],
           rules.map((r) => {
             const state = invariantState(r);
-            const checks = (last?.run.invariants ?? []).filter(
-              (c) => c.id === r.id && c.world === id,
-            );
+            const checks = (last ? dayChecks(last.run, id) : []).filter((c) => c.id === r.id);
             const res = checks.length
               ? checks.some((c) => c.status === 'failed' || c.status === 'error')
                 ? st('failed', 'Broke')

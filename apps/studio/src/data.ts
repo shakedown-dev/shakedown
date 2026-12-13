@@ -1,12 +1,14 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LoadedProject } from '@shakedown-dev/core';
-import {
-  type AgentIssue,
-  type InvariantCheckRecord,
-  type RunResult,
-  readRun,
-  type ShiftResult,
+import { type RunResult, readRun, type ShiftResult, worldTicks } from '@shakedown-dev/report';
+
+export {
+  checkTick,
+  groupIssues,
+  type IssueGroup,
+  runDays,
+  worldTicks,
 } from '@shakedown-dev/report';
 
 /**
@@ -48,78 +50,6 @@ export const durationMs = (run: RunResult) =>
 
 /** The Role of a Shift id ("follower#27/like-wave-follower" → "follower"). */
 export const roleKey = (shift: string) => (shift.split('/')[0] ?? shift).replace(/#\d+$/, '');
-
-/** The Days a Run touched, in the order they ran. */
-export function runDays(run: RunResult): string[] {
-  const seen: string[] = [];
-  for (const w of run.worlds ?? []) if (!seen.includes(w.day ?? w.id)) seen.push(w.day ?? w.id);
-  for (const s of run.shifts) if (s.day && !seen.includes(s.day)) seen.push(s.day);
-  return seen;
-}
-
-/**
- * A Finding as people read it: one broken business rule in one Day is one Finding, however many
- * checkpoints caught it (each check stays listed inside it). Other issues stay one each. The
- * agent report and run.json are unchanged; this is how Studio and the terminal show them.
- */
-export interface IssueGroup {
-  /** F1, F2, ... for Findings; L1, L2, ... for "Needs a look". */
-  ref: string;
-  kind: 'finding' | 'needs-look';
-  /** The issues inside, in report order; the first one leads. */
-  issues: AgentIssue[];
-  /** For a business rule: its checks in this Day, in order. */
-  checks: InvariantCheckRecord[];
-  /** The Day (world) it happened in. */
-  world?: string;
-}
-
-export function groupIssues(issues: AgentIssue[], run: RunResult): IssueGroup[] {
-  const groups: IssueGroup[] = [];
-  const byRule = new Map<string, IssueGroup>();
-  let f = 0;
-  let l = 0;
-  for (const i of issues) {
-    const key = i.invariant ? `${i.kind}:${i.invariant.id}@${i.invariant.world}` : undefined;
-    const existing = key ? byRule.get(key) : undefined;
-    if (existing) {
-      existing.issues.push(i);
-      continue;
-    }
-    const g: IssueGroup = {
-      ref: i.kind === 'finding' ? `F${++f}` : `L${++l}`,
-      kind: i.kind,
-      issues: [i],
-      checks: [],
-      ...(i.invariant ? { world: i.invariant.world } : i.day ? { world: i.day } : {}),
-    };
-    if (key) byRule.set(key, g);
-    groups.push(g);
-  }
-  for (const g of groups) {
-    const inv = g.issues[0]?.invariant;
-    if (!inv) continue;
-    g.checks = (run.invariants ?? []).filter((c) => c.id === inv.id && c.world === inv.world);
-  }
-  return groups;
-}
-
-/** The last tick in a Day, for checks at "end" that carry no tick of their own. */
-export function worldTicks(run: RunResult, world: string): { min: number; max: number } {
-  const ids = new Set(run.worlds?.find((w) => w.id === world)?.shifts ?? []);
-  const shifts = ids.size
-    ? run.shifts.filter((s) => ids.has(s.id))
-    : run.shifts.filter((s) => s.day === world);
-  const ticks = shifts
-    .flatMap((s) => s.steps.map((x) => x.tick))
-    .filter((t): t is number => t !== undefined);
-  return ticks.length
-    ? { min: Math.min(0, ...ticks), max: Math.max(...ticks) }
-    : { min: 0, max: 0 };
-}
-
-export const checkTick = (run: RunResult, c: InvariantCheckRecord) =>
-  c.tick ?? worldTicks(run, c.world).max;
 
 // ---------- the shift clock ----------
 

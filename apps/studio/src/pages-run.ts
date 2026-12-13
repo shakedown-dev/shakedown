@@ -1,6 +1,8 @@
 import type { ApprovalRequest, LoadedProject } from '@shakedown-dev/core';
 import {
   type AgentIssue,
+  dayChecks,
+  dayShifts,
   formatAgentReport,
   type RunResult,
   type ShiftResult,
@@ -282,17 +284,13 @@ function findingFlags(v: RunView, world: string): Array<[number, string, string]
 function daysRows(v: RunView): string[] {
   // Days with a broken rule or a failed Shift first, then in the order they ran.
   const bad = (id: string) =>
-    (v.run.invariants ?? []).some((c) => c.world === id && c.status !== 'passed') ||
-    v.run.shifts.some((s) => s.day === id && s.status !== 'passed');
+    dayChecks(v.run, id).some((c) => c.status !== 'passed') ||
+    dayShifts(v.run, id).some((s) => s.status !== 'passed');
   const ids = runDays(v.run);
   return [...ids.filter(bad), ...ids.filter((d) => !bad(d))].map((id) => {
     const day = v.project.days.get(id);
-    const shifts = v.run.shifts.filter(
-      (s) => (s.day ?? '') === id || v.run.worlds?.find((w) => w.id === id)?.shifts.includes(s.id),
-    );
-    const broke = (v.run.invariants ?? []).filter(
-      (c) => c.world === id && (c.status === 'failed' || c.status === 'error'),
-    );
+    const shifts = dayShifts(v.run, id);
+    const broke = dayChecks(v.run, id).filter((c) => c.status === 'failed' || c.status === 'error');
     const failed = shifts.filter((s) => s.status !== 'passed').length;
     const steps = day?.steps ?? [];
     const tested = steps.filter((s) => s.testLinks.length).length;
