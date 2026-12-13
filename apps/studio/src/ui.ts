@@ -344,7 +344,7 @@ pre.code{margin:0;padding:10px 12px;background:var(--surface);border:1px solid v
 .keys{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;line-height:16px;color:var(--muted)}
 form.inline{display:inline-flex;gap:6px;margin:0;align-items:center}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;line-height:16px;padding:1px 6px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);white-space:nowrap}
-img.shot{display:block;max-width:100%;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}
+img.shot{display:block;max-width:100%;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface)}img.clip{width:100%;aspect-ratio:16/10;object-fit:contain}
 figure{margin:0;display:flex;flex-direction:column;gap:8px}figcaption{font-size:12px;line-height:16px;color:var(--muted)}
 details>summary{cursor:pointer;color:var(--muted)}
 ol.story{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:8px}

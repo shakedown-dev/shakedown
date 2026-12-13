@@ -417,16 +417,28 @@ function evidenceLinks(runId: string, step: StepResult): string {
     .join('');
 }
 
-function clipFor(g: IssueGroup, run: RunResult): { src: string; caption: string } | undefined {
+function clipFor(
+  g: IssueGroup,
+  run: RunResult,
+): { src: string; poster?: string; caption: string } | undefined {
   const i = g.issues[0] as AgentIssue;
   const ids = i.invariant
     ? (run.worlds?.find((w) => w.id === i.invariant?.world)?.shifts ?? [])
     : [i.shift];
-  const withClip = run.shifts.filter((s) => s.clip && ids.includes(s.id));
-  if (withClip[0]?.clip)
+  // The clip that shows the failing moment: the Shift whose last step came closest to the
+  // tick where the rule broke (a Shift that finished long before shows something else).
+  const broke = g.checks.find((c) => c.status !== 'passed');
+  const at = broke ? checkTick(run, broke) : undefined;
+  const last = (s: ShiftResult) => Math.max(-1, ...s.steps.map((x) => x.tick ?? -1));
+  const withClip = run.shifts
+    .filter((s) => s.clip && ids.includes(s.id))
+    .sort((a, b) => (at === undefined ? 0 : Math.abs(last(a) - at) - Math.abs(last(b) - at)));
+  const best = withClip[0];
+  if (best?.clip)
     return {
-      src: withClip[0].clip,
-      caption: `The last seconds of ${withClip[0].id}${withClip.length > 1 ? `, and ${withClip.length - 1} more Shift${withClip.length > 2 ? 's' : ''}` : ''}.`,
+      src: best.clip,
+      ...(best.clipPoster ? { poster: best.clipPoster } : {}),
+      caption: `${best.id}${last(best) >= 0 ? ` at t${last(best)}` : ''}, the moment its clip ends${withClip.length > 1 ? `. ${withClip.length - 1} more Shift${withClip.length > 2 ? 's have' : ' has'} a clip.` : '.'}`,
     };
   const step = run.shifts.find((s) => s.id === i.shift)?.steps.find((s) => s.id === i.step);
   if (step?.evidence.screenshot)
@@ -558,7 +570,7 @@ ${i.triage ? `<p class="notice">${ic('look')}<span><b>Triage, advisory (${esc(i.
   const clip = clipFor(g, run);
   const step = run.shifts.find((x) => x.id === i.shift)?.steps.find((x) => x.id === i.step);
   const aside = `<aside aria-label="Evidence">
-${clip ? `<figure><img class="shot" loading="lazy" src="/evidence/${esc(run.runId)}/${esc(clip.src)}" alt="${esc(clip.caption)}"><figcaption>${esc(clip.caption)}</figcaption></figure>` : '<p class="empty">No clip or screenshot for this one.</p>'}
+${clip ? `<figure><img class="shot clip" src="/evidence/${esc(run.runId)}/${esc(clip.poster ?? clip.src)}" alt="${esc(clip.caption)}"><figcaption class="row"><span>${esc(clip.caption)}</span>${clip.poster ? `<a class="btn end" href="/evidence/${esc(run.runId)}/${esc(clip.src)}">${ic('play')}Play the clip</a>` : ''}</figcaption></figure>` : '<p class="empty">No clip or screenshot for this one.</p>'}
 ${step && !i.invariant ? `<div class="row">${evidenceLinks(run.runId, step)}</div>` : ''}
 <section class="panel" aria-labelledby="repro-h"><h2 id="repro-h">Reproduce</h2><pre class="code">${esc(i.repro)}</pre><p class="note">Same seed, same build, same result.${bisect ? ` <span class="m">--bisect</span> replays the Day to find the one step that broke the rule.` : ''}</p></section>
 ${i.evidence ? `<p class="note">Evidence folder: <span class="m">${esc(i.evidence)}</span></p>` : ''}

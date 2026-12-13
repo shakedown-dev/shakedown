@@ -94,7 +94,7 @@ function drawClock(s) {
   if (s.status === 'running') marks.push(['mk now', s.tick, 'now']);
   const list = $('lanes'); list.textContent = '';
   for (const [role, pts] of lanes) {
-    const lane = el('div', 'lane'); const who = el('div', 'who'); who.append(el('b', '', role), el('span', '', pts.members.size > 1 ? pts.members.size + ' in a crowd' : pts.list.length + ' steps'));
+    const lane = el('div', 'lane'); const who = el('div', 'who'); who.append(el('b', '', role), el('span', '', pts.members.size > 1 ? ((s.crowds.find((c) => c.role === role) || {}).members || pts.members.size) + ' in a crowd' : pts.list.length + ' steps'));
     const trk = el('div', 'trk');
     let last = -1;
     for (const p of pts.list) { const seg = el('div', 'seg' + (p.failed ? ' fail' : '')); seg.style.left = pct(p.tick); seg.style.width = Math.max(0.4, 100 / max) + '%'; seg.title = role + ': ' + p.step + ', t' + p.tick; if (p.tick !== last || p.failed) trk.append(seg); last = p.tick; }
