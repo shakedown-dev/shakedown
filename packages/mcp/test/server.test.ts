@@ -184,8 +184,8 @@ roles:
     const tokens = Number(/≈ (\d+) tokens\]$/.exec(run.text)?.[1]);
     expect(tokens).toBeLessThan(300);
     const human = await call('run_scripts', { scripts: ['cashier-bulk-sale'], format: 'human' });
-    expect(human.text).toContain('DRAFT run');
-    expect(human.text).toContain('Findings (1)');
+    expect(human.text).toContain('Draft run');
+    expect(human.text).toContain('✗ F1 cashier/cashier-bulk-sale');
     const report = await call('report');
     expect(report.text).toContain('F1 [wrong-value] Finding');
     const ledger = await readFile(join(repo, PRODUCT.stateDir, 'agent-ledger.jsonl'), 'utf8');

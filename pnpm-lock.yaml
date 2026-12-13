@@ -47,6 +47,9 @@ importers:
       '@shakedown-dev/healer':
         specifier: workspace:*
         version: link:../../packages/healer
+      '@shakedown-dev/live':
+        specifier: workspace:*
+        version: link:../../packages/live
       '@shakedown-dev/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp

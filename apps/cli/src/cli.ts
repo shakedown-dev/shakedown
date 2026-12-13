@@ -1,10 +1,9 @@
 import { resolve } from 'node:path';
 import { CORE_VERSION, demoFromEnv, demoScrubber, gitUser } from '@shakedown-dev/core';
-import type { ApprovalChangesRecord } from '@shakedown-dev/report';
-import { runCommand as runnerCommand } from '@shakedown-dev/runner';
+import { type ApprovalChangesRecord, runJson, toAgentReport } from '@shakedown-dev/report';
+import { errorLines, runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
 import { Command, CommanderError, Option } from 'commander';
-import { colorLine, wantsColor } from './color.js';
 import { affectedRun } from './commands/affected.js';
 import { ciApprovalChanges } from './commands/approvals.js';
 import { baselinesRebuild } from './commands/baselines.js';
@@ -19,6 +18,7 @@ import { withApp } from './commands/start-app.js';
 import { report } from './commands/stubs.js';
 import { validate } from './commands/validate.js';
 import { type Io, processIo } from './io.js';
+import { detectTerm, FLAGS, LiveRegion, paint as paintLine, type Term } from './term.js';
 
 export interface RunOptions {
   live?: boolean;
@@ -38,6 +38,11 @@ export interface RunOptions {
   clips?: boolean;
   selection?: import('@shakedown-dev/report').SelectionRecord;
   pace?: number;
+  onResult?: (
+    run: import('@shakedown-dev/report').RunResult,
+    runDir: string,
+    exitCode: number,
+  ) => void;
 }
 
 /** Pluggable `run` so the CLI stays thin; the runner wires in here. */
@@ -52,16 +57,25 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
   let exitCode = 0;
   // Demo mode (D60): every line the CLI prints goes through the scrubber.
   let scrub: ((line: string) => string) | undefined;
-  // Color only for the real terminal, never for tests or pipes (D61).
-  let paint: ((line: string) => string) | undefined;
+  // The terminal (D64): color, symbols and progress only for a real terminal, never for tests
+  // or pipes; --json leaves stdout to one JSON object.
+  let term: Term | undefined;
+  let region: LiveRegion | undefined;
+  let quietOut = false;
   const show = (l: string) => {
     const t = scrub ? scrub(l) : l;
-    return paint ? paint(t) : t;
+    return term ? paintLine(t, term) : t;
   };
   const io: Io = {
     cwd: rawIo.cwd,
-    out: (l) => rawIo.out(show(l)),
-    err: (l) => rawIo.err(show(l)),
+    out: (l) => {
+      region?.clear();
+      if (!quietOut) rawIo.out(show(l));
+    },
+    err: (l) => {
+      region?.clear();
+      rawIo.err(show(l));
+    },
   };
   const program = new Command()
     .name(PRODUCT.bin)
@@ -70,7 +84,7 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
     .enablePositionalOptions()
     .addHelpText(
       'after',
-      '\nAnywhere on the line: --verbose (evidence paths, traces, every crowd member), --no-color (also NO_COLOR), --demo (recording-safe output).',
+      '\nAnywhere on the line: --verbose (evidence paths, traces, every crowd member), --no-color (also NO_COLOR), --ascii (no symbols), --json (run: one JSON object on stdout), --demo (recording-safe output).',
     )
     .exitOverride()
     .configureOutput({
@@ -265,6 +279,38 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
         options: RunOptions & { affected: boolean; base?: string; startApp: boolean },
       ) => {
         const { affected, base, live, open, startApp, ...opts } = options;
+        const json = term?.json ?? false;
+        let printed = false;
+        if (json) {
+          quietOut = true;
+          opts.onResult = (run, runDir, code) => {
+            printed = true;
+            const text = JSON.stringify(runJson(run, toAgentReport(run).issues, runDir, code));
+            rawIo.out(scrub ? scrub(text) : text);
+          };
+        }
+        // Progress (D64): a live region on a terminal; one line per finished Day elsewhere.
+        if (!json && (term?.tty || rawIo === processIo)) {
+          const { RunEventBus } = await import('@shakedown-dev/core');
+          const bus = opts.events ?? new RunEventBus();
+          opts.events = bus;
+          if (term?.tty) {
+            const { attachLive } = await import('@shakedown-dev/live');
+            const r = new LiveRegion((s) => process.stderr.write(s), term);
+            const session = attachLive(bus.source, { frames: false });
+            session.onChange((st) => r.update(st));
+            bus.source.on('run:start', () => {
+              region = r;
+              r.start();
+            });
+            bus.source.on('run:end', () => {
+              r.stop();
+              region = undefined;
+            });
+          } else {
+            bus.source.on('world:end', (p) => io.err(`${'›'} ${p.world} finished`));
+          }
+        }
         const go = async (): Promise<number> => {
           // CI lists every approval change in the PR in its own section (D47).
           const ci = resolveRunMode(opts.mode) !== 'draft';
@@ -292,6 +338,7 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
           }
         };
         exitCode = startApp ? await withApp(dir, io, go) : await go();
+        if (json && !printed) rawIo.out(JSON.stringify({ status: 'error', exitCode }));
       },
     );
 
@@ -423,8 +470,11 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
       // --demo anywhere on the line, or <PREFIX>_DEMO=1: recording-safe output (D60).
       // --verbose and --no-color work anywhere on the line, for every command.
       if (argv.includes('--verbose')) io.verbose = true;
-      if (rawIo === processIo && wantsColor(argv)) paint = colorLine;
-      argv = argv.filter((a) => a !== '--verbose' && a !== '--no-color');
+      if (rawIo === processIo) {
+        term = detectTerm(argv);
+        io.columns = term.width;
+      }
+      argv = argv.filter((a) => !(FLAGS as readonly string[]).includes(a));
       if (argv.includes('--demo') || demoFromEnv()) {
         argv = argv.filter((a) => a !== '--demo');
         process.env[`${PRODUCT.envPrefix}DEMO`] = '1';
@@ -446,7 +496,21 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
           if (error.code === 'cli.verify') io.err(error.message);
           return error.exitCode || 2;
         }
-        throw error;
+        // Not the user's mistake and not the app's (D64): say so, and keep the stack for --verbose.
+        region?.stop();
+        const e = error as Error;
+        for (const line of errorLines({
+          what: `Something went wrong inside ${PRODUCT.name}: ${e?.message ?? String(error)}`,
+          why: io.verbose
+            ? (e?.stack ?? '')
+            : 'This is a bug, not a problem with your app or your files.',
+          fix: [
+            ['See the details', `${PRODUCT.bin} ${argv.join(' ')} --verbose`],
+            ['Report it', `${PRODUCT.projectUrl}/issues`],
+          ],
+        }))
+          io.err(line);
+        return 4;
       }
     },
   };
@@ -475,7 +539,7 @@ async function startLive(options: RunOptions, open: boolean, io: Io) {
   const { startStudio } = await import('@shakedown-dev/studio');
   const { RunEventBus } = await import('@shakedown-dev/core');
   const studio = await startStudio({ repoRoot: io.cwd, port: 4400 });
-  const bus = new RunEventBus();
+  const bus = options.events ?? new RunEventBus();
   studio.watch(bus.source);
   options.events = bus;
   options.frames = true;

@@ -1,11 +1,18 @@
+import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import type { RunEventBus } from '@shakedown-dev/core';
 import {
+  type AgentIssue,
   type ApprovalChangesRecord,
   type BisectRecord,
+  checkTick,
+  dayChecks,
+  dayShifts,
+  groupIssues,
   type RunResult,
+  runDays,
   type SelectionRecord,
-  type ShiftResult,
+  sawVsExpected,
   toAgentReport,
   writeBisect,
 } from '@shakedown-dev/report';
@@ -21,6 +28,8 @@ export interface CommandIo {
   cwd: string;
   /** --verbose: evidence paths, traces, step notes, every crowd member. */
   verbose?: boolean;
+  /** Terminal width, when known (default 80). */
+  columns?: number;
 }
 
 export interface CommandOptions {
@@ -52,6 +61,8 @@ export interface CommandOptions {
   selection?: SelectionRecord;
   /** Demo pacing in ms after each step (D60); never changes a result. */
   pace?: number;
+  /** Called with the finished Run (for `run --json`); it only reads. */
+  onResult?: (run: RunResult, runDir: string, exitCode: number) => void;
 }
 
 const ICON = {
@@ -63,7 +74,9 @@ const ICON = {
 } as const;
 
 export const DRAFT_BANNER =
-  'DRAFT run: unapproved Days and Scripts may run. Results are for a first look, not for CI or sign-off.';
+  'Draft run: unapproved Days and Scripts may run. Results are for a first look, not for CI or sign-off.';
+export const DRAFT_SHORT =
+  'Draft run: unapproved Days and Scripts may run. Not for CI or sign-off.';
 
 /**
  * The "Approved in this PR" section (D47): every human-review change since the base ref, grouped
@@ -99,16 +112,45 @@ export function approvalSection(a: ApprovalChangesRecord): string[] {
   return lines;
 }
 
+/** Pads a column; never cuts the text. */
+const col = (t: string, n: number) => (t.length >= n ? `${t}  ` : t.padEnd(n));
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
+/** An error as three parts (D64): what happened, why, and the commands that fix it. */
+export interface ErrorReport {
+  what: string;
+  why?: string;
+  fix?: Array<[label: string, command: string]>;
+}
+export function errorLines(e: ErrorReport): string[] {
+  const lines = [`${TERMINAL.symbols.fail} ${e.what}`];
+  if (e.why) for (const l of e.why.split('\n')) lines.push(`  ${l}`);
+  if (e.fix?.length) {
+    lines.push('');
+    const w = Math.max(...e.fix.map(([l]) => l.length)) + 3;
+    for (const [label, cmd] of e.fix) lines.push(`  ${`${label}:`.padEnd(w)}${cmd}`);
+  }
+  return lines;
+}
+
+/**
+ * The Run summary (D64): one line per Day that went wrong with its Findings under it, the
+ * passing Days folded into one line, a verdict, and the next command to try. Quiet by default;
+ * --verbose adds the steps before each break, evidence paths, traces and every crowd member.
+ * Everything here is also in run.json and Studio.
+ */
 export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
   const verbose = io.verbose ?? false;
   const draft = run.options.mode === 'draft';
   const { symbols: S } = TERMINAL;
+  const width = io.columns ?? 80;
   if (run.approvalChanges) {
     for (const line of approvalSection(run.approvalChanges)) io.out(line);
     io.out('');
   }
   if (draft) {
-    io.out(`${S.warn} ${DRAFT_BANNER}`);
+    io.out(`${S.warn} ${width >= 110 ? DRAFT_BANNER : DRAFT_SHORT}`);
     if (verbose && run.options.unapprovedScripts.length)
       io.out(`  unapproved: ${run.options.unapprovedScripts.join(', ')}`);
   } else io.out(`${S.info} ${run.options.mode} mode`);
@@ -117,89 +159,97 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
       `${S.warn} --allow-unapproved: ran without approval: ${run.options.unapprovedScripts.join(', ') || '(none needed it)'}`,
     );
   }
+  io.out('');
 
-  // Shifts. A crowd's members fold into one line unless one of them failed (D52).
-  const crowds = new Map<string, ShiftResult[]>();
-  for (const shift of run.shifts) {
-    if (shift.member !== undefined && shift.status === 'passed' && !verbose) {
-      const key = `${shift.role}/${shift.script}`;
-      crowds.set(key, [...(crowds.get(key) ?? []), shift]);
-      continue;
-    }
-    const passed = shift.steps.filter((x) => x.status === 'passed').length;
-    io.out(`${ICON[shift.status]} ${shift.id}  ${passed}/${shift.steps.length} steps passed`);
-    for (const step of shift.steps) {
-      if (step.note && verbose)
-        io.out(`    ${S.skip} step ${step.index + 1} "${step.id}": ${step.note}`);
-      if (step.status !== 'failed' && step.status !== 'stopped') continue;
-      io.out(
-        `    ${ICON[step.status]} step ${step.index + 1} "${step.id}": ${step.error ?? step.status}`,
-      );
-      if (step.drift)
-        io.out(
-          `      UI changed: a lookalike element is on the screen (renamed or moved?). Heal the Script, the app may be fine: ask your agent, or ${PRODUCT.bin} heal --brief`,
-        );
-      if (verbose)
-        for (const file of Object.values(step.evidence))
-          if (file) io.out(`      evidence: ${file}`);
-    }
-    if (verbose)
-      for (const t of shift.traces)
-        io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
-    if (shift.clip) io.out(`    clip: ${shift.clip}`);
-  }
-  for (const [key, members] of crowds)
-    io.out(
-      `${S.pass} ${key.split('/')[0]} × ${members.length} (crowd) ${key.split('/')[1]}  all passed`,
-    );
-
-  // Business rules: one line each; the story of a broken one is in Findings below.
-  const checks = run.invariants ?? [];
   const report = toAgentReport(run);
-  if (checks.length) {
-    io.out('');
-    const shown = checks.filter((x) => x.status !== 'passed');
-    io.out(`Business rules: ${checks.length - shown.length}/${checks.length} checks passed`);
-    for (const x of shown) {
-      const icon =
-        x.status === 'failed' || (x.status === 'error' && x.state !== 'unconfirmed')
-          ? S.fail
-          : S.look;
+  const groups = groupIssues(report.issues, run);
+  const findings = groups.filter((g) => g.kind === 'finding');
+  const days = runDays(run);
+  const broken = (d: string) =>
+    new Set(
+      dayChecks(run, d)
+        .filter((c) => c.status === 'failed' || (c.status === 'error' && c.state !== 'unconfirmed'))
+        .map((c) => c.id),
+    );
+  const looksAt = (d: string) =>
+    dayChecks(run, d).filter(
+      (c) => c.status === 'needs-look' || (c.status === 'error' && c.state === 'unconfirmed'),
+    );
+  const bad = (d: string) =>
+    broken(d).size > 0 || dayShifts(run, d).some((s) => s.status !== 'passed');
+  const dayW = Math.min(28, Math.max(12, ...days.map((d) => d.length + 2)));
+  const roles = (d: string) => new Set(dayShifts(run, d).map((s) => s.role)).size;
+  const dayFacts = (d: string) => {
+    const sh = dayShifts(run, d);
+    return `${col(plural(roles(d), 'Role'), 9)}${plural(sh.length, 'Shift')}`;
+  };
+
+  for (const d of days.filter(bad)) {
+    const rules = broken(d);
+    const failedShifts = dayShifts(run, d).filter((s) => s.status !== 'passed');
+    const what = rules.size
+      ? `${plural(rules.size, 'rule')} broke`
+      : `${plural(failedShifts.length, 'Shift')} failed`;
+    io.out(`${S.fail} ${col(d, dayW)}${col(what, 16)}${dayFacts(d)}`);
+    for (const g of findings.filter((x) => x.world === d && x.issues[0]?.invariant)) {
+      const i = g.issues[0] as AgentIssue;
+      const hit = g.checks.filter((c) => c.status !== 'passed');
+      const ticks = hit.map((c) => `t${checkTick(run, c)}`).join(', ');
+      const sev =
+        SEVERITY_STYLE[i.severity as keyof typeof SEVERITY_STYLE]?.label ?? i.severity ?? '';
+      io.out(`    ${S.fail} ${col(`${g.ref} ${i.invariant?.id}`, 30)}${col(ticks, 12)}${sev}`);
+      for (const c of hit) io.out(`        at ${c.checkpoint}: ${sawVsExpected(c)}`);
+      if (i.invariant?.firstBroken) io.out(`        first broke after: ${i.invariant.firstBroken}`);
+      if (verbose) for (const b of i.invariant?.before ?? []) io.out(`        before: ${b}`);
+      if (verbose && hit.some((c) => c.evidence))
+        for (const c of hit) if (c.evidence) io.out(`        evidence: ${c.evidence}`);
+    }
+    for (const c of looksAt(d)) {
       io.out(
-        `  ${icon} ${x.id} at ${x.checkpoint}${run.worlds && run.worlds.length > 1 ? ` (${x.world})` : ''}`,
+        `    ${S.look} ${c.id} at ${c.checkpoint}: unconfirmed rule, Needs a look, not a Finding`,
       );
-      if (icon === S.look)
-        io.out(
-          `      unconfirmed rule: Needs a look, not a Finding. Confirm it if it's right: ${PRODUCT.bin} confirm invariant:${x.id}`,
-        );
-      if (verbose && x.evidence) io.out(`      evidence: ${x.evidence}`);
+      io.out(`        right? ${PRODUCT.bin} confirm invariant:${c.id}`);
+    }
+    // Shifts that failed on their own (not a broken rule): the step and what it said.
+    const shown = verbose ? dayShifts(run, d) : failedShifts;
+    for (const shift of shown) {
+      const passed = shift.steps.filter((x) => x.status === 'passed').length;
+      const g = findings.find((x) => x.issues[0]?.shift === shift.id && !x.issues[0]?.invariant);
+      io.out(
+        `    ${ICON[shift.status]} ${col(`${g ? `${g.ref} ` : ''}${shift.id}`, 30)}${passed}/${shift.steps.length} steps`,
+      );
+      for (const step of shift.steps) {
+        if (step.note && verbose)
+          io.out(`        ${S.skip} step ${step.index + 1} "${step.id}": ${step.note}`);
+        if (step.status !== 'failed' && step.status !== 'stopped') continue;
+        io.out(`        step ${step.index + 1} "${step.id}": ${step.error ?? step.status}`);
+        if (step.drift)
+          io.out(
+            `        UI changed: a lookalike element is on the screen (renamed or moved?). Heal the Script, the app may be fine: ${PRODUCT.bin} heal --brief`,
+          );
+        if (verbose)
+          for (const file of Object.values(step.evidence))
+            if (file) io.out(`        evidence: ${file}`);
+      }
+      if (verbose)
+        for (const t of shift.traces)
+          io.out(`        trace: ${t}  (npx playwright show-trace <file>)`);
+      if (shift.clip) io.out(`        clip: ${shift.clip}`);
     }
   }
-
-  const findings = report.issues.filter((i) => i.kind === 'finding');
-  if (findings.length) {
-    io.out('');
-    io.out(`Findings (${findings.length})`);
-    for (const i of findings) {
-      const sev = SEVERITY_STYLE[i.severity as keyof typeof SEVERITY_STYLE]?.label ?? i.severity;
-      io.out(`  ${S.fail} ${i.ref} ${i.drift ? 'UI changed' : sev}: ${i.summary}`);
-      if (i.invariant && !i.invariant.firstBroken && i.invariant.before?.length) {
-        if (verbose) for (const b of i.invariant.before) io.out(`      before: ${b}`);
-        if (!run.bisect)
-          io.out(
-            `      the exact step: ${PRODUCT.bin} run ${PRODUCT.specDir} ${i.invariant.world} --bisect`,
-          );
-      }
-      io.out(`      repro: ${i.repro}`);
+  const good = days.filter((d) => !bad(d));
+  if (good.length) {
+    const all = good.length === days.length;
+    if (verbose || good.length === 1)
+      for (const d of good) io.out(`${S.pass} ${col(d, dayW)}${col('passed', 16)}${dayFacts(d)}`);
+    else {
+      const head = `${S.pass} ${all ? `All ${good.length} Days passed` : `${good.length} more Days passed`}`;
+      const names = good.join(', ');
+      io.out(head.length + names.length + 2 <= width ? `${head}: ${names}` : head);
     }
   }
 
   const looks = run.needsLook ?? [];
-  const lookCount =
-    looks.length +
-    checks.filter(
-      (x) => x.status === 'needs-look' || (x.status === 'error' && x.state === 'unconfirmed'),
-    ).length;
   if (looks.length) {
     io.out('');
     io.out(
@@ -215,14 +265,85 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
       );
     }
   }
+  const lookCount = looks.length + days.reduce((n, d) => n + looksAt(d).length, 0);
+
   io.out('');
-  const verdict = run.status === 'passed' ? `${S.pass} Run passed` : `${S.fail} Run failed`;
+  const badDays = days.filter(bad).length;
+  const verdict =
+    run.status === 'passed'
+      ? `${S.pass} Passed: ${plural(days.length, 'Day')}, ${plural(run.shifts.length, 'Shift')}.`
+      : `${S.fail} Failed: ${plural(findings.length, 'Finding')} in ${badDays} of ${plural(days.length, 'Day')}.`;
+  const tail = `${secs(Math.max(0, Date.parse(run.finishedAt) - Date.parse(run.startedAt)))}  AI calls 0`;
+  const left = `${verdict} ${plural(lookCount, 'needs a look', 'need a look')}.`;
   io.out(
-    `${verdict}${draft ? ' (draft)' : ''}${lookCount ? `, ${lookCount} need${lookCount === 1 ? 's' : ''} a look` : ''}  ${run.runId}`,
+    `${left}${' '.repeat(Math.max(2, Math.min(width, 120) - 2 - left.length - tail.length))}${tail}`,
   );
+  const short = run.runId.split('-').pop();
+  const output = `output ${relative(io.cwd, runDir).replaceAll('\\', '/') || '.'}`;
+  const runLine = `  Run ${short}${draft ? ' (draft)' : ''}   report: ${PRODUCT.bin} studio`;
+  // The output folder on wide terminals and with --verbose; Studio and run.json have it anyway.
   io.out(
-    `  output: ${relative(io.cwd, runDir) || '.'}${verbose ? '  (run.json, junit.xml)' : `  ·  details: --verbose, or ${PRODUCT.bin} studio`}`,
+    verbose || runLine.length + output.length + 3 <= width
+      ? `  Run ${short}${draft ? ' (draft)' : ''}   ${output}   report: ${PRODUCT.bin} studio`
+      : runLine,
   );
+
+  // The one next step worth taking.
+  const first = findings[0]?.issues[0];
+  let next: [string, string] | undefined;
+  if (
+    first?.invariant &&
+    !first.invariant.firstBroken &&
+    (run.worlds?.find((w) => w.id === first.invariant?.world)?.shifts.length ?? 0) > 1
+  )
+    next = [
+      `${PRODUCT.bin} run ${PRODUCT.specDir} ${first.invariant.world} --bisect`,
+      `find the exact step behind ${findings[0]?.ref}`,
+    ];
+  else if (first?.drift) next = [`${PRODUCT.bin} heal --brief`, 'the UI changed: heal the Script'];
+  else if (first) next = [first.repro, `reproduce ${findings[0]?.ref}`];
+  else if (lookCount) next = [`${PRODUCT.bin} studio`, 'confirm or fix what needs a look'];
+  if (next) {
+    io.out('');
+    const full = `next: ${next[0]}    ${next[1]}`;
+    io.out(full.length <= width ? full : `next: ${next[0]}`);
+  }
+}
+
+/**
+ * A setup error as what, why and fix (D64). Exit 3 when the app can't be reached, 2 for
+ * everything else found before any browser opens.
+ */
+export function setupErrorReport(error: RunSetupError): { report: ErrorReport; code: number } {
+  const [what = error.message, ...rest] = error.message.split('\n');
+  const unreachable = /could not reach (\S+?)(?: \(|$)/.exec(what);
+  if (error.kind === 'reset' && unreachable) {
+    const url = new URL(unreachable[1] as string);
+    return {
+      code: 3,
+      report: {
+        what: `Nothing answers at ${url.origin}, so no Shift started.`,
+        why: `The address is baseUrl in ${PRODUCT.specDir}/${PRODUCT.configFile}; the state reset could not reach it.`,
+        fix: [
+          ['Start the app, then run again', `${PRODUCT.bin} run`],
+          [`Or let ${PRODUCT.name} start it (app.start)`, `${PRODUCT.bin} run --start-app`],
+        ],
+      },
+    };
+  }
+  const fix: ErrorReport['fix'] =
+    error.kind === 'spec'
+      ? [['See every problem', `${PRODUCT.bin} validate`]]
+      : error.kind === 'review-gate'
+        ? [
+            ['Approve them', `${PRODUCT.bin} approve <id>`],
+            ['Or run them as a draft', `${PRODUCT.bin} run --mode draft`],
+          ]
+        : undefined;
+  return {
+    code: 2,
+    report: { what, ...(rest.length ? { why: rest.join('\n') } : {}), ...(fix ? { fix } : {}) },
+  };
 }
 
 /** Bisects every broken invariant of every multi-user world in a Run (D56). */
@@ -278,6 +399,22 @@ export async function runCommand(
     ...(options.selection ? { selection: options.selection } : {}),
     ...(options.pace ? { pace: options.pace } : {}),
   };
+  if (!existsSync(runnerOptions.projectDir)) {
+    // "run nope": the first word after run is the folder, not a Script (D64).
+    const spec = existsSync(resolve(io.cwd, PRODUCT.specDir));
+    for (const line of errorLines({
+      what: `There is no folder named "${dir}" here, so nothing ran.`,
+      why: `The first word after run is the folder with your Days and Scripts (default: ${PRODUCT.specDir}).`,
+      fix: spec
+        ? [
+            [`To run the Script or Day ${dir}`, `${PRODUCT.bin} run ${PRODUCT.specDir} ${dir}`],
+            ['To run every Script', `${PRODUCT.bin} run`],
+          ]
+        : [['To set up this repo', `${PRODUCT.bin} init`]],
+    }))
+      io.err(line);
+    return 2;
+  }
   try {
     if (options.verify) {
       io.out(`Verifying: ${options.verify} runs, comparing every step result.`);
@@ -308,11 +445,14 @@ export async function runCommand(
       }
     }
     summarize(result, runDir, io);
-    return result.status === 'passed' ? 0 : 1;
+    const code = result.status === 'passed' ? 0 : 1;
+    options.onResult?.(result, runDir, code);
+    return code;
   } catch (error) {
     if (error instanceof RunSetupError) {
-      io.err(`${TERMINAL.symbols.fail} ${error.message}`);
-      return 2;
+      const { report, code } = setupErrorReport(error);
+      for (const line of errorLines(report)) io.err(line);
+      return code;
     }
     throw error;
   }

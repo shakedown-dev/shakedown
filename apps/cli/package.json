@@ -35,6 +35,7 @@
     "@shakedown-dev/drivers": "workspace:*",
     "@shakedown-dev/export": "workspace:*",
     "@shakedown-dev/healer": "workspace:*",
+    "@shakedown-dev/live": "workspace:*",
     "@shakedown-dev/mcp": "workspace:*",
     "@shakedown-dev/models": "workspace:*",
     "@shakedown-dev/recorder": "workspace:*",

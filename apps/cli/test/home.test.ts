@@ -61,7 +61,8 @@ describe(`bare ${PRODUCT.slug}`, () => {
     const text = out.join('\n');
     expect(err).toEqual([]);
     expect(text).toContain('Starting the app');
-    expect(text).toContain('✗ cashier/cashier-bulk-sale');
+    expect(text).toContain('✗ F1 cashier/cashier-bulk-sale');
+    expect(text).toContain('step 8 "total-is-right"');
     expect(text).toContain('no AI used');
     expect(code).toBe(1);
     // The app was stopped afterwards.

@@ -5,6 +5,8 @@ export interface Io {
   cwd: string;
   /** --verbose: more detail (evidence paths, traces, every crowd member). */
   verbose?: boolean;
+  /** Terminal width, when output is a terminal. */
+  columns?: number;
 }
 
 export const processIo: Io = {

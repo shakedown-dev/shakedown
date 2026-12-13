@@ -1116,3 +1116,35 @@ checked, keyboard, `<bdi>`, reduced motion) stand.
 Considered: keeping the single long report page (no stable links to a Finding or a Day), a
 client-side router (a framework and a build step, against D37), and @fontsource packages for
 the fonts (the same files through three npm dependencies).
+
+## D64. One terminal module: progress, quiet summaries, what/why/fix errors, --json (2026-12-13)
+
+Extends D61's terminal rules; the approved look is direction A's (a dark block, ✓/✗ first,
+aligned columns, a `next:` hint).
+
+- **One module** (`apps/cli/src/term.ts`) decides once per invocation: terminal or not
+  (`CI` and pipes are not), color (off with `NO_COLOR`, `--no-color`, or no terminal; on with
+  `FORCE_COLOR`), Unicode or ASCII (`--ascii`, `TERM=dumb`, the old Windows console), width,
+  and `--json`. Commands print plain lines with the status symbol first; the module colors them
+  and swaps symbols for ASCII (✓ ok, ✗ x, ⇄ <>, ├ |-, spinner -\|/). Symbols and their ASCII
+  forms live in `design.ts`.
+- **Progress:** on a terminal, `run` draws one live region on stderr from the same read-only
+  live model Studio uses (D53): the Day, the tick, Shifts done, each Role as a tree with one
+  spinner, a crowd as counts, and any broken rule. It redraws in place, clears before anything
+  else prints, and is gone when the Run ends. In CI and pipes each Day prints one line on stderr
+  when it finishes; no spinner, no escape codes.
+- **Summary:** one line per Day that went wrong, its Findings under it (one per broken rule,
+  every checkpoint listed, as in Studio), failed Shifts with the failing step, the passing Days
+  folded into one line, a verdict with time and "AI calls 0", and the one next command worth
+  running. Fits 80 columns (tested); wider terminals get the passing Days by name and the
+  output folder. `--verbose` adds the steps before each break, evidence, traces and every crowd
+  member. Results, run.json and the agent report are unchanged.
+- **Errors** say what happened, why, and the commands that fix it. `run nope` (no such folder)
+  no longer prints a Node stack trace. Exit codes: 0 passed, 1 a rule broke or a check failed,
+  2 usage or setup problem, 3 the app could not be reached (the state reset found nothing at
+  baseUrl), 4 a bug inside the tool (the stack with `--verbose`).
+- **`run --json`** prints one object on stdout (status, exit code, Days, Findings as grouped
+  above, Needs a look) and nothing else; demo mode scrubs it like every other line.
+
+Considered: a terminal UI library (Ink, listr2, ora): each a dependency for what is a few
+dozen lines of ANSI here; and a full-screen terminal live view (proposed separately, not built).
