@@ -1080,3 +1080,39 @@ system temp folder, since it empties it first.
 Tests: `packages/core/test/remove.test.ts` (junctions and symlinks to outside folders survive,
 paths outside or equal to the owned folder are refused) and `no-raw-delete.test.ts`, which
 fails on any recursive `rm`/`rmSync` or `git worktree remove` in source code.
+
+## D63. Direction D: Plex type, quiet colors, and Studio as a navigable app (2026-12-13)
+
+Supersedes D61's direction ("Signal" / "Neutral pro", system fonts) and its report and live
+layouts. The tokens stay in `packages/spec/src/design.ts`; D61's other rules (one file, AA
+checked, keyboard, `<bdi>`, reduced motion) stand.
+
+- **Look:** IBM Plex Sans, Plex Mono and Plex Sans Arabic, bundled as five subset woff2 files
+  (164 KB, SIL OFL 1.1, `apps/studio/assets/fonts/`, credited in NOTICE) and served by Studio
+  itself: nothing is downloaded at run time. Ink is the only accent; color means status.
+  Body 14/20, small 12/16, mono never below 12 px (a test checks the stylesheet). Radius by
+  role: 2 chips and bars, 4 controls, 6 panels. No shadows, no pills, no emoji in Studio.
+- **Navigation:** a sidebar (Runs, Days, Roles, Business rules, Recordings, Approvals with
+  counts; search; "Live now" during a Run), breadcrumbs, back/forward, a run switcher, and a
+  URL for every page: `/runs/<id>` and its `findings/<F1>`, `timeline`, `days`, `shifts/<id>`,
+  `output`; `/days/<id>`, `/scripts/<id>`, `/roles/<id>`, `/rules/<id>`, `/recordings/<id>`,
+  `/approvals`, `/search`. `/` opens the latest Run. Lists sort and filter from the query
+  string, so a link keeps them; every row links somewhere. Keys: `/`, `j` `k`, Enter, `g` +
+  letter, `[` `]`, `t`, `y`, `x`, `?`, Esc (2 KB of script; every page works without it).
+- **Findings:** one Finding per broken business rule in a Day, with every checkpoint that
+  caught it listed inside (F1, F2 ...). Presentation only: run.json, the agent report and the
+  PR comment are unchanged, and nothing about pass/fail moves.
+- **The shift clock** supports the page: compact on the Run overview, a full timeline page with
+  zoom buttons, From/To fields, jumps to sync points, a whole-Day minimap and a table of the
+  same steps. No text inside bars: labels sit in a strip above them on the timeline page, cut
+  to the bar's width, and sync point names are in words under the chart.
+- **Live view:** one bar for status and controls, the clock above, Role screens two by two,
+  each crowd as a grid of squares (done, acting, waiting, failed), business rules and the
+  latest steps on the side.
+- **Approvals** gets its own page with bulk approve/reject (same token, same git user, same
+  `approve`/`reject` as before), and review forms send you back to the page you came from (a
+  path on Studio only).
+
+Considered: keeping the single long report page (no stable links to a Finding or a Day), a
+client-side router (a framework and a build step, against D37), and @fontsource packages for
+the fonts (the same files through three npm dependencies).

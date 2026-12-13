@@ -2,7 +2,7 @@
   "name": "@shakedown-dev/studio",
   "version": "0.0.0",
   "private": true,
-  "description": "Local web app (shakedown studio): report page (Days, steps, test links, gaps, Findings with evidence) and a single-role live view over SSE. Server-rendered, no framework.",
+  "description": "Local web app (shakedown studio): Runs, Findings, the shift clock, Days, Scripts, Roles, business rules, recordings and approvals, each at its own URL, plus a live view over SSE. Server-rendered, no framework.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -20,7 +20,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "assets"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

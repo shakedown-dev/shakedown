@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { extname, join, relative, resolve, sep } from 'node:path';
+import { basename, extname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   approve,
   confirmExpectations,
@@ -21,11 +22,41 @@ import {
   reject,
 } from '@shakedown-dev/core';
 import { attachLive } from '@shakedown-dev/live';
-import { type RunResult, readRun, readTriage } from '@shakedown-dev/report';
+import { readTriage } from '@shakedown-dev/report';
 import { RunSetupError, runScripts } from '@shakedown-dev/runner';
-import { PRODUCT } from '@shakedown-dev/spec';
+import { markSvg, PRODUCT } from '@shakedown-dev/spec';
+import { listRunIds, loadRun, loadRuns } from './data.js';
+import type { ReviewUi } from './forms.js';
 import { type LiveTarget, multiLivePage } from './live-page.js';
-import { esc, page, type ReviewUi, reportPage } from './render.js';
+import {
+  findingPage,
+  findingsPage,
+  outputPage,
+  runDaysPage,
+  runOverview,
+  runRows,
+  runsPage,
+  runView,
+  shiftPage,
+  shiftsPage,
+  timelinePage,
+} from './pages-run.js';
+import {
+  approvalsPage,
+  dayPage,
+  daysPage,
+  drafts,
+  recordingPage,
+  recordingsPage,
+  rolePage,
+  rolesPage,
+  rulePage,
+  rulesPage,
+  scriptPage,
+  scriptsPage,
+  searchPage,
+} from './pages-spec.js';
+import { esc, message, type ShellContext } from './ui.js';
 
 export interface StudioOptions {
   repoRoot: string;
@@ -65,6 +96,12 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
 };
 
+/** Studio's own font files (SIL OFL 1.1), next to dist/. */
+const FONTS_DIR = fileURLToPath(new URL('../assets/fonts/', import.meta.url));
+
+/** Where a review form may send you back to: a path on Studio itself. */
+const safeBack = (b: string | null) => (b && /^\/(?![/\\])[^\s]*$/.test(b) ? b : undefined);
+
 const EVENTS: RunEventType[] = [
   'run:start',
   'run:end',
@@ -98,18 +135,6 @@ function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
   });
 }
 
-async function latestRunDir(
-  stateDir: string,
-): Promise<{ run: RunResult; dir: string } | undefined> {
-  const base = join(stateDir, 'runs');
-  const ids = (await readdir(base).catch(() => [] as string[])).sort().reverse();
-  for (const id of ids) {
-    const run = await readRun(join(base, id)).catch(() => undefined);
-    if (run) return { run, dir: join(base, id) };
-  }
-  return undefined;
-}
-
 /**
  * Studio v1: a local report page and a single-role live view. Server-rendered HTML, a little
  * plain JavaScript, SSE for live events. Binds to 127.0.0.1 only. The live view subscribes to
@@ -121,6 +146,8 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
   const runsDir = join(stateDir, 'runs');
   const clients = new Set<ServerResponse>();
   let running = false;
+  /** The Run going on now, for the sidebar's "Live now". */
+  let liveNow: ShellContext['live'];
   // Review forms carry this token; another site open in the browser can't forge it.
   const token = randomBytes(16).toString('hex');
   const demo = options.demo ?? demoFromEnv();
@@ -180,6 +207,10 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
       send('live', live.state());
     };
     const offLive = live.onChange((state) => {
+      liveNow =
+        state.status === 'running' && state.world
+          ? { day: state.world.day ?? state.world.id, tick: state.tick }
+          : undefined;
       if (state.status !== 'running') {
         if (pending) clearTimeout(pending);
         flush();
@@ -203,31 +234,186 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
       });
       res.end(mark(body));
     };
-    if (req.method === 'GET' && url.pathname === '/') {
+    const redirect = (to: string) => {
+      res.writeHead(303, { location: to });
+      res.end();
+    };
+    /** The project, the Run ids and the sidebar's counts: every page shows them. */
+    const context = async () => {
       const project = await loadProject(specDir);
-      const latest = await latestRunDir(stateDir);
+      const runIds = await listRunIds(runsDir);
+      const ctx: ShellContext = {
+        project: project.config?.name ?? basename(options.repoRoot),
+        baseUrl: project.config?.baseUrl ?? '',
+        counts: {
+          runs: runIds.length,
+          days: project.days.size,
+          roles: project.roles.size,
+          rules: project.invariants.size,
+          recordings: project.recordings.size,
+          approvals: drafts(project).length,
+        },
+        live: liveNow,
+      };
+      return { project, runIds, shell: { ctx } };
+    };
+    const ui = (): ReviewUi => ({ token, reviewer: reviewer() });
+    const notFound = async (what: string) => {
+      const { shell } = await context();
       return html(
-        200,
-        reportPage(
-          project,
-          latest?.run,
-          { token, reviewer: reviewer() },
-          await readApprovalRequests(stateDir),
-          latest ? await readTriage(latest.dir) : undefined,
-        ),
+        404,
+        message('Not found', esc(what), { ...shell, active: '', crumbs: [['Not found']] }),
       );
+    };
+    const seg = url.pathname
+      .split('/')
+      .slice(1)
+      .map((p) => {
+        try {
+          return decodeURIComponent(p);
+        } catch {
+          return '';
+        }
+      });
+
+    if (req.method === 'GET' && url.pathname === '/') {
+      const latest = (await listRunIds(runsDir))[0];
+      return redirect(latest ? `/runs/${encodeURIComponent(latest.id)}` : '/runs');
+    }
+    if (req.method === 'GET' && url.pathname === '/favicon.svg') {
+      res.writeHead(200, { 'content-type': 'image/svg+xml', 'x-content-type-options': 'nosniff' });
+      return res.end(markSvg(32).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '));
+    }
+    if (req.method === 'GET' && seg[0] === 'assets' && seg[1] === 'fonts' && seg.length === 3) {
+      const file = seg[2] ?? '';
+      if (!/^[\w.-]+\.woff2$/.test(file)) return notFound('No such file.');
+      const data = await readFile(join(FONTS_DIR, file)).catch(() => undefined);
+      if (!data) return notFound('No such file.');
+      res.writeHead(200, {
+        'content-type': 'font/woff2',
+        'cache-control': 'public, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff',
+      });
+      return res.end(data);
+    }
+    if (req.method === 'GET' && seg[0] === 'runs') {
+      const { project, runIds, shell } = await context();
+      if (seg.length === 1 || seg[1] === '') {
+        const rows = runRows(await loadRuns(runsDir), project);
+        return html(200, runsPage(rows, url.searchParams, shell, liveNow));
+      }
+      const id = seg[1] ?? '';
+      const i = runIds.findIndex((r) => r.id === id);
+      const run = i >= 0 ? await loadRun(runsDir, id) : undefined;
+      if (!run) return notFound(`No Run "${id}".`);
+      const v = runView(run, project, await readTriage(join(runsDir, id)), {
+        older: runIds[i + 1]?.id,
+        newer: runIds[i - 1]?.id,
+      });
+      const [, , tab, sub] = seg;
+      if (!tab) return html(200, runOverview(v, await readApprovalRequests(stateDir), shell));
+      if (tab === 'findings' && !sub) return html(200, findingsPage(v, shell));
+      if (tab === 'findings' && sub) {
+        const out = findingPage(v, sub, ui(), shell);
+        return out ? html(200, out) : notFound(`No Finding "${sub}" in this Run.`);
+      }
+      if (tab === 'timeline') return html(200, timelinePage(v, url.searchParams, shell));
+      if (tab === 'days') return html(200, runDaysPage(v, shell));
+      if (tab === 'shifts' && !sub) return html(200, shiftsPage(v, url.searchParams, shell));
+      if (tab === 'shifts' && sub) {
+        const out = shiftPage(v, sub, shell);
+        return out ? html(200, out) : notFound(`No Shift "${sub}" in this Run.`);
+      }
+      if (tab === 'output') return html(200, outputPage(v, shell));
+      return notFound('No such page.');
+    }
+    const specSections = ['days', 'scripts', 'roles', 'rules', 'recordings', 'approvals', 'search'];
+    if (req.method === 'GET' && specSections.includes(seg[0] ?? '')) {
+      const { project, shell } = await context();
+      const v = {
+        project,
+        runs: (await loadRuns(runsDir)).slice(0, 50),
+        ui: ui(),
+        repoRoot: options.repoRoot,
+      };
+      const id = seg[1];
+      const one = (out: string | undefined, what: string) =>
+        out ? html(200, out) : notFound(`No ${what} "${id}".`);
+      switch (seg[0]) {
+        case 'days':
+          return id
+            ? one(dayPage(v, id, shell), 'Day')
+            : html(200, daysPage(v, url.searchParams, shell));
+        case 'scripts':
+          return id ? one(scriptPage(v, id, shell), 'Script') : html(200, scriptsPage(v, shell));
+        case 'roles':
+          return id ? one(rolePage(v, id, shell), 'Role') : html(200, rolesPage(v, shell));
+        case 'rules':
+          return id ? one(rulePage(v, id, shell), 'business rule') : html(200, rulesPage(v, shell));
+        case 'recordings':
+          return id
+            ? one(recordingPage(v, id, shell), 'recording')
+            : html(200, recordingsPage(v, shell));
+        case 'approvals':
+          return html(
+            200,
+            approvalsPage(v, await readApprovalRequests(stateDir), url.searchParams, shell),
+          );
+        default:
+          return html(200, searchPage(v, url.searchParams.get('q') ?? '', shell));
+      }
     }
     if (req.method === 'POST' && url.pathname === '/api/review') {
-      // A human clicked Approve or Reject on the report page (D39). Same origin and the page's
+      // A human clicked Approve, Reject or Confirm in Studio (D39). Same origin and the page's
       // token only; recorded as the repo's git user, like the terminal command.
       const form = new URLSearchParams(await readBody(req));
       if (!sameOrigin(req) || !req.headers.origin || form.get('token') !== token) {
         res.writeHead(403, { 'content-type': 'text/plain' });
         return res.end('Reviews can only be made from Studio itself.');
       }
+      const back = safeBack(form.get('back'));
       const kind = form.get('kind');
       const id = form.get('id') ?? '';
       const action = form.get('action');
+      const refused = async (e: unknown) => {
+        if (!(e instanceof ReviewError)) throw e;
+        const { shell } = await context();
+        return html(
+          409,
+          message(
+            'Not reviewed',
+            `${esc(e.message)} <a href="${esc(back ?? '/approvals')}">Back</a>`,
+            {
+              ...shell,
+              active: 'approvals',
+              crumbs: [['Approvals', '/approvals'], ['Not reviewed']],
+            },
+          ),
+        );
+      };
+      const items = form.getAll('item');
+      if (items.length) {
+        // Several Days and Scripts at once, from the Approvals page.
+        if (action !== 'approve' && action !== 'reject') {
+          res.writeHead(400, { 'content-type': 'text/plain' });
+          return res.end('Bad review request.');
+        }
+        try {
+          const project = await loadProject(specDir);
+          const by = gitUser(options.repoRoot);
+          for (const item of items) {
+            const [k, ...rest] = item.split(':');
+            if (k !== 'Day' && k !== 'Script')
+              throw new ReviewError(`Not a Day or Script: ${item}`);
+            const target = findReviewTarget(project, `${k.toLowerCase()}:${rest.join(':')}`);
+            if (action === 'approve') await approve(target, by);
+            else await reject(target, by, undefined);
+          }
+        } catch (e) {
+          return refused(e);
+        }
+        return redirect(back ?? '/approvals');
+      }
       if (kind === 'Invariant' && action === 'confirm') {
         // Confirming a rule that cites no source (D50): its failures become Findings.
         const project = await loadProject(specDir);
@@ -239,14 +425,9 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         try {
           await confirmInvariant(resolve(file), gitUser(options.repoRoot));
         } catch (e) {
-          if (!(e instanceof ReviewError)) throw e;
-          return html(
-            409,
-            page('Not confirmed', `<p>${esc(e.message)}</p><p><a href="/">Back</a></p>`),
-          );
+          return refused(e);
         }
-        res.writeHead(303, { location: '/#invariants' });
-        return res.end();
+        return redirect(back ?? `/rules/${encodeURIComponent(id)}`);
       }
       if (
         (kind !== 'Day' && kind !== 'Script') ||
@@ -265,18 +446,13 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
           await confirmExpectations(target.file, [form.get('expectation') as string], by);
         else await reject(target, by, form.get('reason')?.trim() || undefined);
         const day = kind === 'Day' ? id : project.scripts.get(id)?.script.day;
-        res.writeHead(303, { location: `/${day ? `#day-${encodeURIComponent(day)}` : ''}` });
-        return res.end();
+        return redirect(back ?? (day ? `/days/${encodeURIComponent(day)}` : '/approvals'));
       } catch (e) {
-        if (!(e instanceof ReviewError)) throw e;
-        return html(
-          409,
-          page('Not reviewed', `<p>${esc(e.message)}</p><p><a href="/">Back</a></p>`),
-        );
+        return refused(e);
       }
     }
     if (req.method === 'GET' && url.pathname === '/live') {
-      const project = await loadProject(specDir);
+      const { project, shell } = await context();
       const days = [...project.days.values()];
       const multi = (d: (typeof days)[number]) => d.roles.length > 1 && d.timeline.length > 0;
       const targets: LiveTarget[] = [
@@ -290,7 +466,7 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
       // Live frames are data URLs of small JPEGs streamed over the event stream.
       return html(
         200,
-        multiLivePage(targets, url.searchParams.get('target') ?? undefined),
+        multiLivePage(targets, url.searchParams.get('target') ?? undefined, shell),
         "'self' data:",
       );
     }
@@ -304,10 +480,9 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         relative(root, real).startsWith('..') ||
         relative(root, real).includes(`..${sep}`)
       ) {
-        return html(404, page('Not found', '<p>No such evidence file.</p>'));
+        return notFound('No such evidence file.');
       }
-      if (!(await stat(real)).isFile())
-        return html(404, page('Not found', '<p>No such evidence file.</p>'));
+      if (!(await stat(real)).isFile()) return notFound('No such evidence file.');
       res.writeHead(200, {
         'content-type': TYPES[extname(real)] ?? 'text/plain; charset=utf-8',
         'x-content-type-options': 'nosniff',
@@ -368,7 +543,7 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         });
       return;
     }
-    html(404, page('Not found', '<p>Not found.</p>'));
+    return notFound('Not found.');
   };
 
   const server = createServer((req, res) => {

@@ -1,5 +1,5 @@
-import { markSvg, PRODUCT, tokensCss } from '@shakedown-dev/spec';
-import { BASE_CSS, esc } from './render.js';
+import type { PageOptions } from './ui.js';
+import { esc, page } from './ui.js';
 
 /** A Day or Script the live page can run. */
 export interface LiveTarget {
@@ -9,78 +9,56 @@ export interface LiveTarget {
   multi: boolean;
 }
 
-/** "Signal" (D61): dark-first, dense, a control room for one Run. */
+/**
+ * The live view (D53, D63): one bar for status and controls, the shift clock above, Role
+ * screens two by two with each crowd as a grid of squares, and the business rules on the side.
+ */
 const LIVE_CSS = `
-body{font-size:13px;height:100vh;display:flex;flex-direction:column;overflow:hidden}
-.appbar select{max-width:520px}
-.live{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px 20px}
-.stage{display:flex;flex-direction:column;gap:12px;min-height:0}
-.title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.title h1{font-size:20px;margin:0;letter-spacing:-.01em}
-.title .meta{font-size:12px}
-.status{font:600 12px/1 var(--sans);padding:5px 10px;border-radius:var(--r-pill);background:var(--surface2);color:var(--muted);transition:background var(--fast),color var(--fast)}
-.status.running{color:var(--sync);background:color-mix(in srgb,var(--sync) 16%,transparent)}
-.status.passed{color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}
-.status.failed{color:var(--bad);background:color-mix(in srgb,var(--bad) 16%,transparent)}
-.panels{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;overflow:auto}
-.panels.many{grid-template-columns:repeat(3,minmax(0,1fr))}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);display:flex;flex-direction:column;min-height:0;overflow:hidden;transition:border-color var(--fast)}
-.panel.failed,.panel.stopped{border-color:color-mix(in srgb,var(--bad) 60%,var(--line))}
-.ph{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--line)}
-.ph .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
-.running .dot{background:var(--sync)}.passed .dot{background:var(--ok)}.failed .dot,.stopped .dot{background:var(--bad)}.waiting .dot{background:var(--warn)}
-.ph b{font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em}.ph .sub{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ph .step{margin-inline-start:auto;font:12px var(--mono);color:var(--muted);white-space:nowrap}
-.screen{position:relative;flex:1;min-height:120px;background:var(--surface2);display:flex;align-items:center;justify-content:center}
+.bar{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--surface)}
+.bar .state{display:inline-flex;align-items:center;gap:8px;font-weight:600}
+.bar .state .dot{background:var(--muted);margin:0}.bar .state.running .dot{background:var(--bad)}
+.bar .state.passed{color:var(--ok)}.bar .state.failed{color:var(--bad)}
+.bar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.bar select{max-width:420px}
+.livegrid{display:flex;flex-wrap:wrap;gap:24px;padding:16px 24px 24px}
+.panels{flex:3 1 640px;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-content:start}
+.panel2{border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.panel2.failed,.panel2.stopped{border-color:var(--bad)}
+.panel2 header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.panel2 header b{font-weight:600}.panel2 header .end{font-size:13px}
+.panel2 .now{padding:6px 12px;font-size:12px;line-height:16px;color:var(--muted);border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.screen{position:relative;aspect-ratio:16/10;background:var(--surface);display:flex;align-items:center;justify-content:center}
 .screen img{width:100%;height:100%;object-fit:contain;transition:opacity var(--frame)}.screen img:not([src]){opacity:0}
-.screen .empty{position:absolute;color:var(--muted);font-size:12px}
-.wait{position:absolute;inset:auto 10px 10px auto;font:600 12px var(--sans);padding:4px 10px;border-radius:var(--r-pill);background:var(--warn);color:#14171C}
-.crowd .screen{flex-direction:column;gap:12px}.big{font:700 52px/1 var(--mono);font-variant-numeric:tabular-nums}.big span{font-size:22px;color:var(--muted)}
-.meter{width:70%;height:8px;border-radius:var(--r-pill);background:var(--line);overflow:hidden}.meter i{display:block;height:100%;background:var(--ok);transition:width var(--fast)}
-.cstats{display:flex;gap:14px;color:var(--muted);font:12px var(--mono)}
-.swim{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 12px 10px;display:flex;flex-direction:column;gap:5px}
-.swim .ruler,.lane{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:10px}
-.ruler .ticks{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--muted)}
-.lane b{font:600 11.5px var(--mono);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.track{position:relative;height:12px;border-radius:3px;background:var(--surface2)}
-.track i{position:absolute;top:2px;width:3px;height:8px;border-radius:1px;background:color-mix(in srgb,var(--sync) 75%,transparent)}
-.track i.f{background:var(--bad);height:12px;top:0;width:4px}
-.marks{position:absolute;inset:26px 12px 10px calc(12px + 130px);pointer-events:none}
-.marks em{position:absolute;top:0;bottom:0;width:2px;background:var(--sync);opacity:.8}.marks em.bad{background:var(--bad);opacity:1}
-.legend{font:11px var(--sans);color:var(--muted);display:flex;gap:10px}.legend .s{color:var(--sync)}.legend .b{color:var(--bad)}
-.marks em{pointer-events:auto}
-.rail{display:flex;flex-direction:column;gap:12px;min-height:0}
-.box{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;min-height:0;overflow:auto}
-.box.fill{flex:1}
-.box h2{margin:0 0 8px;font:600 11px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.box ul{list-style:none;margin:0;padding:0}
-.rules li.foot,.fl li.foot{display:block;border:0}.rules li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:2px 10px;align-items:center;padding:6px 0}
-.rules small{grid-column:2;color:var(--muted)}.light{width:10px;height:10px;border-radius:50%;background:var(--muted)}
-.rules .passed .light{background:var(--ok)}.rules .failed .light,.rules .error .light{background:var(--bad)}.rules .needs-look .light{background:var(--warn)}
-.rules .failed,.rules .error{color:var(--bad)}.rules .passed{color:var(--ok)}.rules .needs-look{color:var(--warn)}
-.pulse{animation:pulse var(--pulse) 1}@keyframes pulse{0%{box-shadow:0 0 0 0 currentColor}100%{box-shadow:0 0 0 8px transparent}}
-.tl li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
-.tl .tick{font:12px var(--mono);color:var(--muted)}.tl .sync{color:var(--sync)}.tl .inv-passed{color:var(--ok)}.tl .inv-failed,.tl .inv-error,.tl .finding{color:var(--bad)}.tl .inv-needs-look,.tl .look{color:var(--warn)}
-.fl li{padding:7px 0;border-bottom:1px solid var(--line)}.fl .sev{display:inline-block;font:600 11px/1 var(--sans);padding:3px 7px;border-radius:var(--r-pill);color:var(--bad);background:color-mix(in srgb,var(--bad) 15%,transparent);margin-inline-end:6px}
-.fl .look .sev{color:var(--warn);background:color-mix(in srgb,var(--warn) 15%,transparent)}
-.foot{color:var(--muted);font-size:12px;margin:0}
-.hint{color:var(--muted);text-align:center;margin:auto;max-width:44ch;font-size:14px}`;
+.screen .empty2{position:absolute;color:var(--muted);font-size:12px}
+.waitfor{position:absolute;inset:auto 10px 10px auto;font-size:12px;line-height:16px;padding:2px 8px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg)}
+.crowd{padding:12px;display:flex;flex-direction:column;gap:12px}
+.cells{display:grid;grid-template-columns:repeat(auto-fill,22px);gap:5px}
+.cell{width:22px;height:22px;border-radius:3px;box-sizing:border-box}
+.cell.done{background:var(--act)}.cell.acting{border:2px solid var(--act)}.cell.waiting{border:1px dashed var(--sync)}.cell.broken{background:var(--bad)}
+.counts{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;font-size:13px}
+.counts li{display:flex;align-items:center;gap:8px}.counts .m{margin-inline-start:auto}.counts .cell{width:12px;height:12px}
+.rail{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:20px}
+.rules,.steps2{list-style:none;margin:0;padding:0}
+.rules li{display:flex;flex-direction:column;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+.rules li:last-child{border-bottom:1px solid var(--line)}
+.steps2{display:flex;flex-direction:column;gap:6px;font:12px/16px var(--mono);max-height:360px;overflow:auto}
+.steps2 li{display:flex;gap:10px}.steps2 .tk2{color:var(--muted);min-width:40px;flex:none}.steps2 .bad .tk2{color:inherit}
+@media (prefers-reduced-motion:reduce){.screen img{transition:none}}`;
 
 const SCRIPT = `
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const panels = new Map();
-const lanes = new Map();
-const marks = [];
-let startedAt = 0, timer, lastRules = new Map();
-const roleOf = (shift) => { const h = shift.split('/')[0]; const m = /^(.*)#\\d+$/.exec(h); return m ? m[1] : h; };
+const panels = new Map(), lanes = new Map(), steps = [];
+let startedAt = 0, timer, maxTick = 0;
+const roleOf = (shift) => (shift.split('/')[0] || shift).replace(/#\\d+$/, '');
+const ICON = { passed: 'done', failed: 'failed', stopped: 'stopped', waiting: 'waiting', running: 'acting' };
 function panelFor(p) {
   let x = panels.get(p.shift);
   if (!x) {
-    x = el('article', 'panel');
-    const head = el('div', 'ph');
-    head.append(el('span', 'dot'), el('b', '', p.role), el('span', 'sub', p.script), el('span', 'step'));
-    const screen = el('div', 'screen'); const img = el('img'); img.alt = p.role + ' screen'; screen.append(el('span', 'empty', 'waiting for the first frame'), img);
-    x.append(head, screen); $('panels').append(x); panels.set(p.shift, x);
+    x = el('article', 'panel2');
+    const head = el('header'); const b = el('b', '', p.role); head.append(b, el('span', 'muted', p.script), el('span', 'end'));
+    const screen = el('div', 'screen'); const img = el('img'); img.alt = p.role + ' screen'; screen.append(el('span', 'empty2', 'Waiting for the first frame'), img);
+    x.append(head, el('div', 'now'), screen); $('panels').append(x); panels.set(p.shift, x);
   }
   return x;
 }
@@ -88,94 +66,97 @@ function crowdPanel(c) {
   const key = 'crowd:' + c.role + '/' + c.script;
   let x = panels.get(key);
   if (!x) {
-    x = el('article', 'panel crowd');
-    const head = el('div', 'ph'); head.append(el('span', 'dot'), el('b', '', c.role + ' × ' + c.members), el('span', 'sub', 'crowd · http'), el('span', 'step'));
-    const screen = el('div', 'screen');
-    const big = el('div', 'big'); const meter = el('div', 'meter'); meter.append(el('i'));
-    screen.append(big, meter, el('div', 'cstats'));
-    x.append(head, screen); $('panels').append(x); panels.set(key, x);
+    x = el('article', 'panel2');
+    const head = el('header'); head.append(el('b', '', c.role), el('span', 'muted', c.members + ' in a crowd'), el('span', 'end'));
+    const body = el('div', 'crowd'); body.append(el('div', 'cells'), el('ul', 'counts'));
+    x.append(head, el('div', 'now', 'Each square is one member of the crowd.'), body); $('panels').append(x); panels.set(key, x);
   }
-  const s = x.querySelector('.screen');
-  s.children[0].textContent = ''; s.children[0].append(String(c.finished), el('span', '', ' / ' + c.members));
-  s.children[1].firstChild.style.width = (c.members ? (100 * c.finished / c.members) : 0) + '%';
-  s.children[2].textContent = c.actions + ' actions · ' + c.perSecond + '/s · ' + c.waiting + ' waiting · ' + c.errors + ' errors';
-  x.className = 'panel crowd ' + (c.finished === c.members && c.members ? (c.failed ? 'failed' : 'passed') : 'running');
+  const done = c.passed, broken = c.failed, waiting = c.waiting, acting = Math.max(0, c.members - c.finished - c.waiting);
+  const cells = x.querySelector('.cells'); cells.textContent = '';
+  const add = (n, cls, label) => { for (let i = 0; i < n; i++) { const s = el('span', 'cell ' + cls); s.title = label; cells.append(s); } };
+  add(done, 'done', 'done'); add(acting, 'acting', 'acting'); add(waiting, 'waiting', 'waiting'); add(broken, 'broken', 'a step failed');
+  const counts = x.querySelector('.counts'); counts.textContent = '';
+  for (const [cls, label, n] of [['done', 'done', done], ['acting', 'acting', acting], ['waiting', 'waiting', waiting], ['broken', 'failed', broken]]) {
+    const li = el('li', cls === 'broken' && n ? 'bad' : ''); li.append(el('span', 'cell ' + cls), label, el('span', 'm', String(n))); counts.append(li);
+  }
+  x.querySelector('header .end').textContent = c.finished === c.members && c.members ? (c.failed ? 'failed' : 'done') : c.actions + ' actions, ' + c.perSecond + '/s';
+  x.className = 'panel2' + (c.failed ? ' failed' : '');
 }
-function drawSwim(maxTick) {
-  const box = $('swim'); if (!lanes.size) { box.hidden = true; return; } box.hidden = false;
-  const max = Math.max(maxTick, 10);
-  const ticks = $('ruler'); ticks.textContent = '';
-  for (let i = 0; i <= 6; i++) ticks.append(el('span', '', 't' + Math.round(max * i / 6)));
-  const list = $('lanes'); list.textContent = '';
-  for (const [role, steps] of lanes) {
-    const lane = el('div', 'lane'); lane.append(el('b', '', role));
-    const track = el('div', 'track');
-    for (const s of steps) { const i = el('i', s.failed ? 'f' : ''); i.style.left = (100 * s.tick / max) + '%'; track.append(i); }
-    lane.append(track); list.append(lane);
+function drawClock(s) {
+  const box = $('clock'); if (!lanes.size) { box.hidden = true; return; } box.hidden = false;
+  const max = Math.max(maxTick, s.tick, 10), pct = (t) => Math.min(99.8, 100 * t / max) + '%';
+  const marks = [];
+  for (const e of s.timeline) {
+    if (e.tick === undefined) continue;
+    if (e.kind === 'sync') marks.push(['mk', e.tick, e.label]);
+    if (e.kind === 'invariant' && (e.status === 'failed' || e.status === 'error')) marks.push(['mk fail', e.tick, e.label]);
   }
-  const m = $('marks'); m.textContent = '';
-  const byTick = new Map();
-  for (const x of marks) { const k = x.tick + (x.bad ? 'b' : 's'); const y = byTick.get(k); if (y) y.label += ', ' + x.label; else byTick.set(k, { ...x }); }
-  for (const x of byTick.values()) { const e = el('em', x.bad ? 'bad' : ''); e.style.left = (100 * x.tick / max) + '%'; e.title = 't' + x.tick + ' ' + x.label; m.append(e); }
+  if (s.status === 'running') marks.push(['mk now', s.tick, 'now']);
+  const list = $('lanes'); list.textContent = '';
+  for (const [role, pts] of lanes) {
+    const lane = el('div', 'lane'); const who = el('div', 'who'); who.append(el('b', '', role), el('span', '', pts.members.size > 1 ? pts.members.size + ' in a crowd' : pts.list.length + ' steps'));
+    const trk = el('div', 'trk');
+    let last = -1;
+    for (const p of pts.list) { const seg = el('div', 'seg' + (p.failed ? ' fail' : '')); seg.style.left = pct(p.tick); seg.style.width = Math.max(0.4, 100 / max) + '%'; seg.title = role + ': ' + p.step + ', t' + p.tick; if (p.tick !== last || p.failed) trk.append(seg); last = p.tick; }
+    for (const [cls, t, label] of marks) { const m = el('div', cls); m.style.left = pct(t); m.title = 't' + t + ' ' + label; trk.append(m); }
+    lane.append(who, trk); list.append(lane);
+  }
+  const axis = $('axis'); axis.textContent = '';
+  for (let i = 0; i <= 5; i++) { const t = Math.round(max * i / 5); const sp = el('span', 'tk', String(t)); if (i === 0) sp.style.left = '0'; else if (i === 5) sp.style.right = '0'; else { sp.style.left = (100 * i / 5) + '%'; sp.style.transform = 'translateX(-50%)'; } axis.append(sp); }
 }
 function render(s) {
-  $('run-status').textContent = s.status; $('run-status').className = 'status ' + s.status;
+  const state = $('state'); state.className = 'state ' + s.status; $('state-word').textContent = { idle: 'Not started', running: 'Running', passed: 'Passed', failed: 'Failed' }[s.status] || s.status;
   $('world').textContent = s.world ? (LABELS[s.world.day || s.world.id] || s.world.day || s.world.id).replace(/ \\([^)]*\\)$/, '') : 'Pick a Day and press Run';
-  $('tick').textContent = s.status === 'idle' ? '' : 'tick ' + s.tick;
-  if (s.status === 'running' && !timer) { startedAt = Date.now(); timer = setInterval(() => { $('clock').textContent = ((Date.now() - startedAt) / 1000).toFixed(1) + ' s'; }, 100); }
+  $('tick').textContent = s.status === 'idle' ? '' : 't' + s.tick;
+  const total = s.world ? s.world.shifts : 0, done = s.panels.filter((p) => p.status === 'passed' || p.status === 'failed' || p.status === 'stopped').length + s.crowds.reduce((n, c) => n + c.finished, 0);
+  $('shifts').textContent = total ? 'Shifts ' + done + ' of ' + total : '';
+  const broke = new Set(s.invariants.filter((i) => i.status === 'failed' || i.status === 'error').map((i) => i.id)).size;
+  $('broke').textContent = broke ? broke + (broke === 1 ? ' rule broke' : ' rules broke') : '';
+  if (s.status === 'running' && !timer) { startedAt = Date.now(); timer = setInterval(() => { $('clock-s').textContent = ((Date.now() - startedAt) / 1000).toFixed(1) + ' s'; }, 100); }
   if (s.status !== 'running' && timer) { clearInterval(timer); timer = undefined; }
-  const count = s.panels.length + s.crowds.length;
-  $('panels').classList.toggle('many', count > 4);
+  $('run').disabled = s.status === 'running'; $('target').disabled = s.status === 'running';
   for (const p of s.panels) {
     const x = panelFor(p);
-    x.className = 'panel ' + p.status;
-    x.querySelector('.step').textContent = p.waitingFor ? 'waits for ' + p.waitingFor : (p.step || '');
-    const sc = x.querySelector('.screen');
-    let w = sc.querySelector('.wait');
-    if (p.waitingFor) { if (!w) { w = el('span', 'wait'); sc.append(w); } w.textContent = 'waits for ' + p.waitingFor; } else if (w) { w.textContent = ''; w.className = ''; }
+    x.className = 'panel2 ' + p.status;
+    x.querySelector('header .end').textContent = ICON[p.status] || p.status;
+    x.querySelector('.now').textContent = p.waitingFor ? 'Waits for ' + p.waitingFor : (p.step ? 'Step: ' + p.step : '');
+    const sc = x.querySelector('.screen'); let w = sc.querySelector('.waitfor');
+    if (p.waitingFor) { if (!w) { w = el('span', 'waitfor'); sc.append(w); } w.textContent = 'waits for ' + p.waitingFor; } else if (w) w.remove();
   }
   for (const c of s.crowds) crowdPanel(c);
-  marks.length = 0;
-  const tl = $('timeline-list'); tl.textContent = '';
-  for (const e of s.timeline) {
-    if (e.kind === 'world') continue;
-    if (e.tick !== undefined && e.kind === 'sync') marks.push({ tick: e.tick, label: '⇄ ' + e.label });
-    if (e.tick !== undefined && e.kind === 'invariant' && e.status === 'failed') marks.push({ tick: e.tick, label: '✗ ' + e.label.split(' ')[0], bad: true });
-    const li = el('li', e.kind === 'sync' ? 'sync' : e.kind === 'invariant' ? 'inv-' + e.status : e.kind === 'finding' ? 'finding' : '');
-    li.append(el('span', 'tick', e.tick !== undefined ? 't' + e.tick : '·'), el('span', '', (e.kind === 'sync' ? '⇄ ' : e.kind === 'invariant' ? (e.status === 'passed' ? '✓ ' : e.status === 'needs-look' ? '? ' : '✗ ') : e.kind === 'finding' ? '⚑ ' : '') + e.label));
-    tl.append(li);
-  }
-  tl.parentElement.scrollTop = tl.parentElement.scrollHeight;
-  const inv = $('invariants'); inv.textContent = '';
-  for (const i of s.invariants) {
-    const key = i.id + '@' + i.checkpoint + '@' + i.world;
-    const li = el('li', i.status);
-    const light = el('span', 'light'); if (lastRules.get(key) !== i.status) light.classList.add('pulse');
-    lastRules.set(key, i.status);
-    li.append(light, el('span', '', i.id), el('small', '', i.checkpoint + ' · ' + i.state + (i.status === 'needs-look' ? ' · needs a look' : i.status === 'failed' ? ' · broken' : '')));
+  const inv = $('rules'); inv.textContent = '';
+  const seen = new Map();
+  for (const i of s.invariants) { const k = i.id + '@' + i.world; const prev = seen.get(k); if (!prev || prev.status === 'passed') seen.set(k, i); }
+  for (const i of seen.values()) {
+    const bad = i.status === 'failed' || i.status === 'error', look = i.status === 'needs-look';
+    const li = el('li'); const top = el('span', 'st ' + (bad ? 'bad' : look ? 'warn' : 'ok'), (bad ? '✗ ' : look ? '? ' : '✓ ') + i.id);
+    li.append(top, el('span', 'small', (bad ? 'Broke at ' : look ? 'Needs a look at ' : 'Held at ') + i.checkpoint + (i.state !== 'cited' ? ', ' + i.state : '')));
     if (i.message && i.status !== 'passed') li.title = i.message;
     inv.append(li);
   }
-  if (!s.invariants.length) inv.append(el('li', 'foot', 'No rule checked yet.'));
+  if (!seen.size) inv.append(el('li', 'muted', 'No rule checked yet.'));
   const f = $('findings'); f.textContent = '';
-  for (const x of s.findings) { const li = el('li', ''); li.append(el('span', 'sev', x.severity), x.title); f.append(li); }
-  for (const i of s.invariants.filter((i) => i.status === 'needs-look')) { const li = el('li', 'look'); li.append(el('span', 'sev', 'needs a look'), i.id); f.append(li); }
-  for (const n of s.needsLook) { const li = el('li', 'look'); li.append(el('span', 'sev', 'needs a look'), n.shift + ' ' + n.step); f.append(li); }
-  if (!f.children.length) f.append(el('li', 'foot', s.status === 'passed' ? 'None: every check passed.' : 'None yet.'));
-  drawSwim(s.tick);
-  if (s.status !== 'running' && s.status !== 'idle') $('done').hidden = false;
-  $('hint').hidden = count > 0;
+  for (const x of s.findings) { const li = el('li'); li.append(el('span', 'st bad', '✗ ' + x.severity), el('span', 'small', x.title)); f.append(li); }
+  for (const n of s.needsLook) { const li = el('li'); li.append(el('span', 'st warn', '? needs a look'), el('span', 'small', n.shift + ' ' + n.step)); f.append(li); }
+  if (!f.children.length) f.append(el('li', 'muted', s.status === 'passed' ? 'None: every check passed.' : 'None yet.'));
+  const log = $('log'); log.textContent = '';
+  for (const e of steps.slice(-40).reverse()) { const li = el('li', e.failed ? 'bad' : ''); li.append(el('span', 'tk2', 't' + e.tick), el('span', '', e.text)); log.append(li); }
+  drawClock(s);
+  if (s.status !== 'running' && s.status !== 'idle' && s.runId) { const a = $('done'); a.hidden = false; a.href = '/runs/' + encodeURIComponent(s.runId); }
+  $('hint').hidden = s.panels.length + s.crowds.length > 0;
 }
 const es = new EventSource('/api/events');
 es.addEventListener('live', (e) => render(JSON.parse(e.data)));
-es.addEventListener('run:start', () => { panels.clear(); lanes.clear(); lastRules = new Map(); $('panels').textContent = ''; $('done').hidden = true; });
+es.addEventListener('run:start', () => { panels.clear(); lanes.clear(); steps.length = 0; maxTick = 0; $('panels').textContent = ''; $('done').hidden = true; });
 es.addEventListener('step:result', (e) => {
   const d = JSON.parse(e.data);
   if (d.tick === undefined || d.status === 'skipped') return;
-  const role = roleOf(d.shift);
-  const list = lanes.get(role) || []; list.push({ tick: d.tick, failed: d.status === 'failed' || d.status === 'stopped' }); lanes.set(role, list);
+  const role = roleOf(d.shift), failed = d.status === 'failed' || d.status === 'stopped';
+  const l = lanes.get(role) || { list: [], members: new Set() }; l.list.push({ tick: d.tick, failed, step: d.stepId }); l.members.add(d.shift); lanes.set(role, l);
+  maxTick = Math.max(maxTick, d.tick);
+  if (l.members.size === 1 || failed) steps.push({ tick: d.tick, text: role + ' ' + (d.stepId || '') + (failed ? ', failed' : ''), failed });
 });
-es.addEventListener('frame', (e) => { const d = JSON.parse(e.data); const x = panels.get(d.shift); if (x) { x.querySelector('img').src = d.image; const em = x.querySelector('.empty'); if (em) em.textContent = ''; } });
+es.addEventListener('frame', (e) => { const d = JSON.parse(e.data); const x = panels.get(d.shift); if (x) { x.querySelector('img').src = d.image; const em = x.querySelector('.empty2'); if (em) em.remove(); } });
 es.addEventListener('run:end', (e) => { const d = JSON.parse(e.data); if (d.error) $('world').textContent = d.error; });
 $('run').addEventListener('click', async () => {
   const r = await fetch('/api/run', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ target: $('target').value }) });
@@ -183,36 +164,41 @@ $('run').addEventListener('click', async () => {
 });`;
 
 /**
- * Studio's multi-window live view (D53, D61 "Signal"): one panel per Role with its live screen,
- * one summary panel per crowd, a swimlane of every Role's steps on the shift clock with sync
- * points and broken rules marked, business rules as status lights, and Findings as they happen.
- * Read-only: it renders what the Run's events say.
+ * Studio's live view: renders what the Run's read-only events say. Watching never changes a Run.
  */
-export function multiLivePage(targets: LiveTarget[], selected?: string): string {
+export function multiLivePage(
+  targets: LiveTarget[],
+  selected: string | undefined,
+  shell: Omit<PageOptions, 'crumbs' | 'active'>,
+): string {
   const options = [
     ...targets.map(
       (t) =>
-        `<option value="${esc(t.id)}"${t.id === selected ? ' selected' : ''}>${t.multi ? '⇄ ' : ''}${esc(t.label)}</option>`,
+        `<option value="${esc(t.id)}"${t.id === selected ? ' selected' : ''}>${esc(t.label)}${t.multi ? ', several Roles' : ''}</option>`,
     ),
     `<option value="all"${selected === 'all' ? ' selected' : ''}>All Scripts</option>`,
   ].join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Live · ${PRODUCT.studioTitle}</title>
-<meta name="viewport" content="width=device-width, initial-scale=1"><style>${tokensCss({ darkFirst: true })}${BASE_CSS}${LIVE_CSS}</style><link rel="icon" href="data:,"></head><body>
-<a class="skip" href="#target">Skip to the Run controls</a>
-<header class="appbar"><a class="brand" href="/">${markSvg()}<b>${esc(PRODUCT.studioTitle)}</b></a>
-<nav aria-label="Studio"><a href="/">Report</a><a href="/live" aria-current="page">Live</a></nav><span class="grow"></span>
-<span class="status" title="Runs started here are drafts: unapproved files may run">draft</span>
-<select id="target" aria-label="What to run">${options}</select><button id="run" class="primary">Run</button></header>
-<div class="live"><section class="stage" aria-label="The Run">
-<div class="title"><h1 id="world">Pick a Day and press Run</h1><span id="run-status" class="status" role="status" aria-live="polite">idle</span><span id="tick" class="meta"></span><span id="clock" class="meta"></span>
-<a id="done" href="/" hidden>Open the report →</a></div>
-<div id="panels" class="panels"></div>
-<p id="hint" class="hint">Each Role gets a panel with its live screen; crowds show as a counter. Multi-user Days are marked ⇄.</p>
-<div id="swim" class="swim" hidden aria-label="Shift clock"><div class="ruler"><span class="legend"><span class="s">┃ sync</span><span class="b">┃ rule broke</span></span><div id="ruler" class="ticks"></div></div><div id="lanes"></div><div id="marks" class="marks"></div></div>
-<p class="foot">Watching never changes a Run: this page only reads its events. Frames are not stored.</p>
-</section><aside class="rail" aria-label="Rules, timeline and Findings">
-<section class="box"><h2>Business rules</h2><ul id="invariants" class="rules"></ul></section>
-<section class="box fill"><h2>Timeline</h2><ul id="timeline-list" class="tl"></ul></section>
-<section class="box"><h2>Findings</h2><ul id="findings" class="fl"></ul></section>
-</aside></div><script>const LABELS = ${JSON.stringify(Object.fromEntries(targets.map((t) => [t.id, t.label]))).replace(/</g, '\\u003c')};${SCRIPT}</script></body></html>`;
+  const body = `<div class="bar" role="region" aria-label="Run status and controls">
+<span id="state" class="state idle" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="state-word">Not started</span></span>
+<span id="world">Pick a Day and press Run</span><span id="tick" class="m"></span><span id="shifts"></span><span id="clock-s" class="m"></span><span id="broke" class="bad" style="font-weight:600"></span><span>AI calls <span class="m">0</span></span>
+<span class="end row"><label for="target">Run</label><select id="target">${options}</select><button id="run" type="button" class="btn pri">Run</button><span class="note" title="Runs started here are drafts: unapproved files may run">draft</span></span></div>
+<section id="clock" class="sec" aria-label="Shift clock" hidden><div class="clock"><div class="lanes" id="lanes"></div><div class="lane axis" style="border:0"><div class="who small muted">tick</div><div class="trk" id="axis"></div></div></div>
+<ul class="legend"><li><span class="sw"></span>a step</li><li><span class="sw fail"></span>a step failed</li><li><span class="sw sync"></span>sync point</li><li><span class="sw broke"></span>a business rule broke</li><li><span class="sw now"></span>now</li></ul></section>
+<div class="livegrid"><section aria-label="Role screens" style="flex:3 1 640px;min-width:0;display:flex;flex-direction:column;gap:12px"><div id="panels" class="panels" style="flex:none"></div>
+<p id="hint" class="empty">Pick a Day and press Run. Each Role gets its live screen here; a crowd shows as a grid of squares, one per member.</p>
+<a id="done" class="btn pri" href="/runs" hidden style="align-self:flex-start">Open the report</a></section>
+<aside class="rail" aria-label="Business rules and Findings">
+<section aria-labelledby="rh"><h2 id="rh">Business rules</h2><ul id="rules" class="rules"></ul></section>
+<section aria-labelledby="fh"><h2 id="fh">Findings so far</h2><ul id="findings" class="rules"></ul></section>
+<section aria-labelledby="lh"><h2 id="lh">Latest steps</h2><ol id="log" class="steps2"></ol></section>
+<p class="note">Watching never changes a Run: this page only reads its events. Frames are not stored.</p>
+</aside></div>`;
+  return page('Live', body, {
+    ...shell,
+    active: 'live',
+    crumbs: [['Runs', '/runs'], ['Live']],
+    css: LIVE_CSS,
+    darkFirst: true,
+    script: `const LABELS = ${JSON.stringify(Object.fromEntries(targets.map((t) => [t.id, t.label]))).replace(/</g, '\\u003c')};${SCRIPT}`,
+  });
 }
