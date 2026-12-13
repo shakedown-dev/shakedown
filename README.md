@@ -6,6 +6,12 @@ Shakedown runs a realistic day of real users on your app, the same way every tim
 
 > Status: **pre-alpha**. Nothing is published to npm yet. APIs, file formats and commands will change.
 
+![Studio's live view: four Roles of a social app on one shift clock, a crowd of 50 followers, and two business rules turning red](docs/images/live-view.png)
+
+*A creator, a moderator, a page admin and 50 followers on one shift clock. The moderator removes a reply while the followers are liking it, and two business rules break. The same thing happens on every run.*
+
+![Studio's report page: the Findings with their severity and a plain-language summary](docs/images/report.png)
+
 ## What it does
 
 Real software breaks when people use it *together*, whatever the app:
@@ -44,20 +50,30 @@ A human approves Days and Scripts before they gate CI or a release; drafts run s
 
 ## Quickstart
 
-Coming soon. For now, from a clone:
+Not on npm yet. From a clone (Node 22.13+, pnpm 10):
 
 ```sh
-pnpm install
-pnpm build
-pnpm shakedown validate examples/demo-pharmacy/shakedown
+pnpm install && pnpm build
+pnpm --filter @shakedown-dev/drivers exec playwright install chromium
+
+# Terminal 1: a social app with a planted multi-user bug
+pnpm --filter @shakedown-dev/demo-social dev
+
+# Terminal 2: watch it live, then read the report
+cd examples/demo-social
+node ../../apps/cli/dist/bin.js studio --open      # Live → pick the like wave → Run
+node ../../apps/cli/dist/bin.js run                # or in the terminal (about 10 s, no AI)
 ```
+
+With your coding agent: [docs/agents.md](docs/agents.md). In CI: [the GitHub Action](integrations/github-action/README.md).
 
 ## Repository layout
 
 ```
 apps/cli          the `shakedown` command
-apps/studio       local web app (placeholder)
+apps/studio       local report, approvals and multi-window live view
 packages/*        spec, core, runner, invariants, report, and AI helper packages
+integrations/     coding-agent plugin and rules, GitHub Action
 examples/         demo apps with planted bugs
 docs/             architecture decisions
 ```

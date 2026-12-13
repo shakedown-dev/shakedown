@@ -132,7 +132,7 @@ describe('the Action on two pull requests (local harness)', () => {
     const body = gh.state.comments[0].body;
     expect(body.startsWith(`<!-- ${PRODUCT.slug}:pr-comment -->`)).toBe(true);
     expect(body).toMatch(/### ❌ .*Finding/);
-    expect(body).toContain('**wrong-value**');
+    expect(body).toContain('**wrong value**');
     expect(body).toMatch(/expected "4\.99".*but the screen showed "5\.99"/);
     expect(body).toContain('What ran and why');
     expect(body).toMatch(

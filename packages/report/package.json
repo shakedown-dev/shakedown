@@ -28,6 +28,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@shakedown-dev/core": "workspace:*"
+    "@shakedown-dev/core": "workspace:*",
+    "@shakedown-dev/spec": "workspace:*"
   }
 }

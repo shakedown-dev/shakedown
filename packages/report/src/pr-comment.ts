@@ -1,5 +1,6 @@
 import type { LoadedProject } from '@shakedown-dev/core';
 import { PRODUCT } from '@shakedown-dev/core';
+import { SEVERITY_STYLE } from '@shakedown-dev/spec';
 import type { TriageFile } from './advisory.js';
 import { type AgentIssue, toAgentReport } from './agent.js';
 import type { RunResult } from './types.js';
@@ -28,14 +29,6 @@ export interface PrCommentInput {
   /** Healing patches proposed as suggested changes in this PR (built-in mode). */
   suggested?: string[];
 }
-
-const SEVERITY_MARK: Record<string, string> = {
-  'data-corruption': '🟥',
-  'blocked-workflow': '🟧',
-  'wrong-value': '🟨',
-  friction: '🟦',
-  cosmetic: '⬜',
-};
 
 /** Markdown-safe text for a table cell or an inline run of text. */
 const md = (s: string) => s.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|').replace(/</g, '&lt;');
@@ -171,7 +164,7 @@ export function prComment(input: PrCommentInput): string {
           ? ` <sub>(triage suggests ${t.adjustedSeverity})</sub>`
           : '';
       out.push(
-        `**${i.ref}** ${SEVERITY_MARK[sev] ?? ''} **${sev}**${adjusted} · ${md(i.summary)}`,
+        `**${i.ref}** ${SEVERITY_STYLE[sev as keyof typeof SEVERITY_STYLE]?.mark ?? ''} **${SEVERITY_STYLE[sev as keyof typeof SEVERITY_STYLE]?.label ?? sev}**${adjusted} · ${md(i.summary)}`,
         '',
       );
       const clips = clipsFor(i);

@@ -5,10 +5,11 @@ import {
   type BisectRecord,
   type RunResult,
   type SelectionRecord,
+  type ShiftResult,
   toAgentReport,
   writeBisect,
 } from '@shakedown-dev/report';
-import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
+import { PRODUCT, resolveRunMode, SEVERITY_STYLE, TERMINAL } from '@shakedown-dev/spec';
 import { bisectInvariants } from './bisect.js';
 import { RunSetupError } from './errors.js';
 import { runScripts } from './run.js';
@@ -18,6 +19,8 @@ export interface CommandIo {
   out(line: string): void;
   err(line: string): void;
   cwd: string;
+  /** --verbose: evidence paths, traces, step notes, every crowd member. */
+  verbose?: boolean;
 }
 
 export interface CommandOptions {
@@ -51,7 +54,13 @@ export interface CommandOptions {
   pace?: number;
 }
 
-const ICON = { passed: '✓', failed: '✗', stopped: '■', skipped: '·', 'needs-look': '?' } as const;
+const ICON = {
+  passed: TERMINAL.symbols.pass,
+  failed: TERMINAL.symbols.fail,
+  stopped: TERMINAL.symbols.stop,
+  skipped: TERMINAL.symbols.skip,
+  'needs-look': TERMINAL.symbols.look,
+} as const;
 
 export const DRAFT_BANNER =
   'DRAFT run: unapproved Days and Scripts may run. Results are for a first look, not for CI or sign-off.';
@@ -91,27 +100,37 @@ export function approvalSection(a: ApprovalChangesRecord): string[] {
 }
 
 export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
+  const verbose = io.verbose ?? false;
   const draft = run.options.mode === 'draft';
-  io.out(`Mode: ${run.options.mode}`);
+  const { symbols: S } = TERMINAL;
   if (run.approvalChanges) {
     for (const line of approvalSection(run.approvalChanges)) io.out(line);
     io.out('');
   }
   if (draft) {
-    io.out(`! ${DRAFT_BANNER}`);
-    if (run.options.unapprovedScripts.length)
+    io.out(`${S.warn} ${DRAFT_BANNER}`);
+    if (verbose && run.options.unapprovedScripts.length)
       io.out(`  unapproved: ${run.options.unapprovedScripts.join(', ')}`);
-  }
+  } else io.out(`${S.info} ${run.options.mode} mode`);
   if (run.options.allowUnapproved && !draft) {
     io.out(
-      `! --allow-unapproved: ran without approval: ${run.options.unapprovedScripts.join(', ') || '(none needed it)'}`,
+      `${S.warn} --allow-unapproved: ran without approval: ${run.options.unapprovedScripts.join(', ') || '(none needed it)'}`,
     );
   }
+
+  // Shifts. A crowd's members fold into one line unless one of them failed (D52).
+  const crowds = new Map<string, ShiftResult[]>();
   for (const shift of run.shifts) {
-    const passed = shift.steps.filter((s) => s.status === 'passed').length;
+    if (shift.member !== undefined && shift.status === 'passed' && !verbose) {
+      const key = `${shift.role}/${shift.script}`;
+      crowds.set(key, [...(crowds.get(key) ?? []), shift]);
+      continue;
+    }
+    const passed = shift.steps.filter((x) => x.status === 'passed').length;
     io.out(`${ICON[shift.status]} ${shift.id}  ${passed}/${shift.steps.length} steps passed`);
     for (const step of shift.steps) {
-      if (step.note) io.out(`    · step ${step.index + 1} "${step.id}": ${step.note}`);
+      if (step.note && verbose)
+        io.out(`    ${S.skip} step ${step.index + 1} "${step.id}": ${step.note}`);
       if (step.status !== 'failed' && step.status !== 'stopped') continue;
       io.out(
         `    ${ICON[step.status]} step ${step.index + 1} "${step.id}": ${step.error ?? step.status}`,
@@ -120,67 +139,61 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
         io.out(
           `      UI changed: a lookalike element is on the screen (renamed or moved?). Heal the Script, the app may be fine: ask your agent, or ${PRODUCT.bin} heal --brief`,
         );
-      for (const file of Object.values(step.evidence)) {
-        if (file) io.out(`      evidence: ${file}`);
-      }
+      if (verbose)
+        for (const file of Object.values(step.evidence))
+          if (file) io.out(`      evidence: ${file}`);
     }
-    for (const t of shift.traces)
-      io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
+    if (verbose)
+      for (const t of shift.traces)
+        io.out(`    trace: ${t}  (open with: npx playwright show-trace <file>)`);
     if (shift.clip) io.out(`    clip: ${shift.clip}`);
   }
+  for (const [key, members] of crowds)
+    io.out(
+      `${S.pass} ${key.split('/')[0]} × ${members.length} (crowd) ${key.split('/')[1]}  all passed`,
+    );
+
+  // Business rules: one line each; the story of a broken one is in Findings below.
   const checks = run.invariants ?? [];
-  const invariantIssues = checks.some((x) => x.status !== 'passed')
-    ? toAgentReport(run).issues.filter((i) => i.invariant)
-    : [];
+  const report = toAgentReport(run);
   if (checks.length) {
     io.out('');
     const shown = checks.filter((x) => x.status !== 'passed');
-    io.out(
-      `Invariants: ${checks.length - shown.length}/${checks.length} checks passed${
-        run.worlds?.some((w) => w.shifts.length > 1)
-          ? ` (multi-user: ${run.worlds
-              .filter((w) => w.shifts.length > 1)
-              .map((w) => w.id)
-              .join(', ')})`
-          : ''
-      }`,
-    );
+    io.out(`Business rules: ${checks.length - shown.length}/${checks.length} checks passed`);
     for (const x of shown) {
       const icon =
-        x.status === 'failed' || (x.status === 'error' && x.state !== 'unconfirmed') ? '✗' : '?';
-      const msg =
-        x.error ??
-        x.violations
-          .slice(0, 3)
-          .map(
-            (v) =>
-              `row ${v.index}: ${v.field} = ${JSON.stringify(v.actual)}, expected ${v.expected}`,
-          )
-          .join('; ');
-      io.out(`  ${icon} ${x.id} at ${x.checkpoint} (${x.world}): ${msg}`);
-      if (icon === '?')
-        io.out(
-          `      unconfirmed rule (no source, no human confirmed it): Needs a look, not a Finding. ${PRODUCT.bin} confirm invariant:${x.id}`,
-        );
-      const issue = invariantIssues.find(
-        (i) =>
-          i.invariant?.id === x.id &&
-          i.invariant.checkpoint === x.checkpoint &&
-          i.invariant.world === x.world,
+        x.status === 'failed' || (x.status === 'error' && x.state !== 'unconfirmed')
+          ? S.fail
+          : S.look;
+      io.out(
+        `  ${icon} ${x.id} at ${x.checkpoint}${run.worlds && run.worlds.length > 1 ? ` (${x.world})` : ''}`,
       );
-      if (issue?.invariant?.firstBroken)
-        io.out(`      first broke after: ${issue.invariant.firstBroken}`);
-      else if (issue?.invariant?.before?.length) {
-        io.out('      just before:');
-        for (const b of issue.invariant.before) io.out(`        ${b}`);
-        if (icon === '✗' && !run.bisect)
-          io.out(
-            `      find the exact step: ${PRODUCT.bin} run ${PRODUCT.specDir} ${x.world} --bisect`,
-          );
-      }
-      if (x.evidence) io.out(`      evidence: ${x.evidence}`);
+      if (icon === S.look)
+        io.out(
+          `      unconfirmed rule: Needs a look, not a Finding. Confirm it if it's right: ${PRODUCT.bin} confirm invariant:${x.id}`,
+        );
+      if (verbose && x.evidence) io.out(`      evidence: ${x.evidence}`);
     }
   }
+
+  const findings = report.issues.filter((i) => i.kind === 'finding');
+  if (findings.length) {
+    io.out('');
+    io.out(`Findings (${findings.length})`);
+    for (const i of findings) {
+      const sev = SEVERITY_STYLE[i.severity as keyof typeof SEVERITY_STYLE]?.label ?? i.severity;
+      io.out(`  ${S.fail} ${i.ref} ${i.drift ? 'UI changed' : sev}: ${i.summary}`);
+      if (i.invariant && !i.invariant.firstBroken && i.invariant.before?.length) {
+        if (verbose) for (const b of i.invariant.before) io.out(`      before: ${b}`);
+        if (!run.bisect)
+          io.out(
+            `      the exact step: ${PRODUCT.bin} run ${PRODUCT.specDir} ${i.invariant.world} --bisect`,
+          );
+      }
+      io.out(`      repro: ${i.repro}`);
+    }
+  }
+
   const looks = run.needsLook ?? [];
   const lookCount =
     looks.length +
@@ -190,26 +203,26 @@ export function summarize(run: RunResult, runDir: string, io: CommandIo): void {
   if (looks.length) {
     io.out('');
     io.out(
-      `? Needs a look (${looks.length}): checks on expected values that cite no source and no human has confirmed. Not Findings: the app or the Day may be wrong.`,
+      `${S.look} Needs a look (${looks.length}): expected values nobody cited or confirmed. Not Findings: the app or the Day may be wrong.`,
     );
     for (const n of looks) {
       io.out(
-        `  ? ${n.shift} step "${n.stepId}": expected ${JSON.stringify(n.expected ?? n.expectation.value ?? '?')}, got ${JSON.stringify(n.actual ?? '')}`,
+        `  ${S.look} ${n.shift} step "${n.stepId}": expected ${JSON.stringify(n.expected ?? n.expectation.value ?? '?')}, got ${JSON.stringify(n.actual ?? '')}`,
       );
+      io.out(`      "${n.expectation.says}" (Day ${n.day})`);
       io.out(
-        `      Day ${n.day} · ${n.dayStep} · expectation ${n.expectation.id}: ${n.expectation.says}`,
-      );
-      io.out(
-        `      app right? fix the Day. Day right? ${PRODUCT.bin} confirm ${n.day} ${n.expectation.id} (then it is a Finding)`,
+        `      app right? fix the Day. Day right? ${PRODUCT.bin} confirm ${n.day} ${n.expectation.id}`,
       );
     }
   }
   io.out('');
-  const verdict = run.status === 'passed' ? '✓ Run passed' : '✗ Run failed';
+  const verdict = run.status === 'passed' ? `${S.pass} Run passed` : `${S.fail} Run failed`;
   io.out(
     `${verdict}${draft ? ' (draft)' : ''}${lookCount ? `, ${lookCount} need${lookCount === 1 ? 's' : ''} a look` : ''}  ${run.runId}`,
   );
-  io.out(`  output: ${relative(io.cwd, runDir) || '.'}  (run.json, junit.xml)`);
+  io.out(
+    `  output: ${relative(io.cwd, runDir) || '.'}${verbose ? '  (run.json, junit.xml)' : `  ·  details: --verbose, or ${PRODUCT.bin} studio`}`,
+  );
 }
 
 /** Bisects every broken invariant of every multi-user world in a Run (D56). */
@@ -298,7 +311,7 @@ export async function runCommand(
     return result.status === 'passed' ? 0 : 1;
   } catch (error) {
     if (error instanceof RunSetupError) {
-      io.err(error.message);
+      io.err(`${TERMINAL.symbols.fail} ${error.message}`);
       return 2;
     }
     throw error;

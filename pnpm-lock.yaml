@@ -427,6 +427,9 @@ importers:
       '@shakedown-dev/core':
         specifier: workspace:*
         version: link:../core
+      '@shakedown-dev/spec':
+        specifier: workspace:*
+        version: link:../spec
 
   packages/rolepacks:
     dependencies:

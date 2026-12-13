@@ -1031,3 +1031,38 @@ silently (steps after the renamed element went unchecked).
 Considered: a demo mode that rewrites paths in stored files too (results would differ between
 recording and normal runs) and pacing by slowing the browser (Playwright `slowMo` changes
 timing inside a step and could change what an app shows).
+
+## D61. Design tokens, and the polish pass (2026-12-13)
+
+Direction picked 2026-12-13: "Signal" for the live view (dark-first, dense, a control room)
+and "Neutral pro" for the report (balanced light and dark, medium density). System fonts only:
+no font files to ship, and nothing to download at run time.
+
+- **One file:** `packages/spec/src/design.ts` holds both themes' colors, type, spacing, radius,
+  motion, the placeholder mark (an SVG), severity labels and PR-comment marks, and the terminal
+  symbols and colors. Studio's CSS is generated from it (`tokensCss`), the report and live view
+  share one base stylesheet, the PR comment and the terminal read their symbols from it. A
+  rebrand is this file plus `pnpm rename-product`; README screenshots (`docs/images/`) are
+  re-shot after a rename.
+- **Checked:** every text color meets WCAG AA (4.5:1) on every background in both themes, and
+  the focus ring 3:1 (`packages/spec/test/design.test.ts`). Keyboard: a skip link, labelled
+  navigation, a visible focus ring on every control, no click-only elements; Tab order checked
+  with Playwright on both pages. User text is wrapped in `<bdi>` so Arabic lays out right to
+  left inside English pages. `prefers-reduced-motion` turns transitions off. Layout checked at
+  1920x1080 and 1366x768 in both themes (screenshots kept outside the repository).
+- **Report:** a section nav, a headline that says what broke in a few words, summary cards,
+  Findings with rubric severity, plain summary, where to look, triage notes as advisory, copy
+  buttons for the repro command and for the agent, and the failure clip; then Needs a look,
+  business rules, and Days grouped by their first Role.
+- **Live view:** Role panels with live screens (two columns, three past four panels), a crowd
+  counter, a swimlane of every Role's steps on the shift clock with sync points and broken
+  rules marked, business rules as status lights that pulse once when they change, a timeline
+  and Findings. Studio-started Runs keep failure clips so the report can show them.
+- **Terminal:** one symbol per meaning, colored by symbol with the 16 basic ANSI colors
+  (readable in light and dark terminals), off with `NO_COLOR`, `--no-color` or when output isn't
+  a terminal. Quiet by default: crowd members fold into one line, evidence paths, traces and
+  step notes need `--verbose`, and a Findings section gives each one its severity and plain
+  summary. The social like wave went from 213 lines to 24.
+
+Considered: a bundled variable font (identical on every machine, but a file to ship and keep
+licensed) and a CSS framework (a build step and a dependency, against D37).

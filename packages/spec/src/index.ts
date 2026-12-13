@@ -2,6 +2,7 @@ export * from './brief.js';
 export * from './common.js';
 export * from './config.js';
 export * from './day.js';
+export * from './design.js';
 export * from './document.js';
 export * from './errors.js';
 export * from './invariant.js';

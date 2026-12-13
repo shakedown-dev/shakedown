@@ -4,6 +4,7 @@ import type { ApprovalChangesRecord } from '@shakedown-dev/report';
 import { runCommand as runnerCommand } from '@shakedown-dev/runner';
 import { PRODUCT, resolveRunMode } from '@shakedown-dev/spec';
 import { Command, CommanderError, Option } from 'commander';
+import { colorLine, wantsColor } from './color.js';
 import { affectedRun } from './commands/affected.js';
 import { ciApprovalChanges } from './commands/approvals.js';
 import { baselinesRebuild } from './commands/baselines.js';
@@ -51,16 +52,26 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
   let exitCode = 0;
   // Demo mode (D60): every line the CLI prints goes through the scrubber.
   let scrub: ((line: string) => string) | undefined;
+  // Color only for the real terminal, never for tests or pipes (D61).
+  let paint: ((line: string) => string) | undefined;
+  const show = (l: string) => {
+    const t = scrub ? scrub(l) : l;
+    return paint ? paint(t) : t;
+  };
   const io: Io = {
     cwd: rawIo.cwd,
-    out: (l) => rawIo.out(scrub ? scrub(l) : l),
-    err: (l) => rawIo.err(scrub ? scrub(l) : l),
+    out: (l) => rawIo.out(show(l)),
+    err: (l) => rawIo.err(show(l)),
   };
   const program = new Command()
     .name(PRODUCT.bin)
     .description('Runs a realistic day of real users on your app, the same way every time.')
     .version(CORE_VERSION)
     .enablePositionalOptions()
+    .addHelpText(
+      'after',
+      '\nAnywhere on the line: --verbose (evidence paths, traces, every crowd member), --no-color (also NO_COLOR), --demo (recording-safe output).',
+    )
     .exitOverride()
     .configureOutput({
       writeOut: (s) => io.out(s.replace(/\n$/, '')),
@@ -410,6 +421,10 @@ export function createProgram(rawIo: Io = processIo, runCommand: RunCommand = ru
     program,
     async run(argv: string[]): Promise<number> {
       // --demo anywhere on the line, or <PREFIX>_DEMO=1: recording-safe output (D60).
+      // --verbose and --no-color work anywhere on the line, for every command.
+      if (argv.includes('--verbose')) io.verbose = true;
+      if (rawIo === processIo && wantsColor(argv)) paint = colorLine;
+      argv = argv.filter((a) => a !== '--verbose' && a !== '--no-color');
       if (argv.includes('--demo') || demoFromEnv()) {
         argv = argv.filter((a) => a !== '--demo');
         process.env[`${PRODUCT.envPrefix}DEMO`] = '1';

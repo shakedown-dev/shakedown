@@ -57,14 +57,14 @@ describe('Studio report', () => {
     const html = await res.text();
     expect(res.headers.get('content-security-policy')).toContain("default-src 'self'");
     expect(html).toContain('<strong>DRAFT</strong>');
-    expect(html).toContain('<h2>Findings</h2>');
+    expect(html).toMatch(/<h2 id="findings">Findings <span class="n">\d+<\/span><\/h2>/);
     expect(html).toContain(
       'expected [data-testid=&quot;sale-total&quot;] text &quot;225.00&quot; but got &quot;200.00&quot;',
     );
-    expect(html).toContain('<h2>cashier</h2>');
+    expect(html).toContain('<h3 class="role">cashier</h3>');
     expect(html).toContain('gap: no tests');
     expect(html).toContain('>cited</span>');
-    expect(html).toContain('class="chip static"');
+    expect(html).toContain('class="chip t-ok"');
     expect(html).toContain(`/evidence/${runId}/${screenshot}`);
   });
 

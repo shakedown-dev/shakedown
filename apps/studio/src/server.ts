@@ -21,7 +21,7 @@ import {
   reject,
 } from '@shakedown-dev/core';
 import { attachLive } from '@shakedown-dev/live';
-import { type RunResult, readRun } from '@shakedown-dev/report';
+import { type RunResult, readRun, readTriage } from '@shakedown-dev/report';
 import { RunSetupError, runScripts } from '@shakedown-dev/runner';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { type LiveTarget, multiLivePage } from './live-page.js';
@@ -59,6 +59,7 @@ export interface Studio {
 /** Evidence files are served as inert types: a captured DOM is shown as text, never run. */
 const TYPES: Record<string, string> = {
   '.png': 'image/png',
+  '.gif': 'image/gif',
   '.jpg': 'image/jpeg',
   '.zip': 'application/zip',
   '.json': 'application/json; charset=utf-8',
@@ -97,15 +98,14 @@ function readBody(req: IncomingMessage, limit = 16_384): Promise<string> {
   });
 }
 
-async function latestRun(stateDir: string): Promise<RunResult | undefined> {
+async function latestRunDir(
+  stateDir: string,
+): Promise<{ run: RunResult; dir: string } | undefined> {
   const base = join(stateDir, 'runs');
   const ids = (await readdir(base).catch(() => [] as string[])).sort().reverse();
   for (const id of ids) {
-    try {
-      return await readRun(join(base, id));
-    } catch {
-      // incomplete run folder: try the previous one
-    }
+    const run = await readRun(join(base, id)).catch(() => undefined);
+    if (run) return { run, dir: join(base, id) };
   }
   return undefined;
 }
@@ -205,13 +205,15 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
     };
     if (req.method === 'GET' && url.pathname === '/') {
       const project = await loadProject(specDir);
+      const latest = await latestRunDir(stateDir);
       return html(
         200,
         reportPage(
           project,
-          await latestRun(stateDir),
+          latest?.run,
           { token, reviewer: reviewer() },
           await readApprovalRequests(stateDir),
+          latest ? await readTriage(latest.dir) : undefined,
         ),
       );
     }
@@ -345,6 +347,8 @@ export async function startStudio(options: StudioOptions): Promise<Studio> {
         mode: 'draft',
         events: bus,
         frames: true,
+        // Studio's report shows the clip of each failed Shift (D58).
+        clips: true,
         ...(options.pace ? { pace: options.pace } : {}),
         ...(target && target !== 'all' ? { scripts: [target] } : {}),
         outDir: runsDir,
