@@ -44,6 +44,8 @@ const result = await build({
 });
 // Role packs are data files the CLI reads next to its code (rolepacks: '../packs').
 cpSync(join(ROOT, 'packages/rolepacks/packs'), join(OUT, 'packs'), { recursive: true });
+// Studio's font files (SIL OFL 1.1), read next to its code the same way ('../assets/fonts').
+cpSync(join(ROOT, 'apps/studio/assets'), join(OUT, 'assets'), { recursive: true });
 for (const f of ['LICENSE', 'NOTICE']) cpSync(join(ROOT, f), join(OUT, f));
 
 const pkg = {
@@ -56,7 +58,7 @@ const pkg = {
   type: 'module',
   bin: { [names.slug]: 'dist/bin.mjs' },
   engines: { node: '>=22.13' },
-  files: ['dist', 'packs', 'LICENSE', 'NOTICE', 'README.md'],
+  files: ['dist', 'packs', 'assets', 'LICENSE', 'NOTICE', 'README.md'],
   dependencies: { playwright: drivers.dependencies.playwright },
 };
 writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);

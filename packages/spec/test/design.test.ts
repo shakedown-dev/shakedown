@@ -18,15 +18,17 @@ describe('design tokens (D61)', () => {
   for (const [name, t] of Object.entries(THEMES)) {
     it(`${name}: every text color meets WCAG AA (4.5:1) on every background`, () => {
       const fails: string[] = [];
-      for (const bg of ['bg', 'surface', 'surface2'] as const)
-        for (const fg of ['ink', 'muted', 'accent', 'ok', 'bad', 'warn', 'sync'] as const) {
+      for (const bg of ['bg', 'side', 'surface', 'surface2'] as const)
+        for (const fg of ['ink', 'muted', 'accent', 'ok', 'bad', 'warn', 'ui'] as const) {
           const c = contrast(t[fg], t[bg]);
           if (c < 4.5) fails.push(`${fg} on ${bg}: ${c.toFixed(2)}`);
         }
       const onAccent = contrast(t.onAccent, t.accent);
       if (onAccent < 4.5) fails.push(`onAccent on accent: ${onAccent.toFixed(2)}`);
-      // Non-text: the focus ring needs 3:1 against the page.
-      if (contrast(t.focus, t.bg) < 3) fails.push('focus ring on bg');
+      if (contrast(t.bad, t.badBg) < 4.5) fails.push('bad on badBg');
+      // Non-text: the focus ring, sync markers and acting bars need 3:1 against the page.
+      for (const k of ['focus', 'sync', 'act'] as const)
+        if (contrast(t[k], t.bg) < 3) fails.push(`${k} on bg`);
       expect(fails).toEqual([]);
     });
   }
@@ -35,6 +37,6 @@ describe('design tokens (D61)', () => {
     const css = tokensCss();
     expect(css).toContain(':root[data-theme=dark]');
     expect(css).toContain('prefers-color-scheme:dark');
-    expect(tokensCss({ darkFirst: true })).toMatch(/^:root\{[^}]*--bg:#0A0D12/);
+    expect(tokensCss({ darkFirst: true })).toMatch(/^:root\{[^}]*--bg:#121417/);
   });
 });

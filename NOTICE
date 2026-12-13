@@ -2,3 +2,9 @@ Shakedown
 Copyright 2026 Morad Labs
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party files
+
+Studio bundles IBM Plex Sans, IBM Plex Mono and IBM Plex Sans Arabic (apps/studio/assets/fonts),
+Copyright 2017 IBM Corp., licensed under the SIL Open Font License 1.1
+(apps/studio/assets/fonts/OFL.txt).
