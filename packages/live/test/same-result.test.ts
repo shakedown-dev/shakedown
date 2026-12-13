@@ -84,7 +84,6 @@ describe('demo pacing never changes a Run', () => {
       plain.result.findings.map((f) => f.title),
     );
     expect(paced.result.status).toBe(plain.result.status);
-    // 18 steps at 120 ms each: the paced Run really was slower.
     // At least 18 paced steps of 120 ms each: the pacing really happened.
     expect(paced.ms).toBeGreaterThan(18 * 120);
   }, 180_000);
