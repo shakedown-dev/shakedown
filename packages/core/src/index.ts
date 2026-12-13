@@ -15,6 +15,7 @@ export * from './guardrails/verification.js';
 export * from './node-version.js';
 export * from './project.js';
 export * from './redact.js';
+export * from './remove.js';
 export * from './review.js';
 export * from './severity.js';
 export * from './tools/diff.js';

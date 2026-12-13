@@ -416,7 +416,8 @@ export async function openAppWindow(
   url: string,
   size: { width: number; height: number } = { width: 1920, height: 1080 },
 ): Promise<() => Promise<void>> {
-  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { mkdtemp } = await import('node:fs/promises');
+  const { removeOwned } = await import('@shakedown-dev/core');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
   const profile = await mkdtemp(join(tmpdir(), 'app-window-'));
@@ -433,6 +434,6 @@ export async function openAppWindow(
   });
   return async () => {
     await context.close().catch(() => {});
-    await rm(profile, { recursive: true, force: true }).catch(() => {});
+    await removeOwned(profile, tmpdir()).catch(() => {});
   };
 }

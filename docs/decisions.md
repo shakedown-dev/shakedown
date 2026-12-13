@@ -1066,3 +1066,17 @@ no font files to ship, and nothing to download at run time.
 
 Considered: a bundled variable font (identical on every machine, but a file to ship and keep
 licensed) and a CSS framework (a build step and a dependency, against D37).
+
+## D62. Cleanup never leaves its own folder and never follows a link (2026-12-13)
+
+After a baselines rebuild emptied a linked `node_modules` (a recursive `fs.rm` follows Windows
+junctions), every folder deletion goes through `removeOwned(target, within)` in core: the target
+must be strictly inside the folder the caller owns (its temp folder, its state folder, its demo
+folder), or the call is refused; links and junctions are unlinked, never followed; read-only
+files are made writable first. The baselines worktree is removed this way and then
+`git worktree prune` forgets it. `exit-check.mjs` now only accepts a work folder under the
+system temp folder, since it empties it first.
+
+Tests: `packages/core/test/remove.test.ts` (junctions and symlinks to outside folders survive,
+paths outside or equal to the owned folder are refused) and `no-raw-delete.test.ts`, which
+fails on any recursive `rm`/`rmSync` or `git worktree remove` in source code.

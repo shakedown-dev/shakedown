@@ -6,9 +6,10 @@
 //
 // Usage: pnpm demo:reset [--dry-run]
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removeOwned } from '../packages/core/dist/index.js';
 import { PRODUCT } from '../packages/spec/dist/index.js';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -46,8 +47,10 @@ for (const demo of demos) {
       );
       git('clean', '-fdq', '--', ...tracked);
     }
-    rmSync(state, { recursive: true, force: true });
-    for (const d of playwrightOut) rmSync(d, { recursive: true, force: true });
+    // Only inside this demo's folder, never following links (D62).
+    const own = join(root, 'examples', demo);
+    await removeOwned(state, own);
+    for (const d of playwrightOut) await removeOwned(d, own);
   }
   const port = PORTS[demo];
   if (port) {

@@ -3,12 +3,13 @@
 // change-aware selection tests and benchmarks have the files a real first run produces.
 //
 //   node packages/mcp/scripts/replay-session.mjs demo-marketplace
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { removeOwned } from '@shakedown-dev/core';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { parse } from 'yaml';
 import { createMcpServer } from '../dist/index.js';
@@ -53,7 +54,7 @@ const project = (await readFile(projectFile, 'utf8'))
   .replace(/^reset:/m, 'app:\n  start: pnpm dev\n  cwd: .\nreset:');
 await writeFile(projectFile, project);
 const out = join(ROOT, 'examples', app, PRODUCT.specDir);
-await rm(out, { recursive: true, force: true });
+await removeOwned(out, join(ROOT, 'examples', app));
 await cp(join(repo, PRODUCT.specDir), out, { recursive: true });
-await rm(repo, { recursive: true, force: true });
+await removeOwned(repo, tmpdir());
 console.log(`Wrote ${out}`);

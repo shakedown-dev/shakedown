@@ -104,26 +104,3 @@ describe('baselines rebuilt from a commit', () => {
     }
   });
 });
-
-describe('worktree cleanup', () => {
-  it('unlinks links without emptying what they point at', async () => {
-    const {
-      mkdtemp,
-      mkdir: mk,
-      writeFile: wf,
-      symlink,
-      readdir: rd,
-    } = await import('node:fs/promises');
-    const { tmpdir: td } = await import('node:os');
-    const { join: j } = await import('node:path');
-    const { unlinkLinks } = await import('../src/index.js');
-    const outside = await mkdtemp(j(td(), 'outside-'));
-    await wf(j(outside, 'keep.txt'), 'x');
-    const tree = await mkdtemp(j(td(), 'tree-'));
-    await mk(j(tree, 'a'), { recursive: true });
-    await symlink(outside, j(tree, 'a', 'node_modules'), 'junction');
-    await unlinkLinks(tree);
-    expect(await rd(j(tree, 'a'))).toEqual([]);
-    expect(await rd(outside)).toEqual(['keep.txt']);
-  });
-});

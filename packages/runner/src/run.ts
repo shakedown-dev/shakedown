@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import {
   type Clock,
@@ -14,6 +14,7 @@ import {
   type NeedsLook,
   RunEventBus,
   redact,
+  removeOwned,
   ruleSeverity,
   userAgent,
   VerificationCache,
@@ -1371,7 +1372,7 @@ async function* runShift(
   }
 
   if (writeBaseline && baseDir && shiftStatus === 'passed' && pendingBaselines.size) {
-    await rm(baseDir, { recursive: true, force: true });
+    await removeOwned(baseDir, args.baselines?.dir ?? dirname(baseDir));
     await mkdir(baseDir, { recursive: true });
     for (const [file, snap] of pendingBaselines)
       await writeFile(join(baseDir, file), redact(JSON.stringify(snap), secrets));

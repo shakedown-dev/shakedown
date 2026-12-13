@@ -3,9 +3,9 @@
 // publishing job: the rendered comment (clips as placeholders), the clips, and a few facts.
 // It never posts anything itself.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { loadProject } from '@shakedown-dev/core';
+import { loadProject, removeOwned } from '@shakedown-dev/core';
 import { onlyUiChanged, prComment, readRun, readTriage } from '@shakedown-dev/report';
 import { PRODUCT } from '@shakedown-dev/spec';
 
@@ -60,7 +60,8 @@ const runCode = sh(runArgs);
 const fresh = (await readdir(runsDir).catch(() => [])).filter((d) => !before.has(d)).sort();
 const runDir = fresh.length ? join(runsDir, fresh.at(-1)) : undefined;
 
-await rm(out, { recursive: true, force: true });
+// The bundle folder must be inside the workspace; never follows links (D62).
+await removeOwned(out, cwd);
 await mkdir(join(out, 'clips'), { recursive: true });
 const sha = env.SD_SHA || env.GITHUB_SHA || '';
 const runUrl =

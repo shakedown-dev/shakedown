@@ -11,9 +11,9 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { AppProcess, loadProject } from '@shakedown-dev/core';
+import { AppProcess, loadProject, removeOwned } from '@shakedown-dev/core';
 import type { Driver, WebLaunch } from '@shakedown-dev/drivers';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { RunSetupError } from './errors.js';
@@ -146,7 +146,7 @@ export async function rebuildBaselines(options: RebuildOptions): Promise<{
       })),
     };
     await writeFile(join(fresh, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    await rm(target, { recursive: true, force: true });
+    await removeOwned(target, dirname(target));
     await mkdir(join(target, '..'), { recursive: true });
     await rename(fresh, target).catch(async () => {
       // Across devices (temp on another drive): copy instead.
@@ -157,22 +157,10 @@ export async function rebuildBaselines(options: RebuildOptions): Promise<{
   } finally {
     await app.stop();
     // A prepare command may link folders from elsewhere into the worktree (node_modules as a
-    // symlink or junction). Unlink those first: a recursive delete would follow them and empty
-    // the folder they point at.
-    await unlinkLinks(tree).catch(() => {});
-    await git(top, ['worktree', 'remove', '--force', tree]).catch(() => {});
-    await rm(work, { recursive: true, force: true }).catch(() => {});
-  }
-}
-
-/** Removes every symbolic link and junction under `dir`, without following any of them. */
-export async function unlinkLinks(dir: string): Promise<void> {
-  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-    const p = join(dir, e.name);
-    const st = await lstat(p).catch(() => undefined);
-    if (!st) continue;
-    if (st.isSymbolicLink()) await unlink(p).catch(() => rm(p, { force: true }));
-    else if (st.isDirectory()) await unlinkLinks(p);
+    // symlink or junction). removeOwned unlinks links and never follows them (D62); git then
+    // forgets the worktree it no longer finds.
+    await removeOwned(work, tmpdir()).catch(() => {});
+    await git(top, ['worktree', 'prune']).catch(() => {});
   }
 }
 

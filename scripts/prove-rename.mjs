@@ -3,10 +3,11 @@
 //
 //   node scripts/prove-rename.mjs [--keep]
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removeOwned } from '../packages/core/dist/index.js';
 import { currentNames, findStrayNames } from './product-names.mjs';
 import { renameProduct } from './rename-product.mjs';
 
@@ -68,4 +69,5 @@ step('lint (incl. stray names)', 'pnpm', ['lint']);
 step('build', 'pnpm', ['build', '--force', '--continue']);
 step('test', 'pnpm', ['test', '--force', '--continue']);
 console.log(`Rename proof passed in ${Math.round((performance.now() - t0) / 1000)}s (${work}).`);
-if (!process.argv.includes('--keep')) rmSync(work, { recursive: true, force: true });
+// Never follows links, never leaves the temp folder (D62).
+if (!process.argv.includes('--keep')) await removeOwned(work, tmpdir());

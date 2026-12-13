@@ -11,12 +11,13 @@
 // Real runs use the Claude Code CLI you are logged in to, on your machine, as you. This harness
 // never reads or handles credentials. Results go to bench/results/<timestamp>/.
 import { execFileSync, spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { removeOwned } from '../packages/core/dist/index.js';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const require = createRequire(join(ROOT, 'packages/mcp/package.json'));
@@ -176,7 +177,17 @@ async function replay(task, tool) {
   await client.close();
   await mcp.close();
   await server.close();
-  await rm(repo, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch(() => {});
+  // Never follows links, never leaves the temp folder (D62); Windows may hold files briefly.
+  for (let i = 0; i < 10; i++) {
+    if (
+      await removeOwned(repo, tmpdir()).then(
+        () => true,
+        () => false,
+      )
+    )
+      break;
+    await new Promise((r) => setTimeout(r, 300));
+  }
   const success = task.success.every((re) => new RegExp(re, 'i').test(rec.answer));
   return {
     mode: 'replay',

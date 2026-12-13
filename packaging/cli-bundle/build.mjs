@@ -6,10 +6,11 @@
 // Output: packaging/cli-bundle/out/ (package.json, dist/bin.mjs, packs/, LICENSE, NOTICE) and,
 // with --pack, a tarball next to it. The package stays "private": nothing here publishes.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { removeOwned } from '../../packages/core/dist/index.js';
 import { currentNames } from '../../scripts/product-names.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -19,7 +20,7 @@ const names = currentNames(ROOT);
 const cli = JSON.parse(readFileSync(join(ROOT, 'apps/cli/package.json'), 'utf8'));
 const drivers = JSON.parse(readFileSync(join(ROOT, 'packages/drivers/package.json'), 'utf8'));
 
-rmSync(OUT, { recursive: true, force: true });
+await removeOwned(OUT, HERE);
 mkdirSync(join(OUT, 'dist'), { recursive: true });
 
 const t0 = performance.now();

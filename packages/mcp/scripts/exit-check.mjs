@@ -8,11 +8,13 @@
 // Usage: node packages/mcp/scripts/exit-check.mjs <work-dir>   (after `pnpm build`)
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { removeOwned } from '@shakedown-dev/core';
 import { PRODUCT } from '@shakedown-dev/spec';
 import { parse } from 'yaml';
 import { createMcpServer, readLedger, summarizeLedger } from '../dist/index.js';
@@ -35,7 +37,9 @@ const run = (cmd, args, opts = {}) =>
     child.on('close', (status) => resolve({ status, stdout, stderr }));
   });
 
-await rm(WORK, { recursive: true, force: true });
+// The work folder is wiped first, so it must be a folder of its own under the temp folder
+// (D62): a typo can't empty anything else.
+await removeOwned(WORK, tmpdir());
 const tarballs = join(WORK, 'tarballs');
 const install = join(WORK, 'install');
 await mkdir(tarballs, { recursive: true });

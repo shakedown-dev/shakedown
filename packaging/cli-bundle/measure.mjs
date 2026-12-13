@@ -4,9 +4,10 @@
 //
 //   node packaging/cli-bundle/build.mjs --pack && node packaging/cli-bundle/measure.mjs
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { removeOwned } from '../../packages/core/dist/index.js';
 import { currentNames } from '../../scripts/product-names.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -16,7 +17,7 @@ const { slug } = currentNames(ROOT);
 const win = process.platform === 'win32';
 const npm = win ? 'npm.cmd' : 'npm';
 
-rmSync(WORK, { recursive: true, force: true });
+await removeOwned(WORK, HERE);
 mkdirSync(WORK, { recursive: true });
 
 /** Runs a command; resolves with seconds to first stdout and to exit. */
